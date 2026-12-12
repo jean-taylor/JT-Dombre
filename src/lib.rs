@@ -618,7 +618,7 @@ impl Plugin for HybridSynth {
 
                                         ui.add(
                                             widgets::ParamSlider::for_param(
-                                                level,
+                                                *level,
                                                 setter,
                                             ),
                                         );
