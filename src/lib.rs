@@ -1,4 +1,6 @@
+
 use nih_plug::prelude::*;
+use nih_plug_egui::{create_egui_editor, egui, widgets, EguiState};
 use std::sync::Arc;
 
 const MAX_VOICES: usize = 16;
@@ -46,7 +48,8 @@ impl Voice {
     fn release(&mut self, sample_rate: f32, release_ms: f32) {
         if self.active && !self.releasing {
             self.releasing = true;
-            let release_samples = (release_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
+            let release_samples =
+                (release_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
             self.release_step = self.envelope / release_samples;
         }
     }
@@ -54,10 +57,15 @@ impl Voice {
 
 #[derive(Params)]
 struct HybridSynthParams {
+    #[persist = "editor-state"]
+    editor_state: Arc<EguiState>,
+
     #[id = "gain"]
     gain: FloatParam,
+
     #[id = "attack"]
     attack: FloatParam,
+
     #[id = "release"]
     release: FloatParam,
 }
@@ -65,23 +73,38 @@ struct HybridSynthParams {
 impl Default for HybridSynthParams {
     fn default() -> Self {
         Self {
+            editor_state: EguiState::from_size(360, 240),
+
             gain: FloatParam::new(
                 "Output",
                 -12.0,
-                FloatRange::Linear { min: -36.0, max: 6.0 },
+                FloatRange::Linear {
+                    min: -36.0,
+                    max: 6.0,
+                },
             )
             .with_smoother(SmoothingStyle::Linear(10.0))
             .with_unit(" dB"),
+
             attack: FloatParam::new(
                 "Attack",
                 DEFAULT_ATTACK_MS,
-                FloatRange::Skewed { min: 1.0, max: 1000.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 1.0,
+                    max: 1000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" ms"),
+
             release: FloatParam::new(
                 "Release",
                 DEFAULT_RELEASE_MS,
-                FloatRange::Skewed { min: 5.0, max: 3000.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 5.0,
+                    max: 3000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" ms"),
         }
@@ -123,6 +146,7 @@ fn poly_blep(phase: f32, phase_increment: f32) -> f32 {
 impl HybridSynth {
     fn start_voice(&mut self, note: u8, velocity: f32) {
         self.next_age = self.next_age.wrapping_add(1);
+
         let slot = self.voices.iter().position(|v| !v.active).unwrap_or_else(|| {
             self.voices
                 .iter()
@@ -131,6 +155,7 @@ impl HybridSynth {
                 .map(|(i, _)| i)
                 .unwrap_or(0)
         });
+
         self.voices[slot].start(note, velocity, self.next_age);
     }
 
@@ -142,26 +167,37 @@ impl HybridSynth {
         }
     }
 
-    fn next_voice_sample(voice: &mut Voice, sample_rate: f32, attack_ms: f32) -> f32 {
+    fn next_voice_sample(
+        voice: &mut Voice,
+        sample_rate: f32,
+        attack_ms: f32,
+    ) -> f32 {
         if !voice.active {
             return 0.0;
         }
 
         if voice.releasing {
             voice.envelope = (voice.envelope - voice.release_step).max(0.0);
+
             if voice.envelope <= 0.00001 {
                 voice.active = false;
                 return 0.0;
             }
         } else {
-            let attack_samples = (attack_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
-            voice.envelope = (voice.envelope + 1.0 / attack_samples).min(1.0);
+            let attack_samples =
+                (attack_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
+            voice.envelope =
+                (voice.envelope + 1.0 / attack_samples).min(1.0);
         }
 
         let frequency = util::midi_note_to_freq(voice.note);
         let phase_increment = (frequency / sample_rate).clamp(0.0, 0.49);
-        let saw = 2.0 * voice.phase - 1.0 - poly_blep(voice.phase, phase_increment);
+
+        let saw =
+            2.0 * voice.phase - 1.0 - poly_blep(voice.phase, phase_increment);
+
         voice.phase += phase_increment;
+
         if voice.phase >= 1.0 {
             voice.phase -= 1.0;
         }
@@ -171,9 +207,9 @@ impl HybridSynth {
 }
 
 impl Plugin for HybridSynth {
-    const NAME: &'static str = "Hybrid Synth";
-    const VENDOR: &'static str = "Independent Project";
-    const URL: &'static str = "https://example.invalid/hybrid-synth";
+    const NAME: &'static str = "Dombre";
+    const VENDOR: &'static str = "JT";
+    const URL: &'static str = "https://github.com/jean-taylor/JT-Dombre";
     const EMAIL: &'static str = "not-provided@example.invalid";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
@@ -191,6 +227,44 @@ impl Plugin for HybridSynth {
 
     fn params(&self) -> Arc<dyn Params> {
         self.params.clone()
+    }
+
+    fn editor(
+        &mut self,
+        _async_executor: AsyncExecutor<Self>,
+    ) -> Option<Box<dyn Editor>> {
+        let params = self.params.clone();
+
+        create_egui_editor(
+            self.params.editor_state.clone(),
+            (),
+            |_, _| {},
+            move |egui_ctx, setter, _state| {
+                egui::CentralPanel::default().show(egui_ctx, |ui| {
+                    ui.heading("Dombre");
+                    ui.label("by JT");
+                    ui.separator();
+
+                    ui.label("Output");
+                    ui.add(widgets::ParamSlider::for_param(
+                        &params.gain,
+                        setter,
+                    ));
+
+                    ui.label("Attack");
+                    ui.add(widgets::ParamSlider::for_param(
+                        &params.attack,
+                        setter,
+                    ));
+
+                    ui.label("Release");
+                    ui.add(widgets::ParamSlider::for_param(
+                        &params.release,
+                        setter,
+                    ));
+                });
+            },
+        )
     }
 
     fn initialize(
@@ -232,16 +306,22 @@ impl Plugin for HybridSynth {
                     }
                     _ => {}
                 }
+
                 next_event = context.next_event();
             }
 
             let attack_ms = self.params.attack.value();
             let mut mixed = 0.0;
             let mut active_count = 0usize;
+
             for voice in &mut self.voices {
                 if voice.active {
                     active_count += 1;
-                    mixed += Self::next_voice_sample(voice, self.sample_rate, attack_ms);
+                    mixed += Self::next_voice_sample(
+                        voice,
+                        self.sample_rate,
+                        attack_ms,
+                    );
                 }
             }
 
@@ -249,7 +329,10 @@ impl Plugin for HybridSynth {
             if active_count > 1 {
                 mixed /= (active_count as f32).sqrt();
             }
-            let output = mixed * util::db_to_gain_fast(self.params.gain.smoothed.next());
+
+            let output =
+                mixed * util::db_to_gain_fast(self.params.gain.smoothed.next());
+
             for channel in channel_samples {
                 *channel = output;
             }
@@ -261,9 +344,11 @@ impl Plugin for HybridSynth {
 
 impl ClapPlugin for HybridSynth {
     const CLAP_ID: &'static str = "org.hybridsynth.v001.instrument";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Minimal polyphonic saw-wave instrument for Lemon Studio testing");
+    const CLAP_DESCRIPTION: Option<&'static str> =
+        Some("Dombre by JT - polyphonic synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
+
     const CLAP_FEATURES: &'static [ClapFeature] = &[
         ClapFeature::Instrument,
         ClapFeature::Synthesizer,
