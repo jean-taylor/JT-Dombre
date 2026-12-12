@@ -20,7 +20,8 @@ pub struct HybridSynthParams {
     #[id = "release"]
     pub release: FloatParam,
 
-    // Keep the original OSC 1 parameter ID for compatibility.
+    // Oscillator waveforms
+    // OSC 1 keeps its original parameter ID for compatibility.
     #[id = "waveform"]
     pub osc1_waveform: EnumParam<Waveform>,
 
@@ -33,6 +34,7 @@ pub struct HybridSynthParams {
     #[id = "osc4_waveform"]
     pub osc4_waveform: EnumParam<Waveform>,
 
+    // Oscillator levels
     #[id = "osc1_level"]
     pub osc1_level: FloatParam,
 
@@ -44,6 +46,46 @@ pub struct HybridSynthParams {
 
     #[id = "osc4_level"]
     pub osc4_level: FloatParam,
+
+    // OSC 1 controls
+    #[id = "osc1_pan"]
+    pub osc1_pan: FloatParam,
+
+    #[id = "osc1_detune"]
+    pub osc1_detune: FloatParam,
+
+    #[id = "osc1_phase"]
+    pub osc1_phase: FloatParam,
+
+    // OSC 2 controls
+    #[id = "osc2_pan"]
+    pub osc2_pan: FloatParam,
+
+    #[id = "osc2_detune"]
+    pub osc2_detune: FloatParam,
+
+    #[id = "osc2_phase"]
+    pub osc2_phase: FloatParam,
+
+    // OSC 3 controls
+    #[id = "osc3_pan"]
+    pub osc3_pan: FloatParam,
+
+    #[id = "osc3_detune"]
+    pub osc3_detune: FloatParam,
+
+    #[id = "osc3_phase"]
+    pub osc3_phase: FloatParam,
+
+    // OSC 4 controls
+    #[id = "osc4_pan"]
+    pub osc4_pan: FloatParam,
+
+    #[id = "osc4_detune"]
+    pub osc4_detune: FloatParam,
+
+    #[id = "osc4_phase"]
+    pub osc4_phase: FloatParam,
 }
 
 impl Default for HybridSynthParams {
@@ -84,6 +126,7 @@ impl Default for HybridSynthParams {
             )
             .with_unit(" ms"),
 
+            // Waveforms
             osc1_waveform: EnumParam::new(
                 "OSC 1 Waveform",
                 Waveform::Saw,
@@ -104,6 +147,7 @@ impl Default for HybridSynthParams {
                 Waveform::Saw,
             ),
 
+            // Levels
             osc1_level: FloatParam::new(
                 "OSC 1 Level",
                 1.0,
@@ -131,7 +175,101 @@ impl Default for HybridSynthParams {
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_smoother(SmoothingStyle::Linear(10.0)),
+
+            // Pan: -100% left to +100% right
+            osc1_pan: FloatParam::new(
+                "OSC 1 Pan",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            osc2_pan: FloatParam::new(
+                "OSC 2 Pan",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            osc3_pan: FloatParam::new(
+                "OSC 3 Pan",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            osc4_pan: FloatParam::new(
+                "OSC 4 Pan",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            // Detune: -100 to +100 cents
+            osc1_detune: FloatParam::new(
+                "OSC 1 Detune",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" cents"),
+
+            osc2_detune: FloatParam::new(
+                "OSC 2 Detune",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" cents"),
+
+            osc3_detune: FloatParam::new(
+                "OSC 3 Detune",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" cents"),
+
+            osc4_detune: FloatParam::new(
+                "OSC 4 Detune",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" cents"),
+
+            // Phase: 0 to 360 degrees
+            osc1_phase: FloatParam::new(
+                "OSC 1 Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 360.0 },
+            )
+            .with_unit("°"),
+
+            osc2_phase: FloatParam::new(
+                "OSC 2 Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 360.0 },
+            )
+            .with_unit("°"),
+
+            osc3_phase: FloatParam::new(
+                "OSC 3 Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 360.0 },
+            )
+            .with_unit("°"),
+
+            osc4_phase: FloatParam::new(
+                "OSC 4 Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 360.0 },
+            )
+            .with_unit("°"),
         }
     }
 }
-
