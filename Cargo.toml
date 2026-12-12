@@ -1,15 +1,17 @@
+
 [package]
 name = "hybrid-synth"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 license = "MIT"
-description = "Hybrid Synth v0.0.1 - minimal polyphonic MIDI saw CLAP instrument"
+description = "Dombre by JT - polyphonic synthesizer"
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
 
 [profile.release]
 lto = "thin"
