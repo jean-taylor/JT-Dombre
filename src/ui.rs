@@ -1,11 +1,18 @@
 
 use nih_plug::prelude::*;
-use nih_plug_egui::{create_egui_editor, egui, widgets};
+use nih_plug_egui::{create_egui_editor, egui};
 use std::sync::Arc;
 
 use crate::oscillator::Waveform;
 use crate::parameters::HybridSynthParams;
 use crate::OSCILLATOR_COUNT;
+
+const PANEL: egui::Color32 = egui::Color32::from_rgb(145, 151, 153);
+const MODULE: egui::Color32 = egui::Color32::from_rgb(185, 189, 188);
+const KNOB: egui::Color32 = egui::Color32::from_rgb(218, 219, 213);
+const KNOB_EDGE: egui::Color32 = egui::Color32::from_rgb(95, 99, 99);
+const INK: egui::Color32 = egui::Color32::from_rgb(35, 38, 38);
+const ACCENT: egui::Color32 = egui::Color32::from_rgb(45, 105, 100);
 
 #[derive(Default)]
 struct EditorState {
@@ -15,9 +22,9 @@ struct EditorState {
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
 
-    knob_start_value: [f32; 12],
-    knob_start_pointer: [egui::Pos2; 12],
-    knob_active: [bool; 12],
+    knob_start_value: [f32; 15],
+    knob_start_pointer: [egui::Pos2; 15],
+    knob_active: [bool; 15],
 }
 
 pub fn create_editor(
@@ -28,168 +35,279 @@ pub fn create_editor(
         EditorState::default(),
         |_, _| {},
         move |egui_ctx, setter, state| {
-            egui::CentralPanel::default().show(egui_ctx, |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.heading("Dombre");
-                    ui.label("by JT");
-                });
+            egui_ctx.set_visuals(egui::Visuals::light());
 
-                ui.separator();
-
-                let oscillators = [
-                    (
-                        &params.osc1_waveform,
-                        &params.osc1_level,
-                        &params.osc1_pan,
-                        &params.osc1_detune,
-                        &params.osc1_phase,
-                    ),
-                    (
-                        &params.osc2_waveform,
-                        &params.osc2_level,
-                        &params.osc2_pan,
-                        &params.osc2_detune,
-                        &params.osc2_phase,
-                    ),
-                    (
-                        &params.osc3_waveform,
-                        &params.osc3_level,
-                        &params.osc3_pan,
-                        &params.osc3_detune,
-                        &params.osc3_phase,
-                    ),
-                    (
-                        &params.osc4_waveform,
-                        &params.osc4_level,
-                        &params.osc4_pan,
-                        &params.osc4_detune,
-                        &params.osc4_phase,
-                    ),
-                ];
-
-                egui::Grid::new("dombre_oscillator_grid")
-                    .num_columns(2)
-                    .spacing(egui::vec2(12.0, 12.0))
-                    .show(ui, |ui| {
-                        for (index, (waveform, level, pan, detune, phase))
-                            in oscillators.iter().enumerate()
-                        {
-                            ui.group(|ui| {
-                                ui.set_min_width(390.0);
-
-                                ui.vertical(|ui| {
-                                    ui.heading(format!("OSC {}", index + 1));
-
-                                    ui.horizontal(|ui| {
-                                        ui.vertical(|ui| {
-                                            ui.label("WAVEFORM");
-
-                                            waveform_knob(
-                                                ui,
-                                                waveform,
-                                                setter,
-                                                state,
-                                                index,
-                                            );
-                                        });
-
-                                        ui.vertical(|ui| {
-                                            ui.label("LEVEL");
-                                            ui.add(
-                                                widgets::ParamSlider::for_param(
-                                                    *level,
-                                                    setter,
-                                                ),
-                                            );
-                                        });
-
-                                        ui.separator();
-
-                                        ui.vertical(|ui| {
-                                            ui.label("MODIFIERS");
-
-                                            ui.horizontal(|ui| {
-                                                float_knob(
-                                                    ui,
-                                                    pan,
-                                                    setter,
-                                                    state,
-                                                    index * 3,
-                                                    "PAN",
-                                                    -100.0,
-                                                    100.0,
-                                                    0.0,
-                                                    "%",
-                                                );
-
-                                                float_knob(
-                                                    ui,
-                                                    detune,
-                                                    setter,
-                                                    state,
-                                                    index * 3 + 1,
-                                                    "DETUNE",
-                                                    -100.0,
-                                                    100.0,
-                                                    0.0,
-                                                    "c",
-                                                );
-
-                                                float_knob(
-                                                    ui,
-                                                    phase,
-                                                    setter,
-                                                    state,
-                                                    index * 3 + 2,
-                                                    "PHASE",
-                                                    0.0,
-                                                    360.0,
-                                                    0.0,
-                                                    "°",
-                                                );
-                                            });
-                                        });
-                                    });
-                                });
-                            });
-
-                            if index % 2 == 1 {
-                                ui.end_row();
-                            }
-                        }
+            egui::CentralPanel::default()
+                .frame(
+                    egui::Frame::default()
+                        .fill(PANEL)
+                        .inner_margin(egui::Margin::same(12.0)),
+                )
+                .show(egui_ctx, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.heading(
+                            egui::RichText::new("DOMBRÉ")
+                                .size(27.0)
+                                .strong()
+                                .color(INK),
+                        );
+                        ui.label(
+                            egui::RichText::new("by JT")
+                                .size(12.0)
+                                .color(INK),
+                        );
                     });
 
-                ui.add_space(8.0);
-                ui.separator();
+                    ui.add_space(8.0);
+                    dark_separator(ui);
+                    ui.add_space(8.0);
 
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label("OUTPUT");
-                        ui.add(widgets::ParamSlider::for_param(
+                    let oscillators = [
+                        (
+                            &params.osc1_waveform,
+                            &params.osc1_level,
+                            &params.osc1_pan,
+                            &params.osc1_detune,
+                            &params.osc1_phase,
+                        ),
+                        (
+                            &params.osc2_waveform,
+                            &params.osc2_level,
+                            &params.osc2_pan,
+                            &params.osc2_detune,
+                            &params.osc2_phase,
+                        ),
+                        (
+                            &params.osc3_waveform,
+                            &params.osc3_level,
+                            &params.osc3_pan,
+                            &params.osc3_detune,
+                            &params.osc3_phase,
+                        ),
+                        (
+                            &params.osc4_waveform,
+                            &params.osc4_level,
+                            &params.osc4_pan,
+                            &params.osc4_detune,
+                            &params.osc4_phase,
+                        ),
+                    ];
+
+                    egui::Grid::new("dombre_oscillator_grid")
+                        .num_columns(2)
+                        .spacing(egui::vec2(12.0, 12.0))
+                        .show(ui, |ui| {
+                            for (index, (waveform, level, pan, detune, phase))
+                                in oscillators.iter().enumerate()
+                            {
+                                oscillator_section(
+                                    ui,
+                                    index,
+                                    waveform,
+                                    level,
+                                    pan,
+                                    detune,
+                                    phase,
+                                    setter,
+                                    state,
+                                );
+
+                                if index % 2 == 1 {
+                                    ui.end_row();
+                                }
+                            }
+                        });
+
+                    ui.add_space(8.0);
+                    dark_separator(ui);
+                    ui.add_space(8.0);
+
+                    ui.vertical_centered(|ui| {
+                        ui.label(
+                            egui::RichText::new("GLOBAL CONTROLS")
+                                .strong()
+                                .size(14.0)
+                                .color(INK),
+                        );
+                    });
+
+                    ui.add_space(6.0);
+
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().item_spacing.x = 28.0;
+
+                        float_knob(
+                            ui,
                             &params.gain,
                             setter,
-                        ));
-                    });
+                            state,
+                            12,
+                            "OUTPUT",
+                            -36.0,
+                            6.0,
+                            -12.0,
+                            " dB",
+                            "-36        0        +6",
+                        );
 
-                    ui.vertical(|ui| {
-                        ui.label("ATTACK");
-                        ui.add(widgets::ParamSlider::for_param(
+                        float_knob(
+                            ui,
                             &params.attack,
                             setter,
-                        ));
-                    });
+                            state,
+                            13,
+                            "ATTACK",
+                            1.0,
+                            1000.0,
+                            5.0,
+                            " ms",
+                            "1                 1000",
+                        );
 
-                    ui.vertical(|ui| {
-                        ui.label("RELEASE");
-                        ui.add(widgets::ParamSlider::for_param(
+                        float_knob(
+                            ui,
                             &params.release,
                             setter,
-                        ));
+                            state,
+                            14,
+                            "RELEASE",
+                            5.0,
+                            3000.0,
+                            120.0,
+                            " ms",
+                            "5                 3000",
+                        );
                     });
                 });
-            });
         },
     )
+}
+
+fn dark_separator(ui: &mut egui::Ui) {
+    let rect = ui.available_rect_before_wrap();
+    let y = rect.min.y + 1.0;
+
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.min.x, y),
+            egui::pos2(rect.max.x, y),
+        ],
+        egui::Stroke::new(1.0, KNOB_EDGE),
+    );
+
+    ui.add_space(3.0);
+}
+
+fn oscillator_section(
+    ui: &mut egui::Ui,
+    index: usize,
+    waveform: &EnumParam<Waveform>,
+    level: &FloatParam,
+    pan: &FloatParam,
+    detune: &FloatParam,
+    phase: &FloatParam,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    egui::Frame::group(ui.style())
+        .fill(MODULE)
+        .stroke(egui::Stroke::new(1.5, KNOB_EDGE))
+        .inner_margin(egui::Margin::same(10.0))
+        .show(ui, |ui| {
+            ui.set_min_width(390.0);
+
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(format!("OSCILLATOR {}", index + 1))
+                        .strong()
+                        .size(14.0)
+                        .color(INK),
+                );
+
+                ui.add_space(12.0);
+
+                ui.vertical(|ui| {
+                    ui.label(
+                        egui::RichText::new("WAVEFORM")
+                            .size(10.0)
+                            .strong()
+                            .color(INK),
+                    );
+
+                    waveform_knob(
+                        ui,
+                        waveform,
+                        setter,
+                        state,
+                        index,
+                    );
+                });
+            });
+
+            ui.add_space(5.0);
+
+            dark_separator(ui);
+
+            ui.add_space(4.0);
+
+            ui.columns(4, |columns| {
+                float_knob(
+                    &mut columns[0],
+                    level,
+                    setter,
+                    state,
+                    index * 3,
+                    "LEVEL",
+                    0.0,
+                    1.0,
+                    if index == 0 { 1.0 } else { 0.0 },
+                    "",
+                    "0       50      100",
+                );
+
+                float_knob(
+                    &mut columns[1],
+                    pan,
+                    setter,
+                    state,
+                    index * 3 + 1,
+                    "PAN",
+                    -100.0,
+                    100.0,
+                    0.0,
+                    "%",
+                    "L       C       R",
+                );
+
+                float_knob(
+                    &mut columns[2],
+                    detune,
+                    setter,
+                    state,
+                    index * 3 + 2,
+                    "DETUNE",
+                    -100.0,
+                    100.0,
+                    0.0,
+                    " ct",
+                    "-100     0     +100",
+                );
+
+                float_knob(
+                    &mut columns[3],
+                    phase,
+                    setter,
+                    state,
+                    9 + index,
+                    "PHASE",
+                    0.0,
+                    360.0,
+                    0.0,
+                    "°",
+                    "0       180      360",
+                );
+            });
+        });
 }
 
 fn float_knob(
@@ -203,41 +321,83 @@ fn float_knob(
     max: f32,
     default: f32,
     suffix: &str,
+    scale_hint: &str,
 ) {
     let current = param.value();
 
     ui.vertical_centered(|ui| {
-        ui.label(label);
+        ui.label(
+            egui::RichText::new(label)
+                .strong()
+                .size(10.0)
+                .color(INK),
+        );
 
         let (rect, response) = ui.allocate_exact_size(
-            egui::vec2(54.0, 54.0),
+            egui::vec2(72.0, 68.0),
             egui::Sense::click_and_drag(),
         );
 
         let center = rect.center();
-        let radius = 19.0;
         let painter = ui.painter();
-
-        painter.circle_filled(
-            center,
-            radius,
-            egui::Color32::from_gray(43),
-        );
-
-        painter.circle_stroke(
-            center,
-            radius,
-            egui::Stroke::new(
-                2.0_f32,
-                egui::Color32::from_gray(155),
-            ),
-        );
 
         let normalized =
             ((current - min) / (max - min)).clamp(0.0, 1.0);
 
+        let start_angle = -135.0_f32.to_radians();
+        let end_angle = 135.0_f32.to_radians();
+
+        // Graduated scale
+        for tick in 0..=10 {
+            let fraction = tick as f32 / 10.0;
+            let angle =
+                start_angle + fraction * (end_angle - start_angle);
+
+            let direction =
+                egui::vec2(angle.cos(), angle.sin());
+
+            let outer = center + direction * 29.0;
+            let inner = center + direction *
+                if tick % 5 == 0 { 23.0 } else { 25.5 };
+
+            painter.line_segment(
+                [inner, outer],
+                egui::Stroke::new(
+                    if tick % 5 == 0 { 2.0 } else { 1.0 },
+                    INK,
+                ),
+            );
+        }
+
+        // Knob shadow
+        painter.circle_filled(
+            center + egui::vec2(1.5, 2.0),
+            21.0,
+            egui::Color32::from_gray(95),
+        );
+
+        // Plastic knob body
+        painter.circle_filled(center, 21.0, KNOB);
+
+        painter.circle_stroke(
+            center,
+            21.0,
+            egui::Stroke::new(1.5, KNOB_EDGE),
+        );
+
+        // Subtle inner highlight
+        painter.circle_stroke(
+            center - egui::vec2(0.0, 1.0),
+            17.5,
+            egui::Stroke::new(
+                1.0,
+                egui::Color32::from_rgb(245, 245, 238),
+            ),
+        );
+
+        // Position indicator
         let angle =
-            (-135.0 + normalized * 270.0).to_radians();
+            start_angle + normalized * (end_angle - start_angle);
 
         let direction =
             egui::vec2(angle.cos(), angle.sin());
@@ -245,14 +405,14 @@ fn float_knob(
         painter.line_segment(
             [
                 center,
-                center + direction * (radius - 5.0),
+                center + direction * 16.0,
             ],
-            egui::Stroke::new(
-                3.0_f32,
-                egui::Color32::from_rgb(100, 235, 195),
-            ),
+            egui::Stroke::new(2.5, INK),
         );
 
+        painter.circle_filled(center, 2.5, INK);
+
+        // Drag interaction
         if response.drag_started_by(egui::PointerButton::Primary) {
             if let Some(pointer) = response.interact_pointer_pos() {
                 state.knob_start_value[knob_index] = current;
@@ -299,7 +459,18 @@ fn float_knob(
             "Drag vertically to adjust. Double-click to reset.",
         );
 
-        ui.label(format!("{:.0}{}", current, suffix));
+        ui.label(
+            egui::RichText::new(format!("{:.0}{}", current, suffix))
+                .strong()
+                .size(11.0)
+                .color(INK),
+        );
+
+        ui.label(
+            egui::RichText::new(scale_hint)
+                .size(8.0)
+                .color(INK),
+        );
     });
 }
 
@@ -314,29 +485,15 @@ fn waveform_knob(
     let current_index = current.to_index();
 
     let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(86.0, 86.0),
+        egui::vec2(58.0, 58.0),
         egui::Sense::click_and_drag(),
     );
 
     let center = rect.center();
-    let radius = 25.0;
+    let radius = 17.0;
     let painter = ui.painter();
 
-    painter.circle_filled(
-        center,
-        radius,
-        egui::Color32::from_gray(43),
-    );
-
-    painter.circle_stroke(
-        center,
-        radius,
-        egui::Stroke::new(
-            2.0_f32,
-            egui::Color32::from_gray(155),
-        ),
-    );
-
+    // Graduated selector positions
     for index in 0..4 {
         let angle =
             (-135.0 + index as f32 * 90.0).to_radians();
@@ -344,20 +501,31 @@ fn waveform_knob(
         let direction =
             egui::vec2(angle.cos(), angle.sin());
 
-        let color = if index == current_index {
-            egui::Color32::from_rgb(70, 200, 170)
-        } else {
-            egui::Color32::from_gray(110)
-        };
-
         painter.line_segment(
             [
-                center + direction * (radius + 5.0),
-                center + direction * (radius + 12.0),
+                center + direction * 21.0,
+                center + direction * 26.0,
             ],
-            egui::Stroke::new(3.0_f32, color),
+            egui::Stroke::new(
+                2.0,
+                if index == current_index { ACCENT } else { INK },
+            ),
         );
     }
+
+    painter.circle_filled(
+        center + egui::vec2(1.0, 2.0),
+        radius,
+        egui::Color32::from_gray(95),
+    );
+
+    painter.circle_filled(center, radius, KNOB);
+
+    painter.circle_stroke(
+        center,
+        radius,
+        egui::Stroke::new(1.5, KNOB_EDGE),
+    );
 
     let angle =
         (-135.0 + current_index as f32 * 90.0).to_radians();
@@ -368,12 +536,9 @@ fn waveform_knob(
     painter.line_segment(
         [
             center,
-            center + direction * (radius - 7.0),
+            center + direction * 13.0,
         ],
-        egui::Stroke::new(
-            3.0_f32,
-            egui::Color32::from_rgb(100, 235, 195),
-        ),
+        egui::Stroke::new(2.5, INK),
     );
 
     if response.drag_started_by(egui::PointerButton::Primary) {
@@ -386,7 +551,7 @@ fn waveform_knob(
                 offset.y.atan2(offset.x);
 
             state.drag_mode[oscillator_index] =
-                if offset.length() >= 27.0 { 1 } else { 0 };
+                if offset.length() >= 20.0 { 1 } else { 0 };
 
             state.drag_active[oscillator_index] = true;
 
@@ -431,7 +596,6 @@ fn waveform_knob(
                     (angle_delta / std::f32::consts::FRAC_PI_2).round()
                         as i32
                 }
-
                 2 => (delta.x / 22.0).round() as i32,
                 3 => (-delta.y / 22.0).round() as i32,
                 _ => 0,
@@ -479,8 +643,13 @@ fn waveform_knob(
     }
 
     response.on_hover_text(
-        "Drag to change waveform. Wheel changes waveform. Double-click resets to Saw.",
+        "Drag or use the wheel to change waveform. Double-click resets to Saw.",
     );
 
-    ui.label(current.label());
+    ui.label(
+        egui::RichText::new(current.label())
+            .strong()
+            .size(10.0)
+            .color(INK),
+    );
 }
