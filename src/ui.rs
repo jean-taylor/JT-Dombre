@@ -14,6 +14,10 @@ struct EditorState {
     drag_start_angle: [f32; OSCILLATOR_COUNT],
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
+
+    knob_start_value: [f32; 12],
+    knob_start_pointer: [egui::Pos2; 12],
+    knob_active: [bool; 12],
 }
 
 pub fn create_editor(
@@ -30,22 +34,48 @@ pub fn create_editor(
                         ui.heading("Dombre");
                         ui.label("by JT");
                     });
+
                     ui.separator();
 
                     let oscillators = [
-                        (&params.osc1_waveform, &params.osc1_level),
-                        (&params.osc2_waveform, &params.osc2_level),
-                        (&params.osc3_waveform, &params.osc3_level),
-                        (&params.osc4_waveform, &params.osc4_level),
+                        (
+                            &params.osc1_waveform,
+                            &params.osc1_level,
+                            &params.osc1_pan,
+                            &params.osc1_detune,
+                            &params.osc1_phase,
+                        ),
+                        (
+                            &params.osc2_waveform,
+                            &params.osc2_level,
+                            &params.osc2_pan,
+                            &params.osc2_detune,
+                            &params.osc2_phase,
+                        ),
+                        (
+                            &params.osc3_waveform,
+                            &params.osc3_level,
+                            &params.osc3_pan,
+                            &params.osc3_detune,
+                            &params.osc3_phase,
+                        ),
+                        (
+                            &params.osc4_waveform,
+                            &params.osc4_level,
+                            &params.osc4_pan,
+                            &params.osc4_detune,
+                            &params.osc4_phase,
+                        ),
                     ];
 
-                    for (index, (waveform, level)) in
-                        oscillators.iter().enumerate()
+                    for (index, (waveform, level, pan, detune, phase))
+                        in oscillators.iter().enumerate()
                     {
                         ui.group(|ui| {
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
                                     ui.label(format!("OSC {}", index + 1));
+
                                     waveform_knob(
                                         ui,
                                         waveform,
@@ -64,25 +94,68 @@ pub fn create_editor(
                                         ),
                                     );
                                 });
+
+                                ui.separator();
+
+                                ui.horizontal(|ui| {
+                                    float_knob(
+                                        ui,
+                                        pan,
+                                        setter,
+                                        state,
+                                        index * 3,
+                                        "PAN",
+                                        -100.0,
+                                        100.0,
+                                        0.0,
+                                        "%",
+                                    );
+
+                                    float_knob(
+                                        ui,
+                                        detune,
+                                        setter,
+                                        state,
+                                        index * 3 + 1,
+                                        "DETUNE",
+                                        -100.0,
+                                        100.0,
+                                        0.0,
+                                        "c",
+                                    );
+
+                                    float_knob(
+                                        ui,
+                                        phase,
+                                        setter,
+                                        state,
+                                        index * 3 + 2,
+                                        "PHASE",
+                                        0.0,
+                                        360.0,
+                                        0.0,
+                                        "°",
+                                    );
+                                });
                             });
                         });
                     }
 
                     ui.separator();
 
-                    ui.label("Output");
+                    ui.label("OUTPUT");
                     ui.add(widgets::ParamSlider::for_param(
                         &params.gain,
                         setter,
                     ));
 
-                    ui.label("Attack");
+                    ui.label("ATTACK");
                     ui.add(widgets::ParamSlider::for_param(
                         &params.attack,
                         setter,
                     ));
 
-                    ui.label("Release");
+                    ui.label("RELEASE");
                     ui.add(widgets::ParamSlider::for_param(
                         &params.release,
                         setter,
@@ -93,12 +166,124 @@ pub fn create_editor(
     )
 }
 
-// Drag mode:
+// Small reusable round knob for FloatParam controls.
+fn float_knob(
+    ui: &mut egui::Ui,
+    param: &FloatParam,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+    knob_index: usize,
+    label: &str,
+    min: f32,
+    max: f32,
+    default: f32,
+    suffix: &str,
+) {
+    let current = param.value();
+
+    ui.vertical_centered(|ui| {
+        ui.label(label);
+
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(54.0, 54.0),
+            egui::Sense::click_and_drag(),
+        );
+
+        let center = rect.center();
+        let radius = 19.0;
+
+        let painter = ui.painter();
+
+        painter.circle_filled(
+            center,
+            radius,
+            egui::Color32::from_gray(43),
+        );
+
+        painter.circle_stroke(
+            center,
+            radius,
+            egui::Stroke::new(
+                2.0,
+                egui::Color32::from_gray(155),
+            ),
+        );
+
+        let normalized =
+            ((current - min) / (max - min)).clamp(0.0, 1.0);
+
+        let angle =
+            (-135.0 + normalized * 270.0).to_radians();
+
+        let direction =
+            egui::vec2(angle.cos(), angle.sin());
+
+        painter.line_segment(
+            [
+                center,
+                center + direction * (radius - 5.0),
+            ],
+            egui::Stroke::new(
+                3.0,
+                egui::Color32::from_rgb(100, 235, 195),
+            ),
+        );
+
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                state.knob_start_value[knob_index] = current;
+                state.knob_start_pointer[knob_index] = pointer;
+                state.knob_active[knob_index] = true;
+
+                setter.begin_set_parameter(param);
+            }
+        }
+
+        if response.dragged_by(egui::PointerButton::Primary) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                if state.knob_active[knob_index] {
+                    let delta_y =
+                        state.knob_start_pointer[knob_index].y - pointer.y;
+
+                    let sensitivity = (max - min) / 150.0;
+
+                    let new_value = (
+                        state.knob_start_value[knob_index]
+                        + delta_y * sensitivity
+                    )
+                    .clamp(min, max);
+
+                    setter.set_parameter(param, new_value);
+                }
+            }
+        }
+
+        if response.drag_stopped_by(egui::PointerButton::Primary) {
+            if state.knob_active[knob_index] {
+                setter.end_set_parameter(param);
+                state.knob_active[knob_index] = false;
+            }
+        }
+
+        if response.double_clicked_by(egui::PointerButton::Primary) {
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, default);
+            setter.end_set_parameter(param);
+        }
+
+        response.on_hover_text(
+            "Drag vertically to adjust. Double-click to reset.",
+        );
+
+        ui.label(format!("{:.0}{}", current, suffix));
+    });
+}
+
+// Waveform selector:
 // 0 = not started
 // 1 = circular drag
 // 2 = horizontal drag
 // 3 = vertical drag
-
 fn waveform_knob(
     ui: &mut egui::Ui,
     param: &EnumParam<Waveform>,
@@ -127,7 +312,10 @@ fn waveform_knob(
     painter.circle_stroke(
         center,
         radius,
-        egui::Stroke::new(2.0, egui::Color32::from_gray(155)),
+        egui::Stroke::new(
+            2.0,
+            egui::Color32::from_gray(155),
+        ),
     );
 
     for index in 0..4 {
@@ -169,7 +357,6 @@ fn waveform_knob(
         ),
     );
 
-    // Start gesture only with the primary mouse button.
     if response.drag_started_by(egui::PointerButton::Primary) {
         if let Some(pointer) = response.interact_pointer_pos() {
             let offset = pointer - center;
@@ -179,7 +366,6 @@ fn waveform_knob(
             state.drag_start_angle[oscillator_index] =
                 offset.y.atan2(offset.x);
 
-            // The outer ring selects circular mode.
             state.drag_mode[oscillator_index] =
                 if offset.length() >= 27.0 { 1 } else { 0 };
 
@@ -199,7 +385,6 @@ fn waveform_knob(
 
             let delta = pointer - start_pointer;
 
-            // Choose horizontal or vertical mode from the initial movement.
             if state.drag_mode[oscillator_index] == 0
                 && delta.length() >= 3.0
             {
@@ -214,7 +399,7 @@ fn waveform_knob(
 
                     let mut angle_delta =
                         current_angle
-                            - state.drag_start_angle[oscillator_index];
+                        - state.drag_start_angle[oscillator_index];
 
                     while angle_delta > std::f32::consts::PI {
                         angle_delta -= std::f32::consts::TAU;
@@ -229,9 +414,7 @@ fn waveform_knob(
                 }
 
                 2 => (delta.x / 22.0).round() as i32,
-
                 3 => (-delta.y / 22.0).round() as i32,
-
                 _ => 0,
             };
 
@@ -254,7 +437,6 @@ fn waveform_knob(
         }
     }
 
-    // Mouse wheel: one position per wheel event.
     if response.hovered() {
         let scroll = ui.input(|input| input.raw_scroll_delta.y);
 
@@ -271,7 +453,6 @@ fn waveform_knob(
         }
     }
 
-    // Double-click resets to Saw.
     if response.double_clicked_by(egui::PointerButton::Primary) {
         setter.begin_set_parameter(param);
         setter.set_parameter(param, Waveform::Saw);
@@ -279,7 +460,7 @@ fn waveform_knob(
     }
 
     response.on_hover_text(
-        "Drag inside vertically or horizontally. Drag the outer ring circularly. Wheel changes waveform. Double-click resets to Saw.",
+        "Drag to change waveform. Wheel changes waveform. Double-click resets to Saw.",
     );
 
     ui.label(current.label());
