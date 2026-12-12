@@ -9,9 +9,12 @@ pub(crate) fn next_voice_sample(
     attack_ms: f32,
     waveforms: [Waveform; OSCILLATOR_COUNT],
     levels: [f32; OSCILLATOR_COUNT],
-) -> f32 {
+    pans: [f32; OSCILLATOR_COUNT],
+    detunes: [f32; OSCILLATOR_COUNT],
+    phases: [f32; OSCILLATOR_COUNT],
+) -> (f32, f32) {
     if !voice.active {
-        return 0.0;
+        return (0.0, 0.0);
     }
 
     // One shared envelope controls all four oscillators.
@@ -21,7 +24,7 @@ pub(crate) fn next_voice_sample(
 
         if voice.envelope <= 0.00001 {
             voice.active = false;
-            return 0.0;
+            return (0.0, 0.0);
         }
     } else {
         let attack_samples =
@@ -31,20 +34,45 @@ pub(crate) fn next_voice_sample(
             (voice.envelope + 1.0 / attack_samples).min(1.0);
     }
 
-    let frequency = nih_plug::prelude::util::midi_note_to_freq(voice.note);
-    let phase_increment =
-        (frequency / sample_rate).clamp(0.0, 0.49);
+    let base_frequency =
+        nih_plug::prelude::util::midi_note_to_freq(voice.note);
 
-    let mut mixed = 0.0;
+    let mut left = 0.0;
+    let mut right = 0.0;
 
     for index in 0..OSCILLATOR_COUNT {
+        // Detune is measured in cents.
+        let detune_ratio = 2.0_f32.powf(detunes[index] / 1200.0);
+
+        let frequency = base_frequency * detune_ratio;
+
+        let phase_increment =
+            (frequency / sample_rate).clamp(0.0, 0.49);
+
+        // Phase control offsets the oscillator's waveform position.
+        let phase_offset = (phases[index] / 360.0).rem_euclid(1.0);
+
+        let playback_phase =
+            (voice.phases[index] + phase_offset).rem_euclid(1.0);
+
         let oscillator = waveforms[index].sample(
-            voice.phases[index],
+            playback_phase,
             phase_increment,
         );
 
-        mixed += oscillator * levels[index];
+        let signal = oscillator * levels[index];
 
+        // Linear panning preserves the original center level.
+        // -1.0 = full left, 0.0 = center, +1.0 = full right.
+        let pan = (pans[index] / 100.0).clamp(-1.0, 1.0);
+
+        let left_gain = if pan > 0.0 { 1.0 - pan } else { 1.0 };
+        let right_gain = if pan < 0.0 { 1.0 + pan } else { 1.0 };
+
+        left += signal * left_gain;
+        right += signal * right_gain;
+
+        // Advance each oscillator using its own detuned frequency.
         voice.phases[index] += phase_increment;
 
         if voice.phases[index] >= 1.0 {
@@ -52,6 +80,10 @@ pub(crate) fn next_voice_sample(
         }
     }
 
-    mixed * voice.envelope * voice.velocity
-}
+    let envelope_gain = voice.envelope * voice.velocity;
 
+    (
+        left * envelope_gain,
+        right * envelope_gain,
+    )
+}
