@@ -7,6 +7,65 @@ const MAX_VOICES: usize = 16;
 const DEFAULT_ATTACK_MS: f32 = 5.0;
 const DEFAULT_RELEASE_MS: f32 = 120.0;
 
+// Waveform choices. Stable IDs help preserve saved plugin states.
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+enum Waveform {
+    #[id = "sine"]
+    Sine,
+    #[id = "triangle"]
+    Triangle,
+    #[id = "square"]
+    Square,
+    #[id = "saw"]
+    Saw,
+}
+
+impl Waveform {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Sine => "Sine",
+            Self::Triangle => "Triangle",
+            Self::Square => "Square",
+            Self::Saw => "Saw",
+        }
+    }
+
+    fn sample(self, phase: f32, phase_increment: f32) -> f32 {
+        match self {
+            Self::Sine => {
+                (phase * std::f32::consts::TAU).sin()
+            }
+
+            Self::Triangle => {
+                1.0 - 4.0 * (phase - 0.5).abs()
+            }
+
+            Self::Square => {
+                let mut square =
+                    if phase < 0.5 { 1.0 } else { -1.0 };
+
+                square += poly_blep(phase, phase_increment);
+
+                let second_edge = (phase + 0.5) % 1.0;
+                square -= poly_blep(second_edge, phase_increment);
+
+                square
+            }
+
+            Self::Saw => {
+                2.0 * phase - 1.0
+                    - poly_blep(phase, phase_increment)
+            }
+        }
+    }
+}
+
+// Temporary GUI interaction state.
+#[derive(Default)]
+struct EditorState {
+    waveform_drag_start: usize,
+}
+
 struct Voice {
     active: bool,
     releasing: bool,
@@ -48,8 +107,10 @@ impl Voice {
     fn release(&mut self, sample_rate: f32, release_ms: f32) {
         if self.active && !self.releasing {
             self.releasing = true;
+
             let release_samples =
                 (release_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
+
             self.release_step = self.envelope / release_samples;
         }
     }
@@ -68,12 +129,15 @@ struct HybridSynthParams {
 
     #[id = "release"]
     release: FloatParam,
+
+    #[id = "waveform"]
+    waveform: EnumParam<Waveform>,
 }
 
 impl Default for HybridSynthParams {
     fn default() -> Self {
         Self {
-            editor_state: EguiState::from_size(360, 240),
+            editor_state: EguiState::from_size(400, 340),
 
             gain: FloatParam::new(
                 "Output",
@@ -107,6 +171,11 @@ impl Default for HybridSynthParams {
                 },
             )
             .with_unit(" ms"),
+
+            waveform: EnumParam::new(
+                "Waveform",
+                Waveform::Saw,
+            ),
         }
     }
 }
@@ -129,9 +198,13 @@ impl Default for HybridSynth {
     }
 }
 
-// PolyBLEP correction reduces the aliasing of the sawtooth's discontinuity.
+// PolyBLEP correction reduces aliasing around waveform discontinuities.
 #[inline]
 fn poly_blep(phase: f32, phase_increment: f32) -> f32 {
+    if phase_increment <= 0.0 {
+        return 0.0;
+    }
+
     if phase < phase_increment {
         let t = phase / phase_increment;
         t + t - t * t - 1.0
@@ -171,13 +244,15 @@ impl HybridSynth {
         voice: &mut Voice,
         sample_rate: f32,
         attack_ms: f32,
+        waveform: Waveform,
     ) -> f32 {
         if !voice.active {
             return 0.0;
         }
 
         if voice.releasing {
-            voice.envelope = (voice.envelope - voice.release_step).max(0.0);
+            voice.envelope =
+                (voice.envelope - voice.release_step).max(0.0);
 
             if voice.envelope <= 0.00001 {
                 voice.active = false;
@@ -186,6 +261,7 @@ impl HybridSynth {
         } else {
             let attack_samples =
                 (attack_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
+
             voice.envelope =
                 (voice.envelope + 1.0 / attack_samples).min(1.0);
         }
@@ -193,8 +269,8 @@ impl HybridSynth {
         let frequency = util::midi_note_to_freq(voice.note);
         let phase_increment = (frequency / sample_rate).clamp(0.0, 0.49);
 
-        let saw =
-            2.0 * voice.phase - 1.0 - poly_blep(voice.phase, phase_increment);
+        let oscillator =
+            waveform.sample(voice.phase, phase_increment);
 
         voice.phase += phase_increment;
 
@@ -202,8 +278,130 @@ impl HybridSynth {
             voice.phase -= 1.0;
         }
 
-        saw * voice.envelope * voice.velocity
+        oscillator * voice.envelope * voice.velocity
     }
+}
+
+// Draw and operate the four-position circular waveform knob.
+fn waveform_knob(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    let current = params.waveform.value();
+    let current_index = current.to_index();
+
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(86.0, 86.0),
+        egui::Sense::click_and_drag(),
+    );
+
+    let painter = ui.painter();
+    let center = rect.center();
+    let radius = 25.0;
+
+    // Knob body.
+    painter.circle_filled(
+        center,
+        radius,
+        egui::Color32::from_gray(43),
+    );
+
+    painter.circle_stroke(
+        center,
+        radius,
+        egui::Stroke::new(
+            2.0,
+            egui::Color32::from_gray(155),
+        ),
+    );
+
+    // Four waveform positions.
+    for index in 0..4 {
+        let angle =
+            (-135.0 + index as f32 * 90.0).to_radians();
+
+        let direction =
+            egui::vec2(angle.cos(), angle.sin());
+
+        let inner = center + direction * (radius + 5.0);
+        let outer = center + direction * (radius + 12.0);
+
+        let color = if index == current_index {
+            egui::Color32::from_rgb(70, 200, 170)
+        } else {
+            egui::Color32::from_gray(110)
+        };
+
+        painter.line_segment(
+            [inner, outer],
+            egui::Stroke::new(3.0, color),
+        );
+    }
+
+    // Position indicator.
+    let angle =
+        (-135.0 + current_index as f32 * 90.0).to_radians();
+
+    let direction =
+        egui::vec2(angle.cos(), angle.sin());
+
+    painter.line_segment(
+        [
+            center,
+            center + direction * (radius - 7.0),
+        ],
+        egui::Stroke::new(
+            3.0,
+            egui::Color32::from_rgb(100, 235, 195),
+        ),
+    );
+
+    // Dragging rotates the selector.
+    if response.drag_started() {
+        state.waveform_drag_start = current_index;
+        setter.begin_set_parameter(&params.waveform);
+    }
+
+    if response.dragged() {
+        let steps =
+            (-response.drag_delta().y / 22.0).round() as i32;
+
+        let index = (
+            state.waveform_drag_start as i32 + steps
+        )
+            .clamp(0, 3) as usize;
+
+        let new_waveform = Waveform::from_index(index);
+
+        if params.waveform.value() != new_waveform {
+            setter.set_parameter(
+                &params.waveform,
+                new_waveform,
+            );
+        }
+    }
+
+    if response.drag_stopped() {
+        setter.end_set_parameter(&params.waveform);
+    }
+
+    // Clicking advances one waveform.
+    if response.clicked() {
+        let next_index = (current_index + 1) % 4;
+        let next_waveform = Waveform::from_index(next_index);
+
+        setter.begin_set_parameter(&params.waveform);
+        setter.set_parameter(&params.waveform, next_waveform);
+        setter.end_set_parameter(&params.waveform);
+    }
+
+    response.on_hover_text(
+        "Drag vertically or click to change waveform",
+    );
+
+    ui.label(current.label());
 }
 
 impl Plugin for HybridSynth {
@@ -237,12 +435,28 @@ impl Plugin for HybridSynth {
 
         create_egui_editor(
             self.params.editor_state.clone(),
-            (),
+            EditorState::default(),
             |_, _| {},
-            move |egui_ctx, setter, _state| {
+            move |egui_ctx, setter, state| {
                 egui::CentralPanel::default().show(egui_ctx, |ui| {
-                    ui.heading("Dombre");
-                    ui.label("by JT");
+                    ui.vertical_centered(|ui| {
+                        ui.heading("Dombre");
+                        ui.label("by JT");
+                    });
+
+                    ui.separator();
+
+                    ui.vertical_centered(|ui| {
+                        ui.label("WAVEFORM");
+
+                        waveform_knob(
+                            ui,
+                            &params,
+                            setter,
+                            state,
+                        );
+                    });
+
                     ui.separator();
 
                     ui.label("Output");
@@ -301,9 +515,14 @@ impl Plugin for HybridSynth {
                     NoteEvent::NoteOn { note, velocity, .. } => {
                         self.start_voice(note, velocity);
                     }
+
                     NoteEvent::NoteOff { note, .. } => {
-                        self.release_note(note, self.params.release.value());
+                        self.release_note(
+                            note,
+                            self.params.release.value(),
+                        );
                     }
+
                     _ => {}
                 }
 
@@ -311,27 +530,32 @@ impl Plugin for HybridSynth {
             }
 
             let attack_ms = self.params.attack.value();
+            let waveform = self.params.waveform.value();
+
             let mut mixed = 0.0;
             let mut active_count = 0usize;
 
             for voice in &mut self.voices {
                 if voice.active {
                     active_count += 1;
+
                     mixed += Self::next_voice_sample(
                         voice,
                         self.sample_rate,
                         attack_ms,
+                        waveform,
                     );
                 }
             }
 
-            // Gentle voice-count compensation and conservative default output level.
             if active_count > 1 {
                 mixed /= (active_count as f32).sqrt();
             }
 
             let output =
-                mixed * util::db_to_gain_fast(self.params.gain.smoothed.next());
+                mixed * util::db_to_gain_fast(
+                    self.params.gain.smoothed.next(),
+                );
 
             for channel in channel_samples {
                 *channel = output;
@@ -344,8 +568,10 @@ impl Plugin for HybridSynth {
 
 impl ClapPlugin for HybridSynth {
     const CLAP_ID: &'static str = "org.hybridsynth.v001.instrument";
+
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("Dombre by JT - polyphonic synthesizer");
+
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
 
