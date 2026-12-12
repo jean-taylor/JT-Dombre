@@ -91,7 +91,7 @@ pub struct HybridSynthParams {
 impl Default for HybridSynthParams {
     fn default() -> Self {
         Self {
-            editor_state: EguiState::from_size(900, 650),
+            editor_state: EguiState::from_size(802, 530),
 
             gain: FloatParam::new(
                 "Output",
