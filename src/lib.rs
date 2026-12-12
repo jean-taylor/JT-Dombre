@@ -3,11 +3,13 @@ use nih_plug::prelude::*;
 use std::sync::Arc;
 
 mod audio;
+mod fx;
 mod oscillator;
 mod parameters;
 mod ui;
 mod voice;
 
+use fx::Effects;
 use oscillator::Waveform;
 use parameters::HybridSynthParams;
 use voice::Voice;
@@ -21,6 +23,7 @@ pub(crate) const DEFAULT_RELEASE_MS: f32 = 120.0;
 pub struct HybridSynth {
     params: Arc<HybridSynthParams>,
     voices: [Voice; MAX_VOICES],
+    effects: Effects,
     sample_rate: f32,
     next_age: u64,
 }
@@ -30,6 +33,7 @@ impl Default for HybridSynth {
         Self {
             params: Arc::new(HybridSynthParams::default()),
             voices: std::array::from_fn(|_| Voice::default()),
+            effects: Effects::default(),
             sample_rate: 44_100.0,
             next_age: 0,
         }
@@ -66,6 +70,7 @@ impl Plugin for HybridSynth {
     const VENDOR: &'static str = "JT";
     const URL: &'static str = "https://github.com/jean-taylor/JT-Dombre";
     const EMAIL: &'static str = "not-provided@example.invalid";
+
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
@@ -98,6 +103,10 @@ impl Plugin for HybridSynth {
         _context: &mut impl InitContext<Self>,
     ) -> bool {
         self.sample_rate = buffer_config.sample_rate.max(1.0);
+
+        // Allocate and prepare the effect buffers before audio processing.
+        self.effects.prepare(self.sample_rate);
+
         true
     }
 
@@ -105,6 +114,8 @@ impl Plugin for HybridSynth {
         for voice in &mut self.voices {
             *voice = Voice::default();
         }
+
+        self.effects.reset();
     }
 
     fn process(
@@ -114,6 +125,12 @@ impl Plugin for HybridSynth {
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let mut next_event = context.next_event();
+
+        // Read the host tempo. Use 120 BPM if the host does not provide it.
+        let tempo = context
+            .transport()
+            .tempo
+            .unwrap_or(120.0) as f32;
 
         for (sample_index, channel_samples) in buffer.iter_samples().enumerate() {
             while let Some(event) = next_event {
@@ -207,11 +224,20 @@ impl Plugin for HybridSynth {
                 mixed_right /= normalization;
             }
 
+            // Global effects chain.
+            let (processed_left, processed_right) = self.effects.process(
+                mixed_left,
+                mixed_right,
+                &self.params,
+                tempo,
+            );
+
+            // Master Output remains last in the signal chain.
             let output_gain =
                 util::db_to_gain_fast(self.params.gain.smoothed.next());
 
-            let output_left = mixed_left * output_gain;
-            let output_right = mixed_right * output_gain;
+            let output_left = processed_left * output_gain;
+            let output_right = processed_right * output_gain;
 
             for (channel_index, channel) in channel_samples.into_iter().enumerate() {
                 *channel = match channel_index {
