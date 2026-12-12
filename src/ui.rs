@@ -41,7 +41,7 @@ pub fn create_editor(
                 .frame(
                     egui::Frame::default()
                         .fill(PANEL)
-                        .inner_margin(egui::Margin::same(12.0)),
+                        .inner_margin(egui::Margin::same(12)),
                 )
                 .show(egui_ctx, |ui| {
                     ui.vertical_centered(|ui| {
@@ -212,7 +212,7 @@ fn oscillator_section(
     egui::Frame::group(ui.style())
         .fill(MODULE)
         .stroke(egui::Stroke::new(1.5, KNOB_EDGE))
-        .inner_margin(egui::Margin::same(10.0))
+        .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_min_width(390.0);
 
