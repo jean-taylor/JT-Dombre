@@ -155,34 +155,70 @@ impl Plugin for HybridSynth {
                 self.params.osc4_level.smoothed.next(),
             ];
 
-            let mut mixed = 0.0;
+            let pans = [
+                self.params.osc1_pan.smoothed.next(),
+                self.params.osc2_pan.smoothed.next(),
+                self.params.osc3_pan.smoothed.next(),
+                self.params.osc4_pan.smoothed.next(),
+            ];
+
+            let detunes = [
+                self.params.osc1_detune.smoothed.next(),
+                self.params.osc2_detune.smoothed.next(),
+                self.params.osc3_detune.smoothed.next(),
+                self.params.osc4_detune.smoothed.next(),
+            ];
+
+            let phases = [
+                self.params.osc1_phase.value(),
+                self.params.osc2_phase.value(),
+                self.params.osc3_phase.value(),
+                self.params.osc4_phase.value(),
+            ];
+
+            let mut mixed_left = 0.0;
+            let mut mixed_right = 0.0;
             let mut active_count = 0usize;
 
             for voice in &mut self.voices {
                 if voice.active {
                     active_count += 1;
 
-                    mixed += audio::next_voice_sample(
+                    let (left, right) = audio::next_voice_sample(
                         voice,
                         self.sample_rate,
                         attack_ms,
                         waveforms,
                         levels,
+                        pans,
+                        detunes,
+                        phases,
                     );
+
+                    mixed_left += left;
+                    mixed_right += right;
                 }
             }
 
             if active_count > 1 {
-                mixed /= (active_count as f32).sqrt();
+                let normalization = (active_count as f32).sqrt();
+
+                mixed_left /= normalization;
+                mixed_right /= normalization;
             }
 
-            let output =
-                mixed * util::db_to_gain_fast(
-                    self.params.gain.smoothed.next(),
-                );
+            let output_gain =
+                util::db_to_gain_fast(self.params.gain.smoothed.next());
 
-            for channel in channel_samples {
-                *channel = output;
+            let output_left = mixed_left * output_gain;
+            let output_right = mixed_right * output_gain;
+
+            for (channel_index, channel) in channel_samples.enumerate() {
+                *channel = match channel_index {
+                    0 => output_left,
+                    1 => output_right,
+                    _ => 0.0,
+                };
             }
         }
 
