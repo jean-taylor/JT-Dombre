@@ -1,0 +1,274 @@
+use nih_plug::prelude::*;
+use std::sync::Arc;
+
+const MAX_VOICES: usize = 16;
+const DEFAULT_ATTACK_MS: f32 = 5.0;
+const DEFAULT_RELEASE_MS: f32 = 120.0;
+
+struct Voice {
+    active: bool,
+    releasing: bool,
+    note: u8,
+    velocity: f32,
+    phase: f32,
+    envelope: f32,
+    release_step: f32,
+    age: u64,
+}
+
+impl Default for Voice {
+    fn default() -> Self {
+        Self {
+            active: false,
+            releasing: false,
+            note: 0,
+            velocity: 0.0,
+            phase: 0.0,
+            envelope: 0.0,
+            release_step: 0.0,
+            age: 0,
+        }
+    }
+}
+
+impl Voice {
+    fn start(&mut self, note: u8, velocity: f32, age: u64) {
+        self.active = true;
+        self.releasing = false;
+        self.note = note;
+        self.velocity = velocity.clamp(0.0, 1.0);
+        self.phase = 0.0;
+        self.envelope = 0.0;
+        self.release_step = 0.0;
+        self.age = age;
+    }
+
+    fn release(&mut self, sample_rate: f32, release_ms: f32) {
+        if self.active && !self.releasing {
+            self.releasing = true;
+            let release_samples = (release_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
+            self.release_step = self.envelope / release_samples;
+        }
+    }
+}
+
+#[derive(Params)]
+struct HybridSynthParams {
+    #[id = "gain"]
+    gain: FloatParam,
+    #[id = "attack"]
+    attack: FloatParam,
+    #[id = "release"]
+    release: FloatParam,
+}
+
+impl Default for HybridSynthParams {
+    fn default() -> Self {
+        Self {
+            gain: FloatParam::new(
+                "Output",
+                -12.0,
+                FloatRange::Linear { min: -36.0, max: 6.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" dB"),
+            attack: FloatParam::new(
+                "Attack",
+                DEFAULT_ATTACK_MS,
+                FloatRange::Skewed { min: 1.0, max: 1000.0, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(" ms"),
+            release: FloatParam::new(
+                "Release",
+                DEFAULT_RELEASE_MS,
+                FloatRange::Skewed { min: 5.0, max: 3000.0, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(" ms"),
+        }
+    }
+}
+
+pub struct HybridSynth {
+    params: Arc<HybridSynthParams>,
+    voices: [Voice; MAX_VOICES],
+    sample_rate: f32,
+    next_age: u64,
+}
+
+impl Default for HybridSynth {
+    fn default() -> Self {
+        Self {
+            params: Arc::new(HybridSynthParams::default()),
+            voices: std::array::from_fn(|_| Voice::default()),
+            sample_rate: 44_100.0,
+            next_age: 0,
+        }
+    }
+}
+
+// PolyBLEP correction reduces the aliasing of the sawtooth's discontinuity.
+#[inline]
+fn poly_blep(phase: f32, phase_increment: f32) -> f32 {
+    if phase < phase_increment {
+        let t = phase / phase_increment;
+        t + t - t * t - 1.0
+    } else if phase > 1.0 - phase_increment {
+        let t = (phase - 1.0) / phase_increment;
+        t * t + t + t + 1.0
+    } else {
+        0.0
+    }
+}
+
+impl HybridSynth {
+    fn start_voice(&mut self, note: u8, velocity: f32) {
+        self.next_age = self.next_age.wrapping_add(1);
+        let slot = self.voices.iter().position(|v| !v.active).unwrap_or_else(|| {
+            self.voices
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, v)| v.age)
+                .map(|(i, _)| i)
+                .unwrap_or(0)
+        });
+        self.voices[slot].start(note, velocity, self.next_age);
+    }
+
+    fn release_note(&mut self, note: u8, release_ms: f32) {
+        for voice in &mut self.voices {
+            if voice.active && voice.note == note {
+                voice.release(self.sample_rate, release_ms);
+            }
+        }
+    }
+
+    fn next_voice_sample(voice: &mut Voice, sample_rate: f32, attack_ms: f32) -> f32 {
+        if !voice.active {
+            return 0.0;
+        }
+
+        if voice.releasing {
+            voice.envelope = (voice.envelope - voice.release_step).max(0.0);
+            if voice.envelope <= 0.00001 {
+                voice.active = false;
+                return 0.0;
+            }
+        } else {
+            let attack_samples = (attack_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
+            voice.envelope = (voice.envelope + 1.0 / attack_samples).min(1.0);
+        }
+
+        let frequency = util::midi_note_to_freq(voice.note);
+        let phase_increment = (frequency / sample_rate).clamp(0.0, 0.49);
+        let saw = 2.0 * voice.phase - 1.0 - poly_blep(voice.phase, phase_increment);
+        voice.phase += phase_increment;
+        if voice.phase >= 1.0 {
+            voice.phase -= 1.0;
+        }
+
+        saw * voice.envelope * voice.velocity
+    }
+}
+
+impl Plugin for HybridSynth {
+    const NAME: &'static str = "Hybrid Synth";
+    const VENDOR: &'static str = "Independent Project";
+    const URL: &'static str = "https://example.invalid/hybrid-synth";
+    const EMAIL: &'static str = "not-provided@example.invalid";
+    const VERSION: &'static str = env!("CARGO_PKG_VERSION");
+
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: None,
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
+
+    const MIDI_INPUT: MidiConfig = MidiConfig::Basic;
+    const SAMPLE_ACCURATE_AUTOMATION: bool = true;
+
+    type SysExMessage = ();
+    type BackgroundTask = ();
+
+    fn params(&self) -> Arc<dyn Params> {
+        self.params.clone()
+    }
+
+    fn initialize(
+        &mut self,
+        _audio_io_layout: &AudioIOLayout,
+        buffer_config: &BufferConfig,
+        _context: &mut impl InitContext<Self>,
+    ) -> bool {
+        self.sample_rate = buffer_config.sample_rate.max(1.0);
+        true
+    }
+
+    fn reset(&mut self) {
+        for voice in &mut self.voices {
+            *voice = Voice::default();
+        }
+    }
+
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        let mut next_event = context.next_event();
+
+        for (sample_index, channel_samples) in buffer.iter_samples().enumerate() {
+            while let Some(event) = next_event {
+                if event.timing() > sample_index as u32 {
+                    break;
+                }
+
+                match event {
+                    NoteEvent::NoteOn { note, velocity, .. } => {
+                        self.start_voice(note, velocity);
+                    }
+                    NoteEvent::NoteOff { note, .. } => {
+                        self.release_note(note, self.params.release.value());
+                    }
+                    _ => {}
+                }
+                next_event = context.next_event();
+            }
+
+            let attack_ms = self.params.attack.value();
+            let mut mixed = 0.0;
+            let mut active_count = 0usize;
+            for voice in &mut self.voices {
+                if voice.active {
+                    active_count += 1;
+                    mixed += Self::next_voice_sample(voice, self.sample_rate, attack_ms);
+                }
+            }
+
+            // Gentle voice-count compensation and conservative default output level.
+            if active_count > 1 {
+                mixed /= (active_count as f32).sqrt();
+            }
+            let output = mixed * util::db_to_gain_fast(self.params.gain.smoothed.next());
+            for channel in channel_samples {
+                *channel = output;
+            }
+        }
+
+        ProcessStatus::KeepAlive
+    }
+}
+
+impl ClapPlugin for HybridSynth {
+    const CLAP_ID: &'static str = "org.hybridsynth.v001.instrument";
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Minimal polyphonic saw-wave instrument for Lemon Studio testing");
+    const CLAP_MANUAL_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::Instrument,
+        ClapFeature::Synthesizer,
+        ClapFeature::Stereo,
+    ];
+}
+
+nih_export_clap!(HybridSynth);

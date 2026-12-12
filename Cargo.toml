@@ -1,0 +1,17 @@
+[package]
+name = "hybrid-synth"
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+description = "Hybrid Synth v0.0.1 - minimal polyphonic MIDI saw CLAP instrument"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
