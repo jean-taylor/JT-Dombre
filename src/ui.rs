@@ -29,144 +29,169 @@ pub fn create_editor(
         |_, _| {},
         move |egui_ctx, setter, state| {
             egui::CentralPanel::default().show(egui_ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.heading("Dombre");
-                        ui.label("by JT");
-                    });
+                ui.vertical_centered(|ui| {
+                    ui.heading("Dombre");
+                    ui.label("by JT");
+                });
 
-                    ui.separator();
+                ui.separator();
 
-                    let oscillators = [
-                        (
-                            &params.osc1_waveform,
-                            &params.osc1_level,
-                            &params.osc1_pan,
-                            &params.osc1_detune,
-                            &params.osc1_phase,
-                        ),
-                        (
-                            &params.osc2_waveform,
-                            &params.osc2_level,
-                            &params.osc2_pan,
-                            &params.osc2_detune,
-                            &params.osc2_phase,
-                        ),
-                        (
-                            &params.osc3_waveform,
-                            &params.osc3_level,
-                            &params.osc3_pan,
-                            &params.osc3_detune,
-                            &params.osc3_phase,
-                        ),
-                        (
-                            &params.osc4_waveform,
-                            &params.osc4_level,
-                            &params.osc4_pan,
-                            &params.osc4_detune,
-                            &params.osc4_phase,
-                        ),
-                    ];
+                let oscillators = [
+                    (
+                        &params.osc1_waveform,
+                        &params.osc1_level,
+                        &params.osc1_pan,
+                        &params.osc1_detune,
+                        &params.osc1_phase,
+                    ),
+                    (
+                        &params.osc2_waveform,
+                        &params.osc2_level,
+                        &params.osc2_pan,
+                        &params.osc2_detune,
+                        &params.osc2_phase,
+                    ),
+                    (
+                        &params.osc3_waveform,
+                        &params.osc3_level,
+                        &params.osc3_pan,
+                        &params.osc3_detune,
+                        &params.osc3_phase,
+                    ),
+                    (
+                        &params.osc4_waveform,
+                        &params.osc4_level,
+                        &params.osc4_pan,
+                        &params.osc4_detune,
+                        &params.osc4_phase,
+                    ),
+                ];
 
-                    for (index, (waveform, level, pan, detune, phase))
-                        in oscillators.iter().enumerate()
-                    {
-                        ui.group(|ui| {
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.label(format!("OSC {}", index + 1));
-
-                                    waveform_knob(
-                                        ui,
-                                        waveform,
-                                        setter,
-                                        state,
-                                        index,
-                                    );
-                                });
+                egui::Grid::new("dombre_oscillator_grid")
+                    .num_columns(2)
+                    .spacing(egui::vec2(12.0, 12.0))
+                    .show(ui, |ui| {
+                        for (index, (waveform, level, pan, detune, phase))
+                            in oscillators.iter().enumerate()
+                        {
+                            ui.group(|ui| {
+                                ui.set_min_width(390.0);
 
                                 ui.vertical(|ui| {
-                                    ui.label("LEVEL");
-                                    ui.add(
-                                        widgets::ParamSlider::for_param(
-                                            *level,
-                                            setter,
-                                        ),
-                                    );
-                                });
+                                    ui.heading(format!("OSC {}", index + 1));
 
-                                ui.separator();
+                                    ui.horizontal(|ui| {
+                                        ui.vertical(|ui| {
+                                            ui.label("WAVEFORM");
 
-                                ui.horizontal(|ui| {
-                                    float_knob(
-                                        ui,
-                                        pan,
-                                        setter,
-                                        state,
-                                        index * 3,
-                                        "PAN",
-                                        -100.0,
-                                        100.0,
-                                        0.0,
-                                        "%",
-                                    );
+                                            waveform_knob(
+                                                ui,
+                                                waveform,
+                                                setter,
+                                                state,
+                                                index,
+                                            );
+                                        });
 
-                                    float_knob(
-                                        ui,
-                                        detune,
-                                        setter,
-                                        state,
-                                        index * 3 + 1,
-                                        "DETUNE",
-                                        -100.0,
-                                        100.0,
-                                        0.0,
-                                        "c",
-                                    );
+                                        ui.vertical(|ui| {
+                                            ui.label("LEVEL");
+                                            ui.add(
+                                                widgets::ParamSlider::for_param(
+                                                    *level,
+                                                    setter,
+                                                ),
+                                            );
+                                        });
 
-                                    float_knob(
-                                        ui,
-                                        phase,
-                                        setter,
-                                        state,
-                                        index * 3 + 2,
-                                        "PHASE",
-                                        0.0,
-                                        360.0,
-                                        0.0,
-                                        "°",
-                                    );
+                                        ui.separator();
+
+                                        ui.vertical(|ui| {
+                                            ui.label("MODIFIERS");
+
+                                            ui.horizontal(|ui| {
+                                                float_knob(
+                                                    ui,
+                                                    pan,
+                                                    setter,
+                                                    state,
+                                                    index * 3,
+                                                    "PAN",
+                                                    -100.0,
+                                                    100.0,
+                                                    0.0,
+                                                    "%",
+                                                );
+
+                                                float_knob(
+                                                    ui,
+                                                    detune,
+                                                    setter,
+                                                    state,
+                                                    index * 3 + 1,
+                                                    "DETUNE",
+                                                    -100.0,
+                                                    100.0,
+                                                    0.0,
+                                                    "c",
+                                                );
+
+                                                float_knob(
+                                                    ui,
+                                                    phase,
+                                                    setter,
+                                                    state,
+                                                    index * 3 + 2,
+                                                    "PHASE",
+                                                    0.0,
+                                                    360.0,
+                                                    0.0,
+                                                    "°",
+                                                );
+                                            });
+                                        });
+                                    });
                                 });
                             });
-                        });
-                    }
 
-                    ui.separator();
+                            if index % 2 == 1 {
+                                ui.end_row();
+                            }
+                        }
+                    });
 
-                    ui.label("OUTPUT");
-                    ui.add(widgets::ParamSlider::for_param(
-                        &params.gain,
-                        setter,
-                    ));
+                ui.add_space(8.0);
+                ui.separator();
 
-                    ui.label("ATTACK");
-                    ui.add(widgets::ParamSlider::for_param(
-                        &params.attack,
-                        setter,
-                    ));
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label("OUTPUT");
+                        ui.add(widgets::ParamSlider::for_param(
+                            &params.gain,
+                            setter,
+                        ));
+                    });
 
-                    ui.label("RELEASE");
-                    ui.add(widgets::ParamSlider::for_param(
-                        &params.release,
-                        setter,
-                    ));
+                    ui.vertical(|ui| {
+                        ui.label("ATTACK");
+                        ui.add(widgets::ParamSlider::for_param(
+                            &params.attack,
+                            setter,
+                        ));
+                    });
+
+                    ui.vertical(|ui| {
+                        ui.label("RELEASE");
+                        ui.add(widgets::ParamSlider::for_param(
+                            &params.release,
+                            setter,
+                        ));
+                    });
                 });
             });
         },
     )
 }
 
-// Small reusable round knob for FloatParam controls.
 fn float_knob(
     ui: &mut egui::Ui,
     param: &FloatParam,
@@ -191,7 +216,6 @@ fn float_knob(
 
         let center = rect.center();
         let radius = 19.0;
-
         let painter = ui.painter();
 
         painter.circle_filled(
@@ -204,7 +228,7 @@ fn float_knob(
             center,
             radius,
             egui::Stroke::new(
-                2.0,
+                2.0_f32,
                 egui::Color32::from_gray(155),
             ),
         );
@@ -224,7 +248,7 @@ fn float_knob(
                 center + direction * (radius - 5.0),
             ],
             egui::Stroke::new(
-                3.0,
+                3.0_f32,
                 egui::Color32::from_rgb(100, 235, 195),
             ),
         );
@@ -279,11 +303,6 @@ fn float_knob(
     });
 }
 
-// Waveform selector:
-// 0 = not started
-// 1 = circular drag
-// 2 = horizontal drag
-// 3 = vertical drag
 fn waveform_knob(
     ui: &mut egui::Ui,
     param: &EnumParam<Waveform>,
@@ -313,7 +332,7 @@ fn waveform_knob(
         center,
         radius,
         egui::Stroke::new(
-            2.0,
+            2.0_f32,
             egui::Color32::from_gray(155),
         ),
     );
@@ -336,7 +355,7 @@ fn waveform_knob(
                 center + direction * (radius + 5.0),
                 center + direction * (radius + 12.0),
             ],
-            egui::Stroke::new(3.0, color),
+            egui::Stroke::new(3.0_f32, color),
         );
     }
 
@@ -352,7 +371,7 @@ fn waveform_knob(
             center + direction * (radius - 7.0),
         ],
         egui::Stroke::new(
-            3.0,
+            3.0_f32,
             egui::Color32::from_rgb(100, 235, 195),
         ),
     );
