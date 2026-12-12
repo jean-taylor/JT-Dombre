@@ -22,9 +22,10 @@ struct EditorState {
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
 
-    knob_start_value: [f32; 15],
-    knob_start_pointer: [egui::Pos2; 15],
-    knob_active: [bool; 15],
+    // 16 oscillator knobs + 3 global knobs
+    knob_start_value: [f32; 19],
+    knob_start_pointer: [egui::Pos2; 19],
+    knob_active: [bool; 19],
 }
 
 pub fn create_editor(
@@ -141,7 +142,7 @@ pub fn create_editor(
                             &params.gain,
                             setter,
                             state,
-                            12,
+                            16,
                             "OUTPUT",
                             -36.0,
                             6.0,
@@ -155,7 +156,7 @@ pub fn create_editor(
                             &params.attack,
                             setter,
                             state,
-                            13,
+                            17,
                             "ATTACK",
                             1.0,
                             1000.0,
@@ -169,7 +170,7 @@ pub fn create_editor(
                             &params.release,
                             setter,
                             state,
-                            14,
+                            18,
                             "RELEASE",
                             5.0,
                             3000.0,
@@ -245,10 +246,11 @@ fn oscillator_section(
             });
 
             ui.add_space(5.0);
-
             dark_separator(ui);
-
             ui.add_space(4.0);
+
+            // Reserve four independent state slots per oscillator.
+            let base = index * 4;
 
             ui.columns(4, |columns| {
                 float_knob(
@@ -256,7 +258,7 @@ fn oscillator_section(
                     level,
                     setter,
                     state,
-                    index * 3,
+                    base,
                     "LEVEL",
                     0.0,
                     1.0,
@@ -270,7 +272,7 @@ fn oscillator_section(
                     pan,
                     setter,
                     state,
-                    index * 3 + 1,
+                    base + 1,
                     "PAN",
                     -100.0,
                     100.0,
@@ -284,7 +286,7 @@ fn oscillator_section(
                     detune,
                     setter,
                     state,
-                    index * 3 + 2,
+                    base + 2,
                     "DETUNE",
                     -100.0,
                     100.0,
@@ -298,7 +300,7 @@ fn oscillator_section(
                     phase,
                     setter,
                     state,
-                    9 + index,
+                    base + 3,
                     "PHASE",
                     0.0,
                     360.0,
