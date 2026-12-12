@@ -213,7 +213,7 @@ impl Plugin for HybridSynth {
             let output_left = mixed_left * output_gain;
             let output_right = mixed_right * output_gain;
 
-            for (channel_index, channel) in channel_samples.enumerate() {
+            for (channel_index, channel) in channel_samples.into_iter().enumerate() {
                 *channel = match channel_index {
                     0 => output_left,
                     1 => output_right,
