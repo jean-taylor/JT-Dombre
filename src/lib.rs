@@ -8,7 +8,6 @@ const OSCILLATOR_COUNT: usize = 4;
 const DEFAULT_ATTACK_MS: f32 = 5.0;
 const DEFAULT_RELEASE_MS: f32 = 120.0;
 
-// Four available waveforms, with stable parameter IDs.
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 enum Waveform {
     #[id = "sine"]
@@ -33,13 +32,9 @@ impl Waveform {
 
     fn sample(self, phase: f32, phase_increment: f32) -> f32 {
         match self {
-            Self::Sine => {
-                (phase * std::f32::consts::TAU).sin()
-            }
+            Self::Sine => (phase * std::f32::consts::TAU).sin(),
 
-            Self::Triangle => {
-                1.0 - 4.0 * (phase - 0.5).abs()
-            }
+            Self::Triangle => 1.0 - 4.0 * (phase - 0.5).abs(),
 
             Self::Square => {
                 let mut square =
@@ -61,13 +56,13 @@ impl Waveform {
     }
 }
 
-// Temporary GUI interaction state.
 #[derive(Default)]
 struct EditorState {
     drag_start_index: [usize; OSCILLATOR_COUNT],
-    drag_start_angle: [f32; OSCILLATOR_COUNT],
     drag_start_pointer: [egui::Pos2; OSCILLATOR_COUNT],
-    use_circular_drag: [bool; OSCILLATOR_COUNT],
+    drag_start_angle: [f32; OSCILLATOR_COUNT],
+    drag_mode: [u8; OSCILLATOR_COUNT],
+    drag_active: [bool; OSCILLATOR_COUNT],
 }
 
 struct Voice {
@@ -134,7 +129,7 @@ struct HybridSynthParams {
     #[id = "release"]
     release: FloatParam,
 
-    // OSC 1 retains the original v0.0.3 waveform parameter ID.
+    // Keep the original OSC 1 parameter ID for compatibility.
     #[id = "waveform"]
     osc1_waveform: EnumParam<Waveform>,
 
@@ -221,40 +216,28 @@ impl Default for HybridSynthParams {
             osc1_level: FloatParam::new(
                 "OSC 1 Level",
                 1.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 1.0,
-                },
+                FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_smoother(SmoothingStyle::Linear(10.0)),
 
             osc2_level: FloatParam::new(
                 "OSC 2 Level",
                 0.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 1.0,
-                },
+                FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_smoother(SmoothingStyle::Linear(10.0)),
 
             osc3_level: FloatParam::new(
                 "OSC 3 Level",
                 0.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 1.0,
-                },
+                FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_smoother(SmoothingStyle::Linear(10.0)),
 
             osc4_level: FloatParam::new(
                 "OSC 4 Level",
                 0.0,
-                FloatRange::Linear {
-                    min: 0.0,
-                    max: 1.0,
-                },
+                FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_smoother(SmoothingStyle::Linear(10.0)),
         }
@@ -279,7 +262,6 @@ impl Default for HybridSynth {
     }
 }
 
-// PolyBLEP correction reduces aliasing around waveform discontinuities.
 #[inline]
 fn poly_blep(phase: f32, phase_increment: f32) -> f32 {
     if phase_increment <= 0.0 {
@@ -332,7 +314,7 @@ impl HybridSynth {
             return 0.0;
         }
 
-        // Shared envelope for all four oscillators.
+        // One shared envelope controls all four oscillators.
         if voice.releasing {
             voice.envelope =
                 (voice.envelope - voice.release_step).max(0.0);
@@ -349,7 +331,6 @@ impl HybridSynth {
                 (voice.envelope + 1.0 / attack_samples).min(1.0);
         }
 
-        // All oscillators use the same MIDI note and frequency.
         let frequency = util::midi_note_to_freq(voice.note);
         let phase_increment = (frequency / sample_rate).clamp(0.0, 0.49);
 
@@ -374,9 +355,11 @@ impl HybridSynth {
     }
 }
 
-// Four-position selector.
-// Dragging around the knob changes the waveform.
-// Clicking alone does not change it.
+// Drag mode:
+// 0 = not started
+// 1 = circular drag
+// 2 = horizontal drag
+// 3 = vertical drag
 fn waveform_knob(
     ui: &mut egui::Ui,
     param: &EnumParam<Waveform>,
@@ -392,9 +375,10 @@ fn waveform_knob(
         egui::Sense::click_and_drag(),
     );
 
-    let painter = ui.painter();
     let center = rect.center();
     let radius = 25.0;
+
+    let painter = ui.painter();
 
     painter.circle_filled(
         center,
@@ -405,22 +389,15 @@ fn waveform_knob(
     painter.circle_stroke(
         center,
         radius,
-        egui::Stroke::new(
-            2.0,
-            egui::Color32::from_gray(155),
-        ),
+        egui::Stroke::new(2.0, egui::Color32::from_gray(155)),
     );
 
-    // Four waveform positions.
     for index in 0..4 {
         let angle =
             (-135.0 + index as f32 * 90.0).to_radians();
 
         let direction =
             egui::vec2(angle.cos(), angle.sin());
-
-        let inner = center + direction * (radius + 5.0);
-        let outer = center + direction * (radius + 12.0);
 
         let color = if index == current_index {
             egui::Color32::from_rgb(70, 200, 170)
@@ -429,12 +406,14 @@ fn waveform_knob(
         };
 
         painter.line_segment(
-            [inner, outer],
+            [
+                center + direction * (radius + 5.0),
+                center + direction * (radius + 12.0),
+            ],
             egui::Stroke::new(3.0, color),
         );
     }
 
-    // Position indicator.
     let angle =
         (-135.0 + current_index as f32 * 90.0).to_radians();
 
@@ -452,24 +431,27 @@ fn waveform_knob(
         ),
     );
 
-    // Begin a drag gesture.
-    if response.drag_started() {
+    // Start gesture only with the primary mouse button.
+    if response.drag_started_by(egui::PointerButton::Primary) {
         if let Some(pointer) = response.interact_pointer_pos() {
             let offset = pointer - center;
-            let distance = offset.length();
 
             state.drag_start_index[oscillator_index] = current_index;
             state.drag_start_pointer[oscillator_index] = pointer;
-            state.use_circular_drag[oscillator_index] = distance > 8.0;
-
             state.drag_start_angle[oscillator_index] =
                 offset.y.atan2(offset.x);
+
+            // The outer ring selects circular mode.
+            state.drag_mode[oscillator_index] =
+                if offset.length() >= 27.0 { 1 } else { 0 };
+
+            state.drag_active[oscillator_index] = true;
 
             setter.begin_set_parameter(param);
         }
     }
 
-    if response.dragged() {
+    if response.dragged_by(egui::PointerButton::Primary) {
         if let Some(pointer) = response.interact_pointer_pos() {
             let start_index =
                 state.drag_start_index[oscillator_index];
@@ -477,30 +459,46 @@ fn waveform_knob(
             let start_pointer =
                 state.drag_start_pointer[oscillator_index];
 
-            let steps = if state.use_circular_drag[oscillator_index] {
-                // Angular movement around the knob.
-                let offset = pointer - center;
-                let current_angle = offset.y.atan2(offset.x);
+            let delta = pointer - start_pointer;
 
-                let mut angle_delta =
-                    current_angle - state.drag_start_angle[oscillator_index];
+            // Choose horizontal or vertical mode from the initial movement.
+            if state.drag_mode[oscillator_index] == 0
+                && delta.length() >= 3.0
+            {
+                state.drag_mode[oscillator_index] =
+                    if delta.x.abs() > delta.y.abs() { 2 } else { 3 };
+            }
 
-                while angle_delta > std::f32::consts::PI {
-                    angle_delta -= std::f32::consts::TAU;
+            let steps = match state.drag_mode[oscillator_index] {
+                1 => {
+                    let offset = pointer - center;
+                    let current_angle = offset.y.atan2(offset.x);
+
+                    let mut angle_delta =
+                        current_angle
+                            - state.drag_start_angle[oscillator_index];
+
+                    while angle_delta > std::f32::consts::PI {
+                        angle_delta -= std::f32::consts::TAU;
+                    }
+
+                    while angle_delta < -std::f32::consts::PI {
+                        angle_delta += std::f32::consts::TAU;
+                    }
+
+                    (angle_delta / std::f32::consts::FRAC_PI_2).round() as i32
                 }
 
-                while angle_delta < -std::f32::consts::PI {
-                    angle_delta += std::f32::consts::TAU;
-                }
+                2 => (delta.x / 22.0).round() as i32,
 
-                (angle_delta / (std::f32::consts::FRAC_PI_2)).round() as i32
-            } else {
-                // Linear movement when starting near the center.
-                let delta = pointer - start_pointer;
-                ((delta.x - delta.y) / 22.0).round() as i32
+                3 => (-delta.y / 22.0).round() as i32,
+
+                _ => 0,
             };
 
-            let index = (start_index as i32 + steps).rem_euclid(4) as usize;
+            let index =
+                (start_index as i32 + steps).rem_euclid(4) as usize;
+
             let new_waveform = Waveform::from_index(index);
 
             if param.value() != new_waveform {
@@ -509,19 +507,40 @@ fn waveform_knob(
         }
     }
 
-    if response.drag_stopped() {
-        setter.end_set_parameter(param);
+    if response.drag_stopped_by(egui::PointerButton::Primary) {
+        if state.drag_active[oscillator_index] {
+            setter.end_set_parameter(param);
+            state.drag_active[oscillator_index] = false;
+            state.drag_mode[oscillator_index] = 0;
+        }
     }
 
-    // Double-click restores the default waveform.
-    if response.double_clicked() {
+    // Mouse wheel: one position per wheel event.
+    if response.hovered() {
+        let scroll = ui.input(|input| input.raw_scroll_delta.y);
+
+        if scroll.abs() > 0.0 {
+            let next_index = if scroll > 0.0 {
+                (current_index + 1) % 4
+            } else {
+                (current_index + 3) % 4
+            };
+
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, Waveform::from_index(next_index));
+            setter.end_set_parameter(param);
+        }
+    }
+
+    // Double-click resets to Saw.
+    if response.double_clicked_by(egui::PointerButton::Primary) {
         setter.begin_set_parameter(param);
         setter.set_parameter(param, Waveform::Saw);
         setter.end_set_parameter(param);
     }
 
     response.on_hover_text(
-        "Drag around the knob or vertically/horizontally to change waveform. Double-click to reset.",
+        "Drag inside vertically or horizontally. Drag the outer ring circularly. Wheel changes waveform. Double-click resets to Saw.",
     );
 
     ui.label(current.label());
@@ -562,70 +581,72 @@ impl Plugin for HybridSynth {
             |_, _| {},
             move |egui_ctx, setter, state| {
                 egui::CentralPanel::default().show(egui_ctx, |ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.heading("Dombre");
-                        ui.label("by JT");
-                    });
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.heading("Dombre");
+                            ui.label("by JT");
+                        });
 
-                    ui.separator();
+                        ui.separator();
 
-                    let oscillators = [
-                        ("OSC 1", &params.osc1_waveform, &params.osc1_level),
-                        ("OSC 2", &params.osc2_waveform, &params.osc2_level),
-                        ("OSC 3", &params.osc3_waveform, &params.osc3_level),
-                        ("OSC 4", &params.osc4_waveform, &params.osc4_level),
-                    ];
+                        let oscillators = [
+                            (&params.osc1_waveform, &params.osc1_level),
+                            (&params.osc2_waveform, &params.osc2_level),
+                            (&params.osc3_waveform, &params.osc3_level),
+                            (&params.osc4_waveform, &params.osc4_level),
+                        ];
 
-                    for (index, (name, waveform, level)) in
-                        oscillators.iter().enumerate()
-                    {
-                        ui.group(|ui| {
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.label(*name);
+                        for (index, (waveform, level)) in
+                            oscillators.iter().enumerate()
+                        {
+                            ui.group(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.label(format!("OSC {}", index + 1));
 
-                                    waveform_knob(
-                                        ui,
-                                        waveform,
-                                        setter,
-                                        state,
-                                        index,
-                                    );
-                                });
-
-                                ui.vertical(|ui| {
-                                    ui.label("LEVEL");
-
-                                    ui.add(
-                                        widgets::ParamSlider::for_param(
-                                            level,
+                                        waveform_knob(
+                                            ui,
+                                            waveform,
                                             setter,
-                                        ),
-                                    );
+                                            state,
+                                            index,
+                                        );
+                                    });
+
+                                    ui.vertical(|ui| {
+                                        ui.label("LEVEL");
+
+                                        ui.add(
+                                            widgets::ParamSlider::for_param(
+                                                level,
+                                                setter,
+                                            ),
+                                        );
+                                    });
                                 });
                             });
-                        });
-                    }
+                        }
 
-                    ui.separator();
+                        ui.separator();
 
-                    ui.label("Output");
-                    ui.add(widgets::ParamSlider::for_param(
-                        &params.gain,
-                        setter,
-                    ));
+                        ui.label("Output");
+                        ui.add(widgets::ParamSlider::for_param(
+                            &params.gain,
+                            setter,
+                        ));
 
-                    ui.label("Attack");
-                    ui.add(widgets::ParamSlider::for_param(
-                        &params.attack,
-                        setter,
-                    ));
+                        ui.label("Attack");
+                        ui.add(widgets::ParamSlider::for_param(
+                            &params.attack,
+                            setter,
+                        ));
 
-                    ui.label("Release");
-                    ui.add(widgets::ParamSlider::for_param(
-                        &params.release,
-                        setter,
-                    ));
+                        ui.label("Release");
+                        ui.add(widgets::ParamSlider::for_param(
+                            &params.release,
+                            setter,
+                        ));
+                    });
                 });
             },
         )
@@ -688,7 +709,6 @@ impl Plugin for HybridSynth {
                 self.params.osc4_waveform.value(),
             ];
 
-            // Smoothed oscillator levels prevent abrupt volume changes.
             let levels = [
                 self.params.osc1_level.smoothed.next(),
                 self.params.osc2_level.smoothed.next(),
@@ -713,7 +733,6 @@ impl Plugin for HybridSynth {
                 }
             }
 
-            // Preserve the existing polyphonic voice normalization.
             if active_count > 1 {
                 mixed /= (active_count as f32).sqrt();
             }
