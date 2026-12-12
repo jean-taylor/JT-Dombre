@@ -42,26 +42,27 @@ pub fn create_editor(
                 .frame(
                     egui::Frame::default()
                         .fill(PANEL)
-                        .inner_margin(egui::Margin::same(12)),
+                        .inner_margin(egui::Margin::same(6)),
                 )
                 .show(egui_ctx, |ui| {
+                    // Compact title
                     ui.vertical_centered(|ui| {
-                        ui.heading(
+                        ui.label(
                             egui::RichText::new("DOMBRÉ")
-                                .size(27.0)
+                                .size(20.0)
                                 .strong()
                                 .color(INK),
                         );
                         ui.label(
                             egui::RichText::new("by JT")
-                                .size(12.0)
+                                .size(9.0)
                                 .color(INK),
                         );
                     });
 
-                    ui.add_space(8.0);
+                    ui.add_space(3.0);
                     dark_separator(ui);
-                    ui.add_space(8.0);
+                    ui.add_space(4.0);
 
                     let oscillators = [
                         (
@@ -94,9 +95,10 @@ pub fn create_editor(
                         ),
                     ];
 
-                    egui::Grid::new("dombre_oscillator_grid")
+                    // Two columns, three rows
+                    egui::Grid::new("dombre_main_grid")
                         .num_columns(2)
-                        .spacing(egui::vec2(12.0, 12.0))
+                        .spacing(egui::vec2(7.0, 7.0))
                         .show(ui, |ui| {
                             for (index, (waveform, level, pan, detune, phase))
                                 in oscillators.iter().enumerate()
@@ -117,68 +119,11 @@ pub fn create_editor(
                                     ui.end_row();
                                 }
                             }
+
+                            global_section(ui, params.as_ref(), setter, state);
+                            wav_placeholder(ui);
+                            ui.end_row();
                         });
-
-                    ui.add_space(8.0);
-                    dark_separator(ui);
-                    ui.add_space(8.0);
-
-                    ui.vertical_centered(|ui| {
-                        ui.label(
-                            egui::RichText::new("GLOBAL CONTROLS")
-                                .strong()
-                                .size(14.0)
-                                .color(INK),
-                        );
-                    });
-
-                    ui.add_space(6.0);
-
-                    ui.horizontal_centered(|ui| {
-                        ui.spacing_mut().item_spacing.x = 28.0;
-
-                        float_knob(
-                            ui,
-                            &params.gain,
-                            setter,
-                            state,
-                            16,
-                            "OUTPUT",
-                            -36.0,
-                            6.0,
-                            -12.0,
-                            " dB",
-                            "-36        0        +6",
-                        );
-
-                        float_knob(
-                            ui,
-                            &params.attack,
-                            setter,
-                            state,
-                            17,
-                            "ATTACK",
-                            1.0,
-                            1000.0,
-                            5.0,
-                            " ms",
-                            "1                 1000",
-                        );
-
-                        float_knob(
-                            ui,
-                            &params.release,
-                            setter,
-                            state,
-                            18,
-                            "RELEASE",
-                            5.0,
-                            3000.0,
-                            120.0,
-                            " ms",
-                            "5                 3000",
-                        );
-                    });
                 });
         },
     )
@@ -196,7 +141,7 @@ fn dark_separator(ui: &mut egui::Ui) {
         egui::Stroke::new(1.0, KNOB_EDGE),
     );
 
-    ui.add_space(3.0);
+    ui.add_space(2.0);
 }
 
 fn oscillator_section(
@@ -212,25 +157,26 @@ fn oscillator_section(
 ) {
     egui::Frame::group(ui.style())
         .fill(MODULE)
-        .stroke(egui::Stroke::new(1.5, KNOB_EDGE))
-        .inner_margin(egui::Margin::same(10))
+        .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
+        .inner_margin(egui::Margin::same(5))
         .show(ui, |ui| {
-            ui.set_min_width(390.0);
+            ui.set_min_width(245.0);
 
+            // Header and compact waveform selector
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new(format!("OSCILLATOR {}", index + 1))
+                    egui::RichText::new(format!("OSC {}", index + 1))
                         .strong()
-                        .size(14.0)
+                        .size(11.0)
                         .color(INK),
                 );
 
-                ui.add_space(12.0);
+                ui.add_space(5.0);
 
                 ui.vertical(|ui| {
                     ui.label(
-                        egui::RichText::new("WAVEFORM")
-                            .size(10.0)
+                        egui::RichText::new("WAVE")
+                            .size(7.0)
                             .strong()
                             .color(INK),
                     );
@@ -245,11 +191,10 @@ fn oscillator_section(
                 });
             });
 
-            ui.add_space(5.0);
+            ui.add_space(2.0);
             dark_separator(ui);
-            ui.add_space(4.0);
 
-            // Reserve four independent state slots per oscillator.
+            // Four independent state slots per oscillator
             let base = index * 4;
 
             ui.columns(4, |columns| {
@@ -263,8 +208,9 @@ fn oscillator_section(
                     0.0,
                     1.0,
                     if index == 0 { 1.0 } else { 0.0 },
-                    "",
-                    "0       50      100",
+                    "%",
+                    "0  50  100",
+                    100.0,
                 );
 
                 float_knob(
@@ -278,7 +224,8 @@ fn oscillator_section(
                     100.0,
                     0.0,
                     "%",
-                    "L       C       R",
+                    "L  C  R",
+                    1.0,
                 );
 
                 float_knob(
@@ -291,8 +238,9 @@ fn oscillator_section(
                     -100.0,
                     100.0,
                     0.0,
-                    " ct",
-                    "-100     0     +100",
+                    "ct",
+                    "-100  0  +100",
+                    1.0,
                 );
 
                 float_knob(
@@ -306,8 +254,120 @@ fn oscillator_section(
                     360.0,
                     0.0,
                     "°",
-                    "0       180      360",
+                    "0  180  360",
+                    1.0,
                 );
+            });
+        });
+}
+
+fn global_section(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    egui::Frame::group(ui.style())
+        .fill(MODULE)
+        .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
+        .inner_margin(egui::Margin::same(5))
+        .show(ui, |ui| {
+            ui.set_min_width(245.0);
+
+            ui.label(
+                egui::RichText::new("GLOBAL")
+                    .strong()
+                    .size(11.0)
+                    .color(INK),
+            );
+
+            ui.add_space(5.0);
+            dark_separator(ui);
+
+            ui.columns(3, |columns| {
+                float_knob(
+                    &mut columns[0],
+                    &params.gain,
+                    setter,
+                    state,
+                    16,
+                    "OUTPUT",
+                    -36.0,
+                    6.0,
+                    -12.0,
+                    "dB",
+                    "-36  0  +6",
+                    1.0,
+                );
+
+                float_knob(
+                    &mut columns[1],
+                    &params.attack,
+                    setter,
+                    state,
+                    17,
+                    "ATTACK",
+                    1.0,
+                    1000.0,
+                    5.0,
+                    "ms",
+                    "1  500  1000",
+                    1.0,
+                );
+
+                float_knob(
+                    &mut columns[2],
+                    &params.release,
+                    setter,
+                    state,
+                    18,
+                    "RELEASE",
+                    5.0,
+                    3000.0,
+                    120.0,
+                    "ms",
+                    "5  1500  3000",
+                    1.0,
+                );
+            });
+        });
+}
+
+fn wav_placeholder(ui: &mut egui::Ui) {
+    egui::Frame::group(ui.style())
+        .fill(MODULE)
+        .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
+        .inner_margin(egui::Margin::same(5))
+        .show(ui, |ui| {
+            ui.set_min_width(245.0);
+
+            ui.label(
+                egui::RichText::new("WAV")
+                    .strong()
+                    .size(11.0)
+                    .color(INK),
+            );
+
+            ui.add_space(5.0);
+            dark_separator(ui);
+
+            ui.vertical_centered(|ui| {
+                ui.add_space(12.0);
+
+                ui.label(
+                    egui::RichText::new("SAMPLER")
+                        .strong()
+                        .size(10.0)
+                        .color(INK),
+                );
+
+                ui.label(
+                    egui::RichText::new("MODULE RESERVED")
+                        .size(8.0)
+                        .color(INK),
+                );
+
+                ui.add_space(12.0);
             });
         });
 }
@@ -324,6 +384,7 @@ fn float_knob(
     default: f32,
     suffix: &str,
     scale_hint: &str,
+    display_multiplier: f32,
 ) {
     let current = param.value();
 
@@ -331,12 +392,12 @@ fn float_knob(
         ui.label(
             egui::RichText::new(label)
                 .strong()
-                .size(10.0)
+                .size(7.5)
                 .color(INK),
         );
 
         let (rect, response) = ui.allocate_exact_size(
-            egui::vec2(72.0, 68.0),
+            egui::vec2(44.0, 39.0),
             egui::Sense::click_and_drag(),
         );
 
@@ -349,23 +410,22 @@ fn float_knob(
         let start_angle = -135.0_f32.to_radians();
         let end_angle = 135.0_f32.to_radians();
 
-        // Graduated scale
+        // Compact 270-degree graduated scale
         for tick in 0..=10 {
             let fraction = tick as f32 / 10.0;
             let angle =
                 start_angle + fraction * (end_angle - start_angle);
 
-            let direction =
-                egui::vec2(angle.cos(), angle.sin());
+            let direction = egui::vec2(angle.cos(), angle.sin());
 
-            let outer = center + direction * 29.0;
-            let inner = center + direction *
-                if tick % 5 == 0 { 23.0 } else { 25.5 };
+            let outer = center + direction * 18.0;
+            let inner = center + direction
+                * if tick % 5 == 0 { 14.0 } else { 16.0 };
 
             painter.line_segment(
                 [inner, outer],
                 egui::Stroke::new(
-                    if tick % 5 == 0 { 2.0 } else { 1.0 },
+                    if tick % 5 == 0 { 1.5 } else { 0.8 },
                     INK,
                 ),
             );
@@ -373,26 +433,26 @@ fn float_knob(
 
         // Knob shadow
         painter.circle_filled(
-            center + egui::vec2(1.5, 2.0),
-            21.0,
+            center + egui::vec2(1.0, 1.5),
+            12.5,
             egui::Color32::from_gray(95),
         );
 
         // Plastic knob body
-        painter.circle_filled(center, 21.0, KNOB);
+        painter.circle_filled(center, 12.5, KNOB);
 
         painter.circle_stroke(
             center,
-            21.0,
-            egui::Stroke::new(1.5, KNOB_EDGE),
+            12.5,
+            egui::Stroke::new(1.0, KNOB_EDGE),
         );
 
-        // Subtle inner highlight
+        // Inner highlight
         painter.circle_stroke(
-            center - egui::vec2(0.0, 1.0),
-            17.5,
+            center - egui::vec2(0.0, 0.5),
+            10.0,
             egui::Stroke::new(
-                1.0,
+                0.7,
                 egui::Color32::from_rgb(245, 245, 238),
             ),
         );
@@ -401,18 +461,17 @@ fn float_knob(
         let angle =
             start_angle + normalized * (end_angle - start_angle);
 
-        let direction =
-            egui::vec2(angle.cos(), angle.sin());
+        let direction = egui::vec2(angle.cos(), angle.sin());
 
         painter.line_segment(
             [
                 center,
-                center + direction * 16.0,
+                center + direction * 9.0,
             ],
-            egui::Stroke::new(2.5, INK),
+            egui::Stroke::new(1.5, INK),
         );
 
-        painter.circle_filled(center, 2.5, INK);
+        painter.circle_filled(center, 1.5, INK);
 
         // Drag interaction
         if response.drag_started_by(egui::PointerButton::Primary) {
@@ -462,15 +521,17 @@ fn float_knob(
         );
 
         ui.label(
-            egui::RichText::new(format!("{:.0}{}", current, suffix))
+            egui::RichText::new(
+                format!("{:.0}{}", current * display_multiplier, suffix)
+            )
                 .strong()
-                .size(11.0)
+                .size(8.0)
                 .color(INK),
         );
 
         ui.label(
             egui::RichText::new(scale_hint)
-                .size(8.0)
+                .size(6.0)
                 .color(INK),
         );
     });
@@ -487,36 +548,35 @@ fn waveform_knob(
     let current_index = current.to_index();
 
     let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(58.0, 58.0),
+        egui::vec2(36.0, 36.0),
         egui::Sense::click_and_drag(),
     );
 
     let center = rect.center();
-    let radius = 17.0;
+    let radius = 10.5;
     let painter = ui.painter();
 
-    // Graduated selector positions
+    // Four waveform positions
     for index in 0..4 {
         let angle =
             (-135.0 + index as f32 * 90.0).to_radians();
 
-        let direction =
-            egui::vec2(angle.cos(), angle.sin());
+        let direction = egui::vec2(angle.cos(), angle.sin());
 
         painter.line_segment(
             [
-                center + direction * 21.0,
-                center + direction * 26.0,
+                center + direction * 13.0,
+                center + direction * 16.0,
             ],
             egui::Stroke::new(
-                2.0,
+                1.3,
                 if index == current_index { ACCENT } else { INK },
             ),
         );
     }
 
     painter.circle_filled(
-        center + egui::vec2(1.0, 2.0),
+        center + egui::vec2(1.0, 1.0),
         radius,
         egui::Color32::from_gray(95),
     );
@@ -526,21 +586,20 @@ fn waveform_knob(
     painter.circle_stroke(
         center,
         radius,
-        egui::Stroke::new(1.5, KNOB_EDGE),
+        egui::Stroke::new(1.0, KNOB_EDGE),
     );
 
     let angle =
         (-135.0 + current_index as f32 * 90.0).to_radians();
 
-    let direction =
-        egui::vec2(angle.cos(), angle.sin());
+    let direction = egui::vec2(angle.cos(), angle.sin());
 
     painter.line_segment(
         [
             center,
-            center + direction * 13.0,
+            center + direction * 8.0,
         ],
-        egui::Stroke::new(2.5, INK),
+        egui::Stroke::new(1.5, INK),
     );
 
     if response.drag_started_by(egui::PointerButton::Primary) {
@@ -553,7 +612,7 @@ fn waveform_knob(
                 offset.y.atan2(offset.x);
 
             state.drag_mode[oscillator_index] =
-                if offset.length() >= 20.0 { 1 } else { 0 };
+                if offset.length() >= 12.0 { 1 } else { 0 };
 
             state.drag_active[oscillator_index] = true;
 
@@ -572,7 +631,7 @@ fn waveform_knob(
             let delta = pointer - start_pointer;
 
             if state.drag_mode[oscillator_index] == 0
-                && delta.length() >= 3.0
+                && delta.length() >= 2.0
             {
                 state.drag_mode[oscillator_index] =
                     if delta.x.abs() > delta.y.abs() { 2 } else { 3 };
@@ -598,8 +657,8 @@ fn waveform_knob(
                     (angle_delta / std::f32::consts::FRAC_PI_2).round()
                         as i32
                 }
-                2 => (delta.x / 22.0).round() as i32,
-                3 => (-delta.y / 22.0).round() as i32,
+                2 => (delta.x / 15.0).round() as i32,
+                3 => (-delta.y / 15.0).round() as i32,
                 _ => 0,
             };
 
@@ -651,7 +710,7 @@ fn waveform_knob(
     ui.label(
         egui::RichText::new(current.label())
             .strong()
-            .size(10.0)
+            .size(8.0)
             .color(INK),
     );
 }
