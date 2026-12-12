@@ -1,9 +1,11 @@
 
 use nih_plug::prelude::*;
-use nih_plug_egui::{create_egui_editor, egui, widgets, EguiState};
+use nih_plug_egui::{create_egui_editor, egui, widgets};
 use std::sync::Arc;
 
-use super::{HybridSynthParams, Waveform, OSCILLATOR_COUNT};
+use crate::oscillator::Waveform;
+use crate::parameters::HybridSynthParams;
+use crate::OSCILLATOR_COUNT;
 
 #[derive(Default)]
 struct EditorState {
@@ -96,6 +98,7 @@ pub fn create_editor(
 // 1 = circular drag
 // 2 = horizontal drag
 // 3 = vertical drag
+
 fn waveform_knob(
     ui: &mut egui::Ui,
     param: &EnumParam<Waveform>,
@@ -281,4 +284,3 @@ fn waveform_knob(
 
     ui.label(current.label());
 }
-
