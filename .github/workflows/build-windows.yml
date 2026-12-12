@@ -1,0 +1,36 @@
+
+name: Build Windows CLAP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build plugin
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Package CLAP plugin
+        shell: pwsh
+        run: |
+          Copy-Item `
+            target/x86_64-pc-windows-msvc/release/hybrid_synth.dll `
+            HybridSynth.clap
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: HybridSynth-Windows-x64
+          path: HybridSynth.clap
