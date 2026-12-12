@@ -1,1 +1,62 @@
 
+use crate::OSCILLATOR_COUNT;
+
+pub(crate) struct Voice {
+    pub(crate) active: bool,
+    pub(crate) releasing: bool,
+    pub(crate) note: u8,
+    pub(crate) velocity: f32,
+    pub(crate) phases: [f32; OSCILLATOR_COUNT],
+    pub(crate) envelope: f32,
+    pub(crate) release_step: f32,
+    pub(crate) age: u64,
+}
+
+impl Default for Voice {
+    fn default() -> Self {
+        Self {
+            active: false,
+            releasing: false,
+            note: 0,
+            velocity: 0.0,
+            phases: [0.0; OSCILLATOR_COUNT],
+            envelope: 0.0,
+            release_step: 0.0,
+            age: 0,
+        }
+    }
+}
+
+impl Voice {
+    pub(crate) fn start(
+        &mut self,
+        note: u8,
+        velocity: f32,
+        age: u64,
+    ) {
+        self.active = true;
+        self.releasing = false;
+        self.note = note;
+        self.velocity = velocity.clamp(0.0, 1.0);
+        self.phases = [0.0; OSCILLATOR_COUNT];
+        self.envelope = 0.0;
+        self.release_step = 0.0;
+        self.age = age;
+    }
+
+    pub(crate) fn release(
+        &mut self,
+        sample_rate: f32,
+        release_ms: f32,
+    ) {
+        if self.active && !self.releasing {
+            self.releasing = true;
+
+            let release_samples =
+                (release_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
+
+            self.release_step = self.envelope / release_samples;
+        }
+    }
+}
+
