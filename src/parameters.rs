@@ -11,6 +11,7 @@ pub struct HybridSynthParams {
     #[persist = "editor-state"]
     pub editor_state: Arc<EguiState>,
 
+    // Global controls
     #[id = "gain"]
     pub gain: FloatParam,
 
@@ -21,7 +22,6 @@ pub struct HybridSynthParams {
     pub release: FloatParam,
 
     // Oscillator waveforms
-    // OSC 1 keeps its original parameter ID for compatibility.
     #[id = "waveform"]
     pub osc1_waveform: EnumParam<Waveform>,
 
@@ -47,7 +47,7 @@ pub struct HybridSynthParams {
     #[id = "osc4_level"]
     pub osc4_level: FloatParam,
 
-    // OSC 1 controls
+    // OSC 1
     #[id = "osc1_pan"]
     pub osc1_pan: FloatParam,
 
@@ -57,7 +57,7 @@ pub struct HybridSynthParams {
     #[id = "osc1_phase"]
     pub osc1_phase: FloatParam,
 
-    // OSC 2 controls
+    // OSC 2
     #[id = "osc2_pan"]
     pub osc2_pan: FloatParam,
 
@@ -67,7 +67,7 @@ pub struct HybridSynthParams {
     #[id = "osc2_phase"]
     pub osc2_phase: FloatParam,
 
-    // OSC 3 controls
+    // OSC 3
     #[id = "osc3_pan"]
     pub osc3_pan: FloatParam,
 
@@ -77,7 +77,7 @@ pub struct HybridSynthParams {
     #[id = "osc3_phase"]
     pub osc3_phase: FloatParam,
 
-    // OSC 4 controls
+    // OSC 4
     #[id = "osc4_pan"]
     pub osc4_pan: FloatParam,
 
@@ -86,13 +86,79 @@ pub struct HybridSynthParams {
 
     #[id = "osc4_phase"]
     pub osc4_phase: FloatParam,
+
+    // --------------------------------------------------
+    // REVERB
+    // --------------------------------------------------
+
+    #[id = "reverb_enabled"]
+    pub reverb_enabled: BoolParam,
+
+    #[id = "reverb_size"]
+    pub reverb_size: FloatParam,
+
+    #[id = "reverb_decay"]
+    pub reverb_decay: FloatParam,
+
+    #[id = "reverb_damping"]
+    pub reverb_damping: FloatParam,
+
+    #[id = "reverb_mix"]
+    pub reverb_mix: FloatParam,
+
+    // --------------------------------------------------
+    // DELAY
+    // --------------------------------------------------
+
+    #[id = "delay_enabled"]
+    pub delay_enabled: BoolParam,
+
+    // 0–7 represent the available musical time divisions.
+    #[id = "delay_time"]
+    pub delay_time: FloatParam,
+
+    #[id = "delay_feedback"]
+    pub delay_feedback: FloatParam,
+
+    #[id = "delay_stereo"]
+    pub delay_stereo: FloatParam,
+
+    #[id = "delay_mix"]
+    pub delay_mix: FloatParam,
+
+    // --------------------------------------------------
+    // DRIVE / SATURATION
+    // --------------------------------------------------
+
+    #[id = "drive_enabled"]
+    pub drive_enabled: BoolParam,
+
+    #[id = "drive_amount"]
+    pub drive_amount: FloatParam,
+
+    #[id = "drive_mix"]
+    pub drive_mix: FloatParam,
+
+    // --------------------------------------------------
+    // COMPRESSOR
+    // --------------------------------------------------
+
+    #[id = "compressor_enabled"]
+    pub compressor_enabled: BoolParam,
+
+    #[id = "compressor_amount"]
+    pub compressor_amount: FloatParam,
+
+    #[id = "compressor_mix"]
+    pub compressor_mix: FloatParam,
 }
 
 impl Default for HybridSynthParams {
     fn default() -> Self {
         Self {
-            editor_state: EguiState::from_size(802, 530),
+            editor_state: EguiState::from_size(802, 650),
 
+            // Global controls
             gain: FloatParam::new(
                 "Output",
                 -12.0,
@@ -176,7 +242,7 @@ impl Default for HybridSynthParams {
             )
             .with_smoother(SmoothingStyle::Linear(10.0)),
 
-            // Pan: -100% left to +100% right
+            // Pan
             osc1_pan: FloatParam::new(
                 "OSC 1 Pan",
                 0.0,
@@ -209,7 +275,7 @@ impl Default for HybridSynthParams {
             .with_smoother(SmoothingStyle::Linear(10.0))
             .with_unit(" %"),
 
-            // Detune: -100 to +100 cents
+            // Detune
             osc1_detune: FloatParam::new(
                 "OSC 1 Detune",
                 0.0,
@@ -242,7 +308,7 @@ impl Default for HybridSynthParams {
             .with_smoother(SmoothingStyle::Linear(10.0))
             .with_unit(" cents"),
 
-            // Phase: 0 to 360 degrees
+            // Phase
             osc1_phase: FloatParam::new(
                 "OSC 1 Phase",
                 0.0,
@@ -270,6 +336,127 @@ impl Default for HybridSynthParams {
                 FloatRange::Linear { min: 0.0, max: 360.0 },
             )
             .with_unit("°"),
+
+            // REVERB
+            reverb_enabled: BoolParam::new(
+                "Reverb On",
+                false,
+            ),
+
+            reverb_size: FloatParam::new(
+                "Reverb Size",
+                50.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(20.0)),
+
+            reverb_decay: FloatParam::new(
+                "Reverb Decay",
+                2.5,
+                FloatRange::Linear { min: 0.1, max: 10.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(20.0))
+            .with_unit(" s"),
+
+            reverb_damping: FloatParam::new(
+                "Reverb Damping",
+                50.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(20.0)),
+
+            reverb_mix: FloatParam::new(
+                "Reverb Mix",
+                25.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            // DELAY
+            delay_enabled: BoolParam::new(
+                "Delay On",
+                false,
+            ),
+
+            // Index mapping:
+            // 0 = 1/1, 1 = 1/2, 2 = 1/4, 3 = 1/8,
+            // 4 = 1/16, 5 = dotted 1/8, 6 = dotted 1/4,
+            // 7 = triplet 1/8.
+            delay_time: FloatParam::new(
+                "Delay Time",
+                3.0,
+                FloatRange::Linear { min: 0.0, max: 7.0 },
+            )
+            .with_step_size(1.0),
+
+            delay_feedback: FloatParam::new(
+                "Delay Feedback",
+                35.0,
+                FloatRange::Linear { min: 0.0, max: 95.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            delay_stereo: FloatParam::new(
+                "Delay Stereo",
+                50.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            delay_mix: FloatParam::new(
+                "Delay Mix",
+                20.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            // DRIVE / SATURATION
+            drive_enabled: BoolParam::new(
+                "Drive On",
+                false,
+            ),
+
+            drive_amount: FloatParam::new(
+                "Drive Amount",
+                6.0,
+                FloatRange::Linear { min: 0.0, max: 24.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" dB"),
+
+            drive_mix: FloatParam::new(
+                "Drive Mix",
+                100.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            // COMPRESSOR
+            compressor_enabled: BoolParam::new(
+                "Compressor On",
+                false,
+            ),
+
+            compressor_amount: FloatParam::new(
+                "Compressor Amount",
+                35.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            compressor_mix: FloatParam::new(
+                "Compressor Mix",
+                100.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
         }
     }
 }
