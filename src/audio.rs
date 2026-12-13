@@ -14,6 +14,8 @@ pub(crate) fn next_voice_sample(
     detunes: [f32; OSCILLATOR_COUNT],
     phases: [f32; OSCILLATOR_COUNT],
     sample: Option<&SampleData>,
+    sampler_level: f32,
+    sampler_phase_invert: bool,
 ) -> (f32, f32) {
     if !voice.active {
         return (0.0, 0.0);
@@ -97,7 +99,10 @@ pub(crate) fn next_voice_sample(
     if let Some(sample) = sample {
         let sample_length = sample.len();
 
-        if sample_length > 0 && voice.sample_position < sample_length as f64 {
+        if sample_length > 0
+            && voice.sample_position >= 0.0
+            && voice.sample_position < sample_length as f64
+        {
             // C4 (MIDI note 60) represents the original sample pitch.
             let semitone_ratio =
                 2.0_f64.powf((voice.note as f64 - 60.0) / 12.0);
@@ -114,14 +119,14 @@ pub(crate) fn next_voice_sample(
 
             let next_index = (index + 1).min(sample_length - 1);
 
-            // Linear interpolation prevents abrupt jumps between samples.
+            // Linear interpolation works in either playback direction.
             let left_a = sample.left[index];
             let left_b = sample.left[next_index];
 
-            let sample_left =
+            let mut sample_left =
                 left_a + (left_b - left_a) * fraction;
 
-            let sample_right = if sample.is_stereo() {
+            let mut sample_right = if sample.is_stereo() {
                 let right_a = sample.right[index];
                 let right_b = sample.right[next_index];
 
@@ -131,11 +136,21 @@ pub(crate) fn next_voice_sample(
                 sample_left
             };
 
+            // These controls affect the sampler only, not the oscillators.
+            let polarity = if sampler_phase_invert { -1.0 } else { 1.0 };
+            let sample_gain = sampler_level.clamp(0.0, 100.0) * 0.01 * polarity;
+            sample_left *= sample_gain;
+            sample_right *= sample_gain;
+
             left += sample_left;
             right += sample_right;
 
             // Each voice advances independently through the WAV.
-            voice.sample_position += playback_increment;
+            if voice.sample_reverse {
+                voice.sample_position -= playback_increment;
+            } else {
+                voice.sample_position += playback_increment;
+            }
         }
     }
 
