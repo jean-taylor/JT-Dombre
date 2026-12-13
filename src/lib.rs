@@ -1,6 +1,7 @@
 
 use nih_plug::prelude::*;
 use std::sync::Arc;
+use arc_swap::ArcSwapOption;
 
 mod audio;
 mod fx;
@@ -12,7 +13,7 @@ mod voice;
 
 use fx::Effects;
 use parameters::HybridSynthParams;
-use sampler::SampleData;
+use sampler::{SampleData, SamplerTask};
 use voice::Voice;
 
 const MAX_VOICES: usize = 64;
@@ -26,8 +27,8 @@ pub struct HybridSynth {
     voices: [Voice; MAX_VOICES],
     effects: Effects,
 
-    // Shared WAV data. Each voice has its own playback position.
-    sample: Option<Arc<SampleData>>,
+    // Lock-free shared sample storage.
+    sample: Arc<ArcSwapOption<SampleData>>,
 
     sample_rate: f32,
     next_age: u64,
@@ -39,7 +40,7 @@ impl Default for HybridSynth {
             params: Arc::new(HybridSynthParams::default()),
             voices: std::array::from_fn(|_| Voice::default()),
             effects: Effects::default(),
-            sample: None,
+            sample: Arc::new(ArcSwapOption::empty()),
             sample_rate: 44_100.0,
             next_age: 0,
         }
@@ -88,17 +89,38 @@ impl Plugin for HybridSynth {
     const SAMPLE_ACCURATE_AUTOMATION: bool = true;
 
     type SysExMessage = ();
-    type BackgroundTask = ();
+    type BackgroundTask = SamplerTask;
 
     fn params(&self) -> Arc<dyn Params> {
         self.params.clone()
     }
 
+    // Create the background worker for WAV decoding.
+    fn task_executor(&mut self) -> TaskExecutor<Self> {
+        let sample_storage = self.sample.clone();
+
+        Box::new(move |task| {
+            let path = task.into_path();
+
+            match SampleData::load_wav(&path) {
+                Ok(decoded_sample) => {
+                    // Publish the completed sample.
+                    // The audio engine can now access it.
+                    sample_storage.store(Some(Arc::new(decoded_sample)));
+                }
+
+                Err(error) => {
+                    eprintln!("Dombre WAV loading error: {error}");
+                }
+            }
+        })
+    }
+
     fn editor(
         &mut self,
-        _async_executor: AsyncExecutor<Self>,
+        async_executor: AsyncExecutor<Self>,
     ) -> Option<Box<dyn Editor>> {
-        ui::create_editor(self.params.clone())
+        ui::create_editor(self.params.clone(), async_executor)
     }
 
     fn initialize(
@@ -134,6 +156,10 @@ impl Plugin for HybridSynth {
             .transport()
             .tempo
             .unwrap_or(120.0) as f32;
+
+        // Keep one sample reference for this processing block.
+        let sample_guard = self.sample.load();
+        let sample = sample_guard.as_deref();
 
         for (sample_index, channel_samples) in buffer.iter_samples().enumerate() {
             while let Some(event) = next_event {
@@ -195,10 +221,6 @@ impl Plugin for HybridSynth {
                 self.params.osc3_phase.value(),
                 self.params.osc4_phase.value(),
             ];
-
-            // The same loaded sample is shared by every voice.
-            // Each voice maintains its own playback position.
-            let sample = self.sample.as_deref();
 
             let mut mixed_left = 0.0;
             let mut mixed_right = 0.0;
