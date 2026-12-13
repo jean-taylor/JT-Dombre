@@ -2,10 +2,11 @@
 use nih_plug::prelude::*;
 use nih_plug_egui::{create_egui_editor, egui};
 use std::sync::Arc;
+use arc_swap::ArcSwapOption;
 
 use crate::oscillator::Waveform;
 use crate::parameters::HybridSynthParams;
-use crate::sampler::SamplerTask;
+use crate::sampler::{SampleData, SamplerTask};
 use crate::OSCILLATOR_COUNT;
 
 const PANEL: egui::Color32 = egui::Color32::from_rgb(145, 151, 153);
@@ -32,6 +33,7 @@ struct EditorState {
 pub fn create_editor(
     params: Arc<HybridSynthParams>,
     async_executor: AsyncExecutor<crate::HybridSynth>,
+    sample: Arc<ArcSwapOption<SampleData>>,
 ) -> Option<Box<dyn Editor>> {
     create_egui_editor(
         params.editor_state.clone(),
@@ -130,6 +132,7 @@ pub fn create_editor(
                         wav_sampler_panel(
                             &mut columns[1],
                             &async_executor,
+                            &sample,
                         );
                     });
                 });
@@ -311,7 +314,6 @@ fn effect_frame<R>(
         .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
         .inner_margin(egui::Margin::same(4))
         .show(ui, |ui| {
-            // Keep every FX panel at a predictable width.
             ui.set_width(170.0);
 
             ui.horizontal(|ui| {
@@ -533,10 +535,10 @@ fn delay_time_control(
     ui.add_space(2.0);
 }
 
-
 fn wav_sampler_panel(
     ui: &mut egui::Ui,
     async_executor: &AsyncExecutor<crate::HybridSynth>,
+    sample: &Arc<ArcSwapOption<SampleData>>,
 ) {
     egui::Frame::group(ui.style())
         .fill(MODULE)
@@ -554,7 +556,7 @@ fn wav_sampler_panel(
             dark_separator(ui);
 
             ui.vertical_centered(|ui| {
-                ui.add_space(12.0);
+                ui.add_space(8.0);
 
                 ui.label(
                     egui::RichText::new("SAMPLER")
@@ -562,6 +564,34 @@ fn wav_sampler_panel(
                         .size(10.0)
                         .color(INK),
                 );
+
+                ui.add_space(8.0);
+
+                // Read only the sample metadata for display.
+                let sample_guard = sample.load();
+
+                let sample_name = sample_guard
+                    .as_ref()
+                    .map(|loaded| loaded.name.as_str())
+                    .unwrap_or("NO SAMPLE LOADED");
+
+                let display_name: String = if sample_name.chars().count() > 25 {
+                    format!(
+                        "{}...",
+                        sample_name.chars().take(22).collect::<String>()
+                    )
+                } else {
+                    sample_name.to_string()
+                };
+
+                ui.label(
+                    egui::RichText::new(display_name)
+                        .size(8.0)
+                        .color(INK),
+                )
+                .on_hover_text(sample_name);
+
+                drop(sample_guard);
 
                 ui.add_space(8.0);
 
