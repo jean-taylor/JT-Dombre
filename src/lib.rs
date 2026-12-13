@@ -70,7 +70,6 @@ impl Plugin for HybridSynth {
     const VENDOR: &'static str = "JT";
     const URL: &'static str = "https://github.com/jean-taylor/JT-Dombre";
     const EMAIL: &'static str = "not-provided@example.invalid";
-
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
@@ -193,14 +192,13 @@ impl Plugin for HybridSynth {
                 self.params.osc4_phase.value(),
             ];
 
+            // Fixed-gain polyphonic mixing.
+            // Every active voice contributes at its own amplitude.
             let mut mixed_left = 0.0;
             let mut mixed_right = 0.0;
-            let mut active_count = 0usize;
 
             for voice in &mut self.voices {
                 if voice.active {
-                    active_count += 1;
-
                     let (left, right) = audio::next_voice_sample(
                         voice,
                         self.sample_rate,
@@ -215,13 +213,6 @@ impl Plugin for HybridSynth {
                     mixed_left += left;
                     mixed_right += right;
                 }
-            }
-
-            if active_count > 1 {
-                let normalization = (active_count as f32).sqrt();
-
-                mixed_left /= normalization;
-                mixed_right /= normalization;
             }
 
             // Global effects chain.
