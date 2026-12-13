@@ -41,6 +41,12 @@ pub(crate) fn next_voice_sample(
     let mut right = 0.0;
 
     for index in 0..OSCILLATOR_COUNT {
+        // Skip completely silent oscillators.
+        // No waveform, detune, pan or phase calculations.
+        if levels[index] <= 0.0 {
+            continue;
+        }
+
         // Detune is measured in cents.
         let detune_ratio = 2.0_f32.powf(detunes[index] / 1200.0);
 
@@ -62,8 +68,7 @@ pub(crate) fn next_voice_sample(
 
         let signal = oscillator * levels[index];
 
-        // Linear panning preserves the original center level.
-        // -1.0 = full left, 0.0 = center, +1.0 = full right.
+        // Linear panning.
         let pan = (pans[index] / 100.0).clamp(-1.0, 1.0);
 
         let left_gain = if pan > 0.0 { 1.0 - pan } else { 1.0 };
@@ -72,7 +77,7 @@ pub(crate) fn next_voice_sample(
         left += signal * left_gain;
         right += signal * right_gain;
 
-        // Advance each oscillator using its own detuned frequency.
+        // Advance only active oscillators.
         voice.phases[index] += phase_increment;
 
         if voice.phases[index] >= 1.0 {
