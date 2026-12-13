@@ -41,7 +41,6 @@ pub fn create_editor(
         EditorState::default(),
         |_, _| {},
         move |egui_ctx, setter, state| {
-            egui_ctx.set_zoom_factor(UI_SCALE);
             egui_ctx.set_visuals(egui::Visuals::light());
 
             egui::CentralPanel::default()
