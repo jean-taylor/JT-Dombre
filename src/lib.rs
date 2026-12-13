@@ -48,7 +48,12 @@ impl Default for HybridSynth {
 }
 
 impl HybridSynth {
-    fn start_voice(&mut self, note: u8, velocity: f32) {
+    fn start_voice(
+        &mut self,
+        note: u8,
+        velocity: f32,
+        sample_length: usize,
+    ) {
         self.next_age = self.next_age.wrapping_add(1);
 
         let slot = self.voices.iter().position(|v| !v.active).unwrap_or_else(|| {
@@ -60,7 +65,14 @@ impl HybridSynth {
                 .unwrap_or(0)
         });
 
-        self.voices[slot].start(note, velocity, self.next_age);
+        self.voices[slot].start(
+            note,
+            velocity,
+            self.next_age,
+            sample_length,
+            self.params.sampler_start_offset.value() * 0.01,
+            self.params.sampler_reverse.value(),
+        );
     }
 
     fn release_note(&mut self, note: u8, release_ms: f32) {
@@ -173,7 +185,8 @@ impl Plugin for HybridSynth {
 
                 match event {
                     NoteEvent::NoteOn { note, velocity, .. } => {
-                        self.start_voice(note, velocity);
+                        let sample_length = sample.map(SampleData::len).unwrap_or(0);
+                        self.start_voice(note, velocity, sample_length);
                     }
 
                     NoteEvent::NoteOff { note, .. } => {
@@ -241,6 +254,8 @@ impl Plugin for HybridSynth {
                         detunes,
                         phases,
                         sample,
+                        self.params.sampler_level.smoothed.next(),
+                        self.params.sampler_phase_invert.value(),
                     );
 
                     mixed_left += left;
