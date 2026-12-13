@@ -16,6 +16,8 @@ pub(crate) fn next_voice_sample(
     sample: Option<&SampleData>,
     sampler_level: f32,
     sampler_phase_invert: bool,
+    sampler_transpose: f32,
+    sampler_octave: f32,
 ) -> (f32, f32) {
     if !voice.active {
         return (0.0, 0.0);
@@ -103,9 +105,15 @@ pub(crate) fn next_voice_sample(
             && voice.sample_position >= 0.0
             && voice.sample_position < sample_length as f64
         {
-            // C4 (MIDI note 60) represents the original sample pitch.
+            // C4 (MIDI note 60) remains the fixed reference pitch.
+            // Transpose shifts by semitones; octave shifts by 12 semitones.
+            let total_semitones =
+                voice.note as f64 - 60.0
+                + sampler_transpose as f64
+                + sampler_octave as f64 * 12.0;
+
             let semitone_ratio =
-                2.0_f64.powf((voice.note as f64 - 60.0) / 12.0);
+                2.0_f64.powf(total_semitones / 12.0);
 
             // Convert the WAV sample rate to the host sample rate,
             // then apply the MIDI pitch ratio.
