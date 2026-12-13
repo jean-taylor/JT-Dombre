@@ -16,7 +16,7 @@ const KNOB_EDGE: egui::Color32 = egui::Color32::from_rgb(95, 99, 99);
 const INK: egui::Color32 = egui::Color32::from_rgb(35, 38, 38);
 const ACCENT: egui::Color32 = egui::Color32::from_rgb(45, 105, 100);
 
-const UI_SCALE: f32 = 0.5;
+const UI_SCALE: f32 = 0.75;
 
 fn s(value: f32) -> f32 {
     value * UI_SCALE
