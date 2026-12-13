@@ -239,6 +239,11 @@ impl Plugin for HybridSynth {
                 self.params.osc4_phase.value(),
             ];
 
+            // Advance sampler level smoothing once per output sample,
+            // not once per active voice.
+            let sampler_level = self.params.sampler_level.smoothed.next();
+            let sampler_phase_invert = self.params.sampler_phase_invert.value();
+
             let mut mixed_left = 0.0;
             let mut mixed_right = 0.0;
 
@@ -254,8 +259,8 @@ impl Plugin for HybridSynth {
                         detunes,
                         phases,
                         sample,
-                        self.params.sampler_level.smoothed.next(),
-                        self.params.sampler_phase_invert.value(),
+                        sampler_level,
+                        sampler_phase_invert,
                     );
 
                     mixed_left += left;
