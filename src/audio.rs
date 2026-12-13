@@ -1,5 +1,6 @@
 
 use crate::oscillator::Waveform;
+use crate::sampler::SampleData;
 use crate::voice::Voice;
 use crate::OSCILLATOR_COUNT;
 
@@ -12,12 +13,13 @@ pub(crate) fn next_voice_sample(
     pans: [f32; OSCILLATOR_COUNT],
     detunes: [f32; OSCILLATOR_COUNT],
     phases: [f32; OSCILLATOR_COUNT],
+    sample: Option<&SampleData>,
 ) -> (f32, f32) {
     if !voice.active {
         return (0.0, 0.0);
     }
 
-    // One shared envelope controls all four oscillators.
+    // One shared envelope controls the entire voice.
     if voice.releasing {
         voice.envelope =
             (voice.envelope - voice.release_step).max(0.0);
@@ -40,9 +42,12 @@ pub(crate) fn next_voice_sample(
     let mut left = 0.0;
     let mut right = 0.0;
 
+    // --------------------------------------------------
+    // FOUR OSCILLATORS
+    // --------------------------------------------------
+
     for index in 0..OSCILLATOR_COUNT {
         // Skip completely silent oscillators.
-        // No waveform, detune, pan or phase calculations.
         if levels[index] <= 0.0 {
             continue;
         }
@@ -85,6 +90,56 @@ pub(crate) fn next_voice_sample(
         }
     }
 
+    // --------------------------------------------------
+    // WAV SAMPLER
+    // --------------------------------------------------
+
+    if let Some(sample) = sample {
+        let sample_length = sample.len();
+
+        if sample_length > 0 && voice.sample_position < sample_length as f64 {
+            // C4 (MIDI note 60) represents the original sample pitch.
+            let semitone_ratio =
+                2.0_f64.powf((voice.note as f64 - 60.0) / 12.0);
+
+            // Convert the WAV sample rate to the host sample rate,
+            // then apply the MIDI pitch ratio.
+            let playback_increment =
+                (sample.sample_rate as f64 / sample_rate.max(1.0) as f64)
+                    * semitone_ratio;
+
+            let position = voice.sample_position;
+            let index = position.floor() as usize;
+            let fraction = (position - index as f64) as f32;
+
+            let next_index = (index + 1).min(sample_length - 1);
+
+            // Linear interpolation prevents abrupt jumps between samples.
+            let left_a = sample.left[index];
+            let left_b = sample.left[next_index];
+
+            let sample_left =
+                left_a + (left_b - left_a) * fraction;
+
+            let sample_right = if sample.is_stereo() {
+                let right_a = sample.right[index];
+                let right_b = sample.right[next_index];
+
+                right_a + (right_b - right_a) * fraction
+            } else {
+                // Mono WAV: duplicate the signal to both channels.
+                sample_left
+            };
+
+            left += sample_left;
+            right += sample_right;
+
+            // Each voice advances independently through the WAV.
+            voice.sample_position += playback_increment;
+        }
+    }
+
+    // Shared velocity and envelope affect oscillators and sampler.
     let envelope_gain = voice.envelope * voice.velocity;
 
     (
