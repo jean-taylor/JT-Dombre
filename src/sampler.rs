@@ -8,7 +8,7 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 const MAX_PATH_UNITS: usize = 1024;
 
 /// A lightweight command sent to NIH-plug's background executor.
-pub(crate) enum SamplerTask {
+pub enum SamplerTask {
     LoadWav {
         path: [u16; MAX_PATH_UNITS],
         path_len: usize,
