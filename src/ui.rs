@@ -534,11 +534,12 @@ fn delay_time_control(
 }
 
 
+
 fn wav_sampler_panel(
     ui: &mut egui::Ui,
     async_executor: &AsyncExecutor<crate::HybridSynth>,
 ) {
-    egui::Frame::group(ui.style())
+    let panel_response = egui::Frame::group(ui.style())
         .fill(MODULE)
         .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
         .inner_margin(egui::Margin::same(5))
@@ -585,11 +586,53 @@ fn wav_sampler_panel(
                     });
                 }
 
-                ui.add_space(12.0);
+                ui.add_space(8.0);
+
+                ui.label(
+                    egui::RichText::new("DROP WAV HERE")
+                        .strong()
+                        .size(9.0)
+                        .color(ACCENT),
+                );
+
+                ui.add_space(4.0);
             });
         });
-}
 
+    // Check whether files were dropped over the sampler panel.
+    let dropped_path = ui.ctx().input(|input| {
+        let pointer = input.pointer.hover_pos();
+
+        let drop_is_over_panel = pointer
+            .map(|position| panel_response.rect.contains(position))
+            .unwrap_or(false);
+
+        if !drop_is_over_panel {
+            return None;
+        }
+
+        input.raw.dropped_files
+            .iter()
+            .filter_map(|file| file.path.clone())
+            .find(|path| {
+                path.extension()
+                    .map(|ext| ext.to_string_lossy().eq_ignore_ascii_case("wav"))
+                    .unwrap_or(false)
+            })
+    });
+
+    // Send the dropped WAV through the existing background loader.
+    if let Some(path) = dropped_path {
+        match SamplerTask::load_wav(&path) {
+            Ok(task) => {
+                async_executor.execute_background(task);
+            }
+            Err(error) => {
+                eprintln!("Dombre: {error}");
+            }
+        }
+    }
+}
 fn float_knob(
     ui: &mut egui::Ui,
     param: &FloatParam,
