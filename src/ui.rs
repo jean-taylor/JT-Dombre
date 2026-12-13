@@ -26,7 +26,6 @@ fn sm(value: i8) -> i8 {
     (value as f32 * UI_SCALE).round() as i8
 }
 
-#[derive(Default)]
 struct EditorState {
     drag_start_index: [usize; OSCILLATOR_COUNT],
     drag_start_pointer: [egui::Pos2; OSCILLATOR_COUNT],
@@ -38,6 +37,21 @@ struct EditorState {
     knob_start_value: [f32; 34],
     knob_start_pointer: [egui::Pos2; 34],
     knob_active: [bool; 34],
+}
+
+impl Default for EditorState {
+    fn default() -> Self {
+        Self {
+            drag_start_index: [0; OSCILLATOR_COUNT],
+            drag_start_pointer: [egui::Pos2::ZERO; OSCILLATOR_COUNT],
+            drag_start_angle: [0.0; OSCILLATOR_COUNT],
+            drag_mode: [0; OSCILLATOR_COUNT],
+            drag_active: [false; OSCILLATOR_COUNT],
+            knob_start_value: [0.0; 34],
+            knob_start_pointer: [egui::Pos2::ZERO; 34],
+            knob_active: [false; 34],
+        }
+    }
 }
 
 pub fn create_editor(
