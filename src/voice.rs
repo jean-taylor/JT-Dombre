@@ -12,6 +12,7 @@ pub(crate) struct Voice {
 
     // Independent WAV playback position for this voice.
     pub(crate) sample_position: f64,
+    pub(crate) sample_reverse: bool,
 
     pub(crate) envelope: f32,
     pub(crate) release_step: f32,
@@ -27,6 +28,7 @@ impl Default for Voice {
             velocity: 0.0,
             phases: [0.0; OSCILLATOR_COUNT],
             sample_position: 0.0,
+            sample_reverse: false,
             envelope: 0.0,
             release_step: 0.0,
             age: 0,
@@ -40,6 +42,9 @@ impl Voice {
         note: u8,
         velocity: f32,
         age: u64,
+        sample_length: usize,
+        start_offset: f32,
+        reverse: bool,
     ) {
         self.active = true;
         self.releasing = false;
@@ -47,7 +52,15 @@ impl Voice {
         self.velocity = velocity.clamp(0.0, 1.0);
 
         self.phases = [0.0; OSCILLATOR_COUNT];
-        self.sample_position = 0.0;
+
+        let offset = start_offset.clamp(0.0, 1.0) as f64;
+        let last_frame = sample_length.saturating_sub(1) as f64;
+        self.sample_reverse = reverse;
+        self.sample_position = if reverse {
+            last_frame * (1.0 - offset)
+        } else {
+            last_frame * offset
+        };
 
         self.envelope = 0.0;
         self.release_step = 0.0;
