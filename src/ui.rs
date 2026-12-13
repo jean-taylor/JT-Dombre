@@ -94,40 +94,39 @@ pub fn create_editor(
                         ),
                     ];
 
-                    egui::Grid::new("dombre_main_grid")
-                        .num_columns(2)
-                        .spacing(egui::vec2(7.0, 7.0))
-                        .show(ui, |ui| {
-                            for (index, (waveform, level, pan, detune, phase))
-                                in oscillators.iter().enumerate()
-                            {
-                                oscillator_section(
-                                    ui,
-                                    index,
-                                    waveform,
-                                    level,
-                                    pan,
-                                    detune,
-                                    phase,
-                                    setter,
-                                    state,
-                                );
+                    // Two independent columns.
+                    // Left: OSC1, OSC3, GLOBAL.
+                    // Right: OSC2, OSC4, WAV.
+                    ui.columns(2, |columns| {
+                        let (w, l, p, d, ph) = oscillators[0];
+                        oscillator_section(
+                            &mut columns[0], 0, w, l, p, d, ph, setter, state,
+                        );
 
-                                if index % 2 == 1 {
-                                    ui.end_row();
-                                }
-                            }
+                        let (w, l, p, d, ph) = oscillators[1];
+                        oscillator_section(
+                            &mut columns[1], 1, w, l, p, d, ph, setter, state,
+                        );
 
-                            global_section(
-                                ui,
-                                params.as_ref(),
-                                setter,
-                                state,
-                            );
+                        let (w, l, p, d, ph) = oscillators[2];
+                        oscillator_section(
+                            &mut columns[0], 2, w, l, p, d, ph, setter, state,
+                        );
 
-                            wav_placeholder(ui);
-                            ui.end_row();
-                        });
+                        let (w, l, p, d, ph) = oscillators[3];
+                        oscillator_section(
+                            &mut columns[1], 3, w, l, p, d, ph, setter, state,
+                        );
+
+                        global_section(
+                            &mut columns[0],
+                            params.as_ref(),
+                            setter,
+                            state,
+                        );
+
+                        wav_placeholder(&mut columns[1]);
+                    });
                 });
         },
     )
@@ -164,8 +163,6 @@ fn oscillator_section(
         .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
         .inner_margin(egui::Margin::same(5))
         .show(ui, |ui| {
-            ui.set_min_width(245.0);
-
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(format!("OSC {}", index + 1))
@@ -202,7 +199,8 @@ fn oscillator_section(
             ui.columns(4, |columns| {
                 float_knob(
                     &mut columns[0], level, setter, state,
-                    base, "LEVEL", 0.0, 1.0, 1.0,
+                    base, "LEVEL", 0.0, 1.0,
+                    if index == 0 { 1.0 } else { 0.0 },
                     "%", "0  50  100", 100.0,
                 );
 
@@ -238,8 +236,6 @@ fn global_section(
         .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
         .inner_margin(egui::Margin::same(5))
         .show(ui, |ui| {
-            ui.set_min_width(245.0);
-
             ui.label(
                 egui::RichText::new("GLOBAL")
                     .strong()
@@ -310,8 +306,6 @@ fn effect_frame<R>(
         .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
         .inner_margin(egui::Margin::same(4))
         .show(ui, |ui| {
-            ui.set_min_width(108.0);
-
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(title)
@@ -537,8 +531,6 @@ fn wav_placeholder(ui: &mut egui::Ui) {
         .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
         .inner_margin(egui::Margin::same(5))
         .show(ui, |ui| {
-            ui.set_min_width(245.0);
-
             ui.label(
                 egui::RichText::new("WAV")
                     .strong()
