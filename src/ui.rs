@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::oscillator::Waveform;
 use crate::parameters::HybridSynthParams;
+use crate::sampler::SamplerTask;
 use crate::OSCILLATOR_COUNT;
 
 const PANEL: egui::Color32 = egui::Color32::from_rgb(145, 151, 153);
@@ -30,6 +31,7 @@ struct EditorState {
 
 pub fn create_editor(
     params: Arc<HybridSynthParams>,
+    async_executor: AsyncExecutor<crate::HybridSynth>,
 ) -> Option<Box<dyn Editor>> {
     create_egui_editor(
         params.editor_state.clone(),
@@ -125,7 +127,10 @@ pub fn create_editor(
                             state,
                         );
 
-                        wav_placeholder(&mut columns[1]);
+                        wav_sampler_panel(
+                            &mut columns[1],
+                            &async_executor,
+                        );
                     });
                 });
         },
@@ -293,7 +298,6 @@ fn global_section(
         });
 }
 
-
 fn effect_frame<R>(
     ui: &mut egui::Ui,
     title: &str,
@@ -344,6 +348,7 @@ fn effect_frame<R>(
             content(ui);
         });
 }
+
 fn reverb_panel(
     ui: &mut egui::Ui,
     params: &HybridSynthParams,
@@ -528,7 +533,10 @@ fn delay_time_control(
     ui.add_space(2.0);
 }
 
-fn wav_placeholder(ui: &mut egui::Ui) {
+fn wav_sampler_panel(
+    ui: &mut egui::Ui,
+    async_executor: &AsyncExecutor<crate::HybridSynth>,
+) {
     egui::Frame::group(ui.style())
         .fill(MODULE)
         .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
@@ -554,11 +562,23 @@ fn wav_placeholder(ui: &mut egui::Ui) {
                         .color(INK),
                 );
 
-                ui.label(
-                    egui::RichText::new("MODULE RESERVED")
-                        .size(8.0)
-                        .color(INK),
-                );
+                ui.add_space(8.0);
+
+                if ui.button("LOAD FILE").clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter("WAV audio", &["wav"])
+                        .pick_file()
+                    {
+                        match SamplerTask::load_wav(&path) {
+                            Ok(task) => {
+                                async_executor.execute_background(task);
+                            }
+                            Err(error) => {
+                                eprintln!("Dombre: {error}");
+                            }
+                        }
+                    }
+                }
 
                 ui.add_space(12.0);
             });
