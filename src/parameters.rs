@@ -34,6 +34,12 @@ pub struct HybridSynthParams {
     #[id = "sampler_reverse"]
     pub sampler_reverse: BoolParam,
 
+    #[id = "sampler_transpose"]
+    pub sampler_transpose: FloatParam,
+
+    #[id = "sampler_octave"]
+    pub sampler_octave: FloatParam,
+
     // Oscillator waveforms
     #[id = "waveform"]
     pub osc1_waveform: EnumParam<Waveform>,
@@ -230,6 +236,22 @@ impl Default for HybridSynthParams {
                 "Sampler Reverse",
                 false,
             ),
+
+            sampler_transpose: FloatParam::new(
+                "Sampler Transpose",
+                0.0,
+                FloatRange::Linear { min: -12.0, max: 12.0 },
+            )
+            .with_step_size(1.0)
+            .with_unit(" st"),
+
+            sampler_octave: FloatParam::new(
+                "Sampler Octave",
+                0.0,
+                FloatRange::Linear { min: -4.0, max: 4.0 },
+            )
+            .with_step_size(1.0)
+            .with_unit(" oct"),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
