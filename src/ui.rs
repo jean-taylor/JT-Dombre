@@ -535,10 +535,11 @@ fn delay_time_control(
     ui.add_space(2.0);
 }
 
+
 fn wav_sampler_panel(
     ui: &mut egui::Ui,
     async_executor: &AsyncExecutor<crate::HybridSynth>,
-    sample: &Arc<ArcSwapOption<SampleData>>,
+    sample: &Arc<ArcSwapOption<crate::sampler::SampleData>>,
 ) {
     egui::Frame::group(ui.style())
         .fill(MODULE)
@@ -556,7 +557,7 @@ fn wav_sampler_panel(
             dark_separator(ui);
 
             ui.vertical_centered(|ui| {
-                ui.add_space(8.0);
+                ui.add_space(12.0);
 
                 ui.label(
                     egui::RichText::new("SAMPLER")
@@ -567,7 +568,6 @@ fn wav_sampler_panel(
 
                 ui.add_space(8.0);
 
-                // Read only the sample metadata for display.
                 let sample_guard = sample.load();
 
                 let sample_name = sample_guard
@@ -575,14 +575,13 @@ fn wav_sampler_panel(
                     .map(|loaded| loaded.name.as_str())
                     .unwrap_or("NO SAMPLE LOADED");
 
-                let display_name: String = if sample_name.chars().count() > 25 {
-                    format!(
-                        "{}...",
-                        sample_name.chars().take(22).collect::<String>()
-                    )
+                let display_name = if sample_name.len() > 25 {
+                    format!("{}...", &sample_name[..22])
                 } else {
                     sample_name.to_string()
                 };
+
+                let sample_loaded = sample_guard.is_some();
 
                 ui.label(
                     egui::RichText::new(display_name)
@@ -595,25 +594,37 @@ fn wav_sampler_panel(
 
                 ui.add_space(8.0);
 
-                if ui.button("LOAD FILE").clicked() {
-                    let executor = async_executor.clone();
+                ui.horizontal(|ui| {
+                    if ui.button("LOAD FILE").clicked() {
+                        let executor = async_executor.clone();
 
-                    std::thread::spawn(move || {
-                        if let Some(path) = rfd::FileDialog::new()
-                            .add_filter("WAV audio", &["wav"])
-                            .pick_file()
-                        {
-                            match SamplerTask::load_wav(&path) {
-                                Ok(task) => {
-                                    executor.execute_background(task);
-                                }
-                                Err(error) => {
-                                    eprintln!("Dombre: {error}");
+                        std::thread::spawn(move || {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .add_filter("WAV audio", &["wav"])
+                                .pick_file()
+                            {
+                                match SamplerTask::load_wav(&path) {
+                                    Ok(task) => {
+                                        executor.execute_background(task);
+                                    }
+                                    Err(error) => {
+                                        eprintln!("Dombre: {error}");
+                                    }
                                 }
                             }
-                        }
-                    });
-                }
+                        });
+                    }
+
+                    if ui
+                        .add_enabled(
+                            sample_loaded,
+                            egui::Button::new("REMOVE SAMPLE"),
+                        )
+                        .clicked()
+                    {
+                        sample.store(None);
+                    }
+                });
 
                 ui.add_space(12.0);
             });
