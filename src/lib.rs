@@ -11,8 +11,8 @@ mod ui;
 mod voice;
 
 use fx::Effects;
-use oscillator::Waveform;
 use parameters::HybridSynthParams;
+use sampler::SampleData;
 use voice::Voice;
 
 const MAX_VOICES: usize = 64;
@@ -25,6 +25,10 @@ pub struct HybridSynth {
     params: Arc<HybridSynthParams>,
     voices: [Voice; MAX_VOICES],
     effects: Effects,
+
+    // Shared WAV data. Each voice has its own playback position.
+    sample: Option<Arc<SampleData>>,
+
     sample_rate: f32,
     next_age: u64,
 }
@@ -35,6 +39,7 @@ impl Default for HybridSynth {
             params: Arc::new(HybridSynthParams::default()),
             voices: std::array::from_fn(|_| Voice::default()),
             effects: Effects::default(),
+            sample: None,
             sample_rate: 44_100.0,
             next_age: 0,
         }
@@ -104,7 +109,6 @@ impl Plugin for HybridSynth {
     ) -> bool {
         self.sample_rate = buffer_config.sample_rate.max(1.0);
 
-        // Allocate and prepare the effect buffers before audio processing.
         self.effects.prepare(self.sample_rate);
 
         true
@@ -126,7 +130,6 @@ impl Plugin for HybridSynth {
     ) -> ProcessStatus {
         let mut next_event = context.next_event();
 
-        // Read the host tempo. Use 120 BPM if the host does not provide it.
         let tempo = context
             .transport()
             .tempo
@@ -193,8 +196,10 @@ impl Plugin for HybridSynth {
                 self.params.osc4_phase.value(),
             ];
 
-            // Fixed-gain polyphonic mixing.
-            // Every active voice contributes at its own amplitude.
+            // The same loaded sample is shared by every voice.
+            // Each voice maintains its own playback position.
+            let sample = self.sample.as_deref();
+
             let mut mixed_left = 0.0;
             let mut mixed_right = 0.0;
 
@@ -209,6 +214,7 @@ impl Plugin for HybridSynth {
                         pans,
                         detunes,
                         phases,
+                        sample,
                     );
 
                     mixed_left += left;
@@ -216,7 +222,6 @@ impl Plugin for HybridSynth {
                 }
             }
 
-            // Global effects chain.
             let (processed_left, processed_right) = self.effects.process(
                 mixed_left,
                 mixed_right,
@@ -224,7 +229,6 @@ impl Plugin for HybridSynth {
                 tempo,
             );
 
-            // Master Output remains last in the signal chain.
             let output_gain =
                 util::db_to_gain_fast(self.params.gain.smoothed.next());
 
