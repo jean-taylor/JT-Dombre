@@ -22,10 +22,10 @@ struct EditorState {
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
 
-    // 16 oscillator knobs + 3 global knobs
-    knob_start_value: [f32; 19],
-    knob_start_pointer: [egui::Pos2; 19],
-    knob_active: [bool; 19],
+    // 16 oscillator knobs, 3 global knobs, 12 FX knobs.
+    knob_start_value: [f32; 31],
+    knob_start_pointer: [egui::Pos2; 31],
+    knob_active: [bool; 31],
 }
 
 pub fn create_editor(
@@ -45,7 +45,6 @@ pub fn create_editor(
                         .inner_margin(egui::Margin::same(6)),
                 )
                 .show(egui_ctx, |ui| {
-                    // Compact title
                     ui.vertical_centered(|ui| {
                         ui.label(
                             egui::RichText::new("DOMBRÉ")
@@ -95,7 +94,6 @@ pub fn create_editor(
                         ),
                     ];
 
-                    // Two columns, three rows
                     egui::Grid::new("dombre_main_grid")
                         .num_columns(2)
                         .spacing(egui::vec2(7.0, 7.0))
@@ -120,7 +118,13 @@ pub fn create_editor(
                                 }
                             }
 
-                            global_section(ui, params.as_ref(), setter, state);
+                            global_section(
+                                ui,
+                                params.as_ref(),
+                                setter,
+                                state,
+                            );
+
                             wav_placeholder(ui);
                             ui.end_row();
                         });
@@ -162,7 +166,6 @@ fn oscillator_section(
         .show(ui, |ui| {
             ui.set_min_width(245.0);
 
-            // Header and compact waveform selector
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(format!("OSC {}", index + 1))
@@ -194,68 +197,31 @@ fn oscillator_section(
             ui.add_space(2.0);
             dark_separator(ui);
 
-            // Four independent state slots per oscillator
             let base = index * 4;
 
             ui.columns(4, |columns| {
                 float_knob(
-                    &mut columns[0],
-                    level,
-                    setter,
-                    state,
-                    base,
-                    "LEVEL",
-                    0.0,
-                    1.0,
-                    if index == 0 { 1.0 } else { 0.0 },
-                    "%",
-                    "0  50  100",
-                    100.0,
+                    &mut columns[0], level, setter, state,
+                    base, "LEVEL", 0.0, 1.0, 1.0,
+                    "%", "0  50  100", 100.0,
                 );
 
                 float_knob(
-                    &mut columns[1],
-                    pan,
-                    setter,
-                    state,
-                    base + 1,
-                    "PAN",
-                    -100.0,
-                    100.0,
-                    0.0,
-                    "%",
-                    "L  C  R",
-                    1.0,
+                    &mut columns[1], pan, setter, state,
+                    base + 1, "PAN", -100.0, 100.0, 0.0,
+                    "%", "L  C  R", 1.0,
                 );
 
                 float_knob(
-                    &mut columns[2],
-                    detune,
-                    setter,
-                    state,
-                    base + 2,
-                    "DETUNE",
-                    -100.0,
-                    100.0,
-                    0.0,
-                    "ct",
-                    "-100  0  +100",
-                    1.0,
+                    &mut columns[2], detune, setter, state,
+                    base + 2, "DETUNE", -100.0, 100.0, 0.0,
+                    "ct", "-100  0  +100", 1.0,
                 );
 
                 float_knob(
-                    &mut columns[3],
-                    phase,
-                    setter,
-                    state,
-                    base + 3,
-                    "PHASE",
-                    0.0,
-                    360.0,
-                    0.0,
-                    "°",
-                    "0  180  360",
-                    1.0,
+                    &mut columns[3], phase, setter, state,
+                    base + 3, "PHASE", 0.0, 360.0, 0.0,
+                    "°", "0  180  360", 1.0,
                 );
             });
         });
@@ -286,51 +252,283 @@ fn global_section(
 
             ui.columns(3, |columns| {
                 float_knob(
-                    &mut columns[0],
-                    &params.gain,
-                    setter,
-                    state,
-                    16,
-                    "OUTPUT",
-                    -36.0,
-                    6.0,
-                    -12.0,
-                    "dB",
-                    "-36  0  +6",
-                    1.0,
+                    &mut columns[0], &params.gain, setter, state,
+                    16, "OUTPUT", -36.0, 6.0, -12.0,
+                    "dB", "-36  0  +6", 1.0,
                 );
 
                 float_knob(
-                    &mut columns[1],
-                    &params.attack,
-                    setter,
-                    state,
-                    17,
-                    "ATTACK",
-                    1.0,
-                    1000.0,
-                    5.0,
-                    "ms",
-                    "1  500  1000",
-                    1.0,
+                    &mut columns[1], &params.attack, setter, state,
+                    17, "ATTACK", 1.0, 1000.0, 5.0,
+                    "ms", "1  500  1000", 1.0,
                 );
 
                 float_knob(
-                    &mut columns[2],
-                    &params.release,
-                    setter,
-                    state,
-                    18,
-                    "RELEASE",
-                    5.0,
-                    3000.0,
-                    120.0,
-                    "ms",
-                    "5  1500  3000",
-                    1.0,
+                    &mut columns[2], &params.release, setter, state,
+                    18, "RELEASE", 5.0, 3000.0, 120.0,
+                    "ms", "5  1500  3000", 1.0,
                 );
             });
+
+            ui.add_space(5.0);
+            dark_separator(ui);
+
+            ui.label(
+                egui::RichText::new("GLOBAL FX")
+                    .strong()
+                    .size(9.0)
+                    .color(INK),
+            );
+
+            ui.add_space(3.0);
+
+            egui::Grid::new("dombre_fx_grid")
+                .num_columns(2)
+                .spacing(egui::vec2(5.0, 5.0))
+                .show(ui, |ui| {
+                    reverb_panel(ui, params, setter, state);
+                    delay_panel(ui, params, setter, state);
+                    ui.end_row();
+
+                    drive_panel(ui, params, setter, state);
+                    compressor_panel(ui, params, setter, state);
+                    ui.end_row();
+                });
         });
+}
+
+fn effect_frame<R>(
+    ui: &mut egui::Ui,
+    title: &str,
+    enabled: bool,
+    setter: &ParamSetter,
+    enabled_param: &BoolParam,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) {
+    egui::Frame::group(ui.style())
+        .fill(egui::Color32::from_rgb(165, 170, 169))
+        .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
+        .inner_margin(egui::Margin::same(4))
+        .show(ui, |ui| {
+            ui.set_min_width(108.0);
+
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(title)
+                        .strong()
+                        .size(8.0)
+                        .color(INK),
+                );
+
+                let button_text = if enabled { "ON" } else { "OFF" };
+                let button_color = if enabled {
+                    ACCENT
+                } else {
+                    egui::Color32::from_gray(115)
+                };
+
+                if ui.add(
+                    egui::Button::new(
+                        egui::RichText::new(button_text)
+                            .strong()
+                            .size(8.0)
+                            .color(egui::Color32::WHITE),
+                    )
+                    .fill(button_color),
+                ).clicked() {
+                    setter.begin_set_parameter(enabled_param);
+                    setter.set_parameter(enabled_param, !enabled);
+                    setter.end_set_parameter(enabled_param);
+                }
+            });
+
+            ui.add_space(2.0);
+            content(ui);
+        });
+}
+
+fn reverb_panel(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    effect_frame(
+        ui,
+        "REVERB",
+        params.reverb_enabled.value(),
+        setter,
+        &params.reverb_enabled,
+        |ui| {
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.reverb_size, setter, state,
+                    19, "SIZE", 0.0, 100.0, 50.0,
+                    "%", "0  50  100", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.reverb_decay, setter, state,
+                    20, "DECAY", 0.1, 10.0, 2.5,
+                    "s", "0.1  5  10", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[0], &params.reverb_damping, setter, state,
+                    21, "DAMP", 0.0, 100.0, 50.0,
+                    "%", "0  50  100", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.reverb_mix, setter, state,
+                    22, "MIX", 0.0, 100.0, 25.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+        },
+    );
+}
+
+fn delay_panel(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    effect_frame(
+        ui,
+        "DELAY",
+        params.delay_enabled.value(),
+        setter,
+        &params.delay_enabled,
+        |ui| {
+            delay_time_control(ui, &params.delay_time, setter);
+
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.delay_feedback, setter, state,
+                    23, "FEEDBACK", 0.0, 95.0, 35.0,
+                    "%", "0  50  95", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.delay_stereo, setter, state,
+                    24, "STEREO", 0.0, 100.0, 50.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.delay_mix, setter, state,
+                    25, "MIX", 0.0, 100.0, 20.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+        },
+    );
+}
+
+fn drive_panel(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    effect_frame(
+        ui,
+        "DRIVE",
+        params.drive_enabled.value(),
+        setter,
+        &params.drive_enabled,
+        |ui| {
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.drive_amount, setter, state,
+                    26, "DRIVE", 0.0, 24.0, 6.0,
+                    "dB", "0  12  24", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.drive_mix, setter, state,
+                    27, "MIX", 0.0, 100.0, 100.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+        },
+    );
+}
+
+fn compressor_panel(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    effect_frame(
+        ui,
+        "COMPRESSOR",
+        params.compressor_enabled.value(),
+        setter,
+        &params.compressor_enabled,
+        |ui| {
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.compressor_amount, setter, state,
+                    28, "AMOUNT", 0.0, 100.0, 35.0,
+                    "%", "0  50  100", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.compressor_mix, setter, state,
+                    29, "MIX", 0.0, 100.0, 100.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+        },
+    );
+}
+
+fn delay_time_control(
+    ui: &mut egui::Ui,
+    param: &FloatParam,
+    setter: &ParamSetter,
+) {
+    const DIVISIONS: [&str; 8] = [
+        "1/1",
+        "1/2",
+        "1/4",
+        "1/8",
+        "1/16",
+        "1/8 D",
+        "1/4 D",
+        "1/8 T",
+    ];
+
+    let index = (param.value().round() as usize).min(7);
+
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new("TIME")
+                .strong()
+                .size(7.5)
+                .color(INK),
+        );
+
+        if ui.button(
+            egui::RichText::new(DIVISIONS[index])
+                .strong()
+                .size(9.0),
+        ).clicked() {
+            let next_index = (index + 1) % DIVISIONS.len();
+
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, next_index as f32);
+            setter.end_set_parameter(param);
+        }
+    });
+
+    ui.add_space(2.0);
 }
 
 fn wav_placeholder(ui: &mut egui::Ui) {
@@ -410,7 +608,6 @@ fn float_knob(
         let start_angle = -135.0_f32.to_radians();
         let end_angle = 135.0_f32.to_radians();
 
-        // Compact 270-degree graduated scale
         for tick in 0..=10 {
             let fraction = tick as f32 / 10.0;
             let angle =
@@ -431,14 +628,12 @@ fn float_knob(
             );
         }
 
-        // Knob shadow
         painter.circle_filled(
             center + egui::vec2(1.0, 1.5),
             12.5,
             egui::Color32::from_gray(95),
         );
 
-        // Plastic knob body
         painter.circle_filled(center, 12.5, KNOB);
 
         painter.circle_stroke(
@@ -447,7 +642,6 @@ fn float_knob(
             egui::Stroke::new(1.0, KNOB_EDGE),
         );
 
-        // Inner highlight
         painter.circle_stroke(
             center - egui::vec2(0.0, 0.5),
             10.0,
@@ -457,7 +651,6 @@ fn float_knob(
             ),
         );
 
-        // Position indicator
         let angle =
             start_angle + normalized * (end_angle - start_angle);
 
@@ -473,7 +666,6 @@ fn float_knob(
 
         painter.circle_filled(center, 1.5, INK);
 
-        // Drag interaction
         if response.drag_started_by(egui::PointerButton::Primary) {
             if let Some(pointer) = response.interact_pointer_pos() {
                 state.knob_start_value[knob_index] = current;
@@ -520,10 +712,14 @@ fn float_knob(
             "Drag vertically to adjust. Double-click to reset.",
         );
 
+        let value_text = if suffix == "s" {
+            format!("{:.1}{}", current * display_multiplier, suffix)
+        } else {
+            format!("{:.0}{}", current * display_multiplier, suffix)
+        };
+
         ui.label(
-            egui::RichText::new(
-                format!("{:.0}{}", current * display_multiplier, suffix)
-            )
+            egui::RichText::new(value_text)
                 .strong()
                 .size(8.0)
                 .color(INK),
@@ -556,7 +752,6 @@ fn waveform_knob(
     let radius = 10.5;
     let painter = ui.painter();
 
-    // Four waveform positions
     for index in 0..4 {
         let angle =
             (-135.0 + index as f32 * 90.0).to_radians();
