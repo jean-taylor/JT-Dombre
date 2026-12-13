@@ -34,10 +34,10 @@ struct EditorState {
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
 
-    // 16 oscillator knobs, 3 global knobs, 12 FX knobs.
-    knob_start_value: [f32; 31],
-    knob_start_pointer: [egui::Pos2; 31],
-    knob_active: [bool; 31],
+    // 16 oscillator knobs, 3 global knobs, 12 FX knobs, 2 sampler knobs.
+    knob_start_value: [f32; 32],
+    knob_start_pointer: [egui::Pos2; 32],
+    knob_active: [bool; 32],
 }
 
 pub fn create_editor(
@@ -145,6 +145,9 @@ pub fn create_editor(
 
                         wav_sampler_panel(
                             &mut columns[1],
+                            params.as_ref(),
+                            setter,
+                            state,
                             &async_executor,
                             &sample,
                         );
@@ -551,6 +554,9 @@ fn delay_time_control(
 
 fn wav_sampler_panel(
     ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
     async_executor: &AsyncExecutor<crate::HybridSynth>,
     sample: &Arc<ArcSwapOption<crate::sampler::SampleData>>,
 ) {
@@ -639,7 +645,59 @@ fn wav_sampler_panel(
                     }
                 });
 
-                ui.add_space(s(12.0));
+                ui.add_space(s(8.0));
+
+                ui.columns(2, |columns| {
+                    float_knob(
+                        &mut columns[0],
+                        &params.sampler_level,
+                        setter,
+                        state,
+                        30,
+                        "LEVEL",
+                        0.0,
+                        100.0,
+                        100.0,
+                        "%",
+                        "0  50  100",
+                        1.0,
+                    );
+
+                    float_knob(
+                        &mut columns[1],
+                        &params.sampler_start_offset,
+                        setter,
+                        state,
+                        31,
+                        "START",
+                        0.0,
+                        100.0,
+                        0.0,
+                        "%",
+                        "0  50  100",
+                        1.0,
+                    );
+                });
+
+                ui.add_space(s(4.0));
+
+                ui.horizontal(|ui| {
+                    let mut phase_invert = params.sampler_phase_invert.value();
+                    if ui.checkbox(&mut phase_invert, "PHASE INVERT").changed() {
+                        setter.begin_set_parameter(&params.sampler_phase_invert);
+                        setter.set_parameter(&params.sampler_phase_invert, phase_invert);
+                        setter.end_set_parameter(&params.sampler_phase_invert);
+                    }
+
+                    let mut reverse = params.sampler_reverse.value();
+                    if ui.checkbox(&mut reverse, "REVERSE").changed() {
+                        setter.begin_set_parameter(&params.sampler_reverse);
+                        setter.set_parameter(&params.sampler_reverse, reverse);
+                        setter.end_set_parameter(&params.sampler_reverse);
+                    }
+                });
+
+                ui.add_space(s(8.0));
             });
         });
 }
