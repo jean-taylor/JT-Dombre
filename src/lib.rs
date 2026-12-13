@@ -105,7 +105,7 @@ impl Plugin for HybridSynth {
             match SampleData::load_wav(&path) {
                 Ok(decoded_sample) => {
                     // Publish the completed sample.
-                    // The audio engine can now access it.
+                    // The audio engine and GUI can now access it.
                     sample_storage.store(Some(Arc::new(decoded_sample)));
                 }
 
@@ -120,7 +120,11 @@ impl Plugin for HybridSynth {
         &mut self,
         async_executor: AsyncExecutor<Self>,
     ) -> Option<Box<dyn Editor>> {
-        ui::create_editor(self.params.clone(), async_executor)
+        ui::create_editor(
+            self.params.clone(),
+            async_executor,
+            self.sample.clone(),
+        )
     }
 
     fn initialize(
