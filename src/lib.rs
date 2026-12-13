@@ -6,6 +6,7 @@ mod audio;
 mod fx;
 mod oscillator;
 mod parameters;
+mod sampler;
 mod ui;
 mod voice;
 
