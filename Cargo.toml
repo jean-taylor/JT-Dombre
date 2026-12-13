@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false }
 nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+arc-swap = "1.7"
 
 # WAV sample decoding
 hound = "3.5"
