@@ -1,5 +1,49 @@
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::ffi::OsString;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+
+/// Maximum path length carried by a background task.
+/// This is unrelated to the size or duration of the WAV file.
+const MAX_PATH_UNITS: usize = 1024;
+
+/// A lightweight command sent to NIH-plug's background executor.
+pub(crate) enum SamplerTask {
+    LoadWav {
+        path: [u16; MAX_PATH_UNITS],
+        path_len: usize,
+    },
+}
+
+impl SamplerTask {
+    /// Build a background task from a selected Windows file path.
+    /// This runs on the GUI thread.
+    pub(crate) fn load_wav(path: &Path) -> Result<Self, String> {
+        let wide_path: Vec<u16> = path.as_os_str().encode_wide().collect();
+
+        if wide_path.len() > MAX_PATH_UNITS {
+            return Err("The selected file path is too long.".to_string());
+        }
+
+        let mut path_buffer = [0u16; MAX_PATH_UNITS];
+        path_buffer[..wide_path.len()].copy_from_slice(&wide_path);
+
+        Ok(Self::LoadWav {
+            path: path_buffer,
+            path_len: wide_path.len(),
+        })
+    }
+
+    /// Recover the file path on the background thread.
+    pub(crate) fn into_path(self) -> PathBuf {
+        match self {
+            Self::LoadWav { path, path_len } => {
+                let os_string = OsString::from_wide(&path[..path_len]);
+                PathBuf::from(os_string)
+            }
+        }
+    }
+}
 
 /// Decoded WAV audio stored as floating-point samples.
 ///
@@ -13,7 +57,7 @@ pub(crate) struct SampleData {
 impl SampleData {
     /// Load and decode a WAV file.
     ///
-    /// This function should run outside the audio-processing thread.
+    /// This function must run outside the audio-processing thread.
     pub(crate) fn load_wav(path: &Path) -> Result<Self, String> {
         let mut reader = hound::WavReader::open(path)
             .map_err(|error| format!("Could not open WAV file: {error}"))?;
@@ -65,7 +109,8 @@ impl SampleData {
                     ));
                 }
 
-                let scale = 2.0_f32.powi(spec.bits_per_sample as i32 - 1);
+                let scale =
+                    2.0_f32.powi(spec.bits_per_sample as i32 - 1);
 
                 for (index, sample) in reader.samples::<i32>().enumerate() {
                     let value = sample
@@ -86,8 +131,6 @@ impl SampleData {
             return Err("The WAV file contains no audio samples.".to_string());
         }
 
-        // Mono files intentionally leave `right` empty.
-        // The playback engine will duplicate the left channel.
         if channels == 2 && left.len() != right.len() {
             return Err("Invalid stereo WAV channel data.".to_string());
         }
@@ -99,19 +142,15 @@ impl SampleData {
         })
     }
 
-    /// Number of audio frames in the sample.
     pub(crate) fn len(&self) -> usize {
         self.left.len()
     }
 
-    /// Whether the sample contains audio frames.
     pub(crate) fn is_empty(&self) -> bool {
         self.left.is_empty()
     }
 
-    /// Whether this sample contains two channels.
     pub(crate) fn is_stereo(&self) -> bool {
         !self.right.is_empty()
     }
 }
-
