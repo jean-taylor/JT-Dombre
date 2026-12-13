@@ -14,7 +14,7 @@ use oscillator::Waveform;
 use parameters::HybridSynthParams;
 use voice::Voice;
 
-const MAX_VOICES: usize = 16;
+const MAX_VOICES: usize = 64;
 
 pub(crate) const OSCILLATOR_COUNT: usize = 4;
 pub(crate) const DEFAULT_ATTACK_MS: f32 = 5.0;
