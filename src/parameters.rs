@@ -21,6 +21,19 @@ pub struct HybridSynthParams {
     #[id = "release"]
     pub release: FloatParam,
 
+    // WAV sampler controls
+    #[id = "sampler_level"]
+    pub sampler_level: FloatParam,
+
+    #[id = "sampler_phase_invert"]
+    pub sampler_phase_invert: BoolParam,
+
+    #[id = "sampler_start_offset"]
+    pub sampler_start_offset: FloatParam,
+
+    #[id = "sampler_reverse"]
+    pub sampler_reverse: BoolParam,
+
     // Oscillator waveforms
     #[id = "waveform"]
     pub osc1_waveform: EnumParam<Waveform>,
@@ -191,6 +204,32 @@ impl Default for HybridSynthParams {
                 },
             )
             .with_unit(" ms"),
+
+            // WAV sampler
+            sampler_level: FloatParam::new(
+                "Sampler Level",
+                100.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            sampler_phase_invert: BoolParam::new(
+                "Sampler Phase Invert",
+                false,
+            ),
+
+            sampler_start_offset: FloatParam::new(
+                "Sampler Start Offset",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_unit(" %"),
+
+            sampler_reverse: BoolParam::new(
+                "Sampler Reverse",
+                false,
+            ),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
