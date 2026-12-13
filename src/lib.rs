@@ -243,6 +243,8 @@ impl Plugin for HybridSynth {
             // not once per active voice.
             let sampler_level = self.params.sampler_level.smoothed.next();
             let sampler_phase_invert = self.params.sampler_phase_invert.value();
+            let sampler_transpose = self.params.sampler_transpose.value();
+            let sampler_octave = self.params.sampler_octave.value();
 
             let mut mixed_left = 0.0;
             let mut mixed_right = 0.0;
@@ -261,6 +263,8 @@ impl Plugin for HybridSynth {
                         sample,
                         sampler_level,
                         sampler_phase_invert,
+                        sampler_transpose,
+                        sampler_octave,
                     );
 
                     mixed_left += left;
