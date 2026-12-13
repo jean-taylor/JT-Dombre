@@ -52,6 +52,7 @@ pub(crate) struct SampleData {
     pub(crate) left: Vec<f32>,
     pub(crate) right: Vec<f32>,
     pub(crate) sample_rate: f32,
+    pub(crate) name: String,
 }
 
 impl SampleData {
@@ -63,6 +64,10 @@ impl SampleData {
             .map_err(|error| format!("Could not open WAV file: {error}"))?;
 
         let spec = reader.spec();
+        let name = path
+    .file_name()
+    .map(|name| name.to_string_lossy().into_owned())
+    .unwrap_or_else(|| "Untitled WAV".to_string());
 
         if spec.channels != 1 && spec.channels != 2 {
             return Err(format!(
@@ -139,6 +144,7 @@ impl SampleData {
             left,
             right,
             sample_rate: spec.sample_rate as f32,
+            name,
         })
     }
 
