@@ -533,6 +533,7 @@ fn delay_time_control(
     ui.add_space(2.0);
 }
 
+
 fn wav_sampler_panel(
     ui: &mut egui::Ui,
     async_executor: &AsyncExecutor<crate::HybridSynth>,
@@ -565,19 +566,23 @@ fn wav_sampler_panel(
                 ui.add_space(8.0);
 
                 if ui.button("LOAD FILE").clicked() {
-                    if let Some(path) = rfd::FileDialog::new()
-                        .add_filter("WAV audio", &["wav"])
-                        .pick_file()
-                    {
-                        match SamplerTask::load_wav(&path) {
-                            Ok(task) => {
-                                async_executor.execute_background(task);
-                            }
-                            Err(error) => {
-                                eprintln!("Dombre: {error}");
+                    let executor = async_executor.clone();
+
+                    std::thread::spawn(move || {
+                        if let Some(path) = rfd::FileDialog::new()
+                            .add_filter("WAV audio", &["wav"])
+                            .pick_file()
+                        {
+                            match SamplerTask::load_wav(&path) {
+                                Ok(task) => {
+                                    executor.execute_background(task);
+                                }
+                                Err(error) => {
+                                    eprintln!("Dombre: {error}");
+                                }
                             }
                         }
-                    }
+                    });
                 }
 
                 ui.add_space(12.0);
