@@ -34,10 +34,10 @@ struct EditorState {
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
 
-    // 16 oscillator knobs, 3 global knobs, 12 FX knobs, 2 sampler knobs.
-    knob_start_value: [f32; 32],
-    knob_start_pointer: [egui::Pos2; 32],
-    knob_active: [bool; 32],
+    // 16 oscillator knobs, 3 global knobs, 12 FX knobs, 4 sampler knobs.
+    knob_start_value: [f32; 34],
+    knob_start_pointer: [egui::Pos2; 34],
+    knob_active: [bool; 34],
 }
 
 pub fn create_editor(
@@ -675,6 +675,40 @@ fn wav_sampler_panel(
                         0.0,
                         "%",
                         "0  50  100",
+                        1.0,
+                    );
+                });
+
+                ui.add_space(s(4.0));
+
+                ui.columns(2, |columns| {
+                    float_knob(
+                        &mut columns[0],
+                        &params.sampler_transpose,
+                        setter,
+                        state,
+                        32,
+                        "TRANSPOSE",
+                        -12.0,
+                        12.0,
+                        0.0,
+                        " st",
+                        "-12  0  +12",
+                        1.0,
+                    );
+
+                    float_knob(
+                        &mut columns[1],
+                        &params.sampler_octave,
+                        setter,
+                        state,
+                        33,
+                        "OCTAVE",
+                        -4.0,
+                        4.0,
+                        0.0,
+                        " oct",
+                        "-4  0  +4",
                         1.0,
                     );
                 });
