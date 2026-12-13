@@ -6,7 +6,13 @@ pub(crate) struct Voice {
     pub(crate) releasing: bool,
     pub(crate) note: u8,
     pub(crate) velocity: f32,
+
+    // Independent oscillator phases.
     pub(crate) phases: [f32; OSCILLATOR_COUNT],
+
+    // Independent WAV playback position for this voice.
+    pub(crate) sample_position: f64,
+
     pub(crate) envelope: f32,
     pub(crate) release_step: f32,
     pub(crate) age: u64,
@@ -20,6 +26,7 @@ impl Default for Voice {
             note: 0,
             velocity: 0.0,
             phases: [0.0; OSCILLATOR_COUNT],
+            sample_position: 0.0,
             envelope: 0.0,
             release_step: 0.0,
             age: 0,
@@ -38,7 +45,10 @@ impl Voice {
         self.releasing = false;
         self.note = note;
         self.velocity = velocity.clamp(0.0, 1.0);
+
         self.phases = [0.0; OSCILLATOR_COUNT];
+        self.sample_position = 0.0;
+
         self.envelope = 0.0;
         self.release_step = 0.0;
         self.age = age;
@@ -59,4 +69,3 @@ impl Voice {
         }
     }
 }
-
