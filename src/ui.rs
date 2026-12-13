@@ -604,7 +604,7 @@ fn wav_sampler_panel(
         let pointer = input.pointer.hover_pos();
 
         let drop_is_over_panel = pointer
-            .map(|position| panel_response.rect.contains(position))
+            .map(|position| panel_response.response.rect.contains(position))
             .unwrap_or(false);
 
         if !drop_is_over_panel {
