@@ -293,6 +293,7 @@ fn global_section(
         });
 }
 
+
 fn effect_frame<R>(
     ui: &mut egui::Ui,
     title: &str,
@@ -306,6 +307,9 @@ fn effect_frame<R>(
         .stroke(egui::Stroke::new(1.0, KNOB_EDGE))
         .inner_margin(egui::Margin::same(4))
         .show(ui, |ui| {
+            // Keep every FX panel at a predictable width.
+            ui.set_width(170.0);
+
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(title)
@@ -340,7 +344,6 @@ fn effect_frame<R>(
             content(ui);
         });
 }
-
 fn reverb_panel(
     ui: &mut egui::Ui,
     params: &HybridSynthParams,
