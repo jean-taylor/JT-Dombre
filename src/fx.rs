@@ -1,4 +1,5 @@
 
+use crate::eq::FourBandEq;
 use crate::parameters::HybridSynthParams;
 
 const MAX_DELAY_SECONDS: f32 = 4.5;
@@ -215,6 +216,8 @@ pub(crate) struct Effects {
     sample_rate: f32,
     reverb: Reverb,
     delay: StereoDelay,
+    delay_wet_eq: FourBandEq,
+    reverb_wet_eq: FourBandEq,
     compressor_envelope: f32,
 }
 
@@ -224,6 +227,8 @@ impl Default for Effects {
             sample_rate: 44_100.0,
             reverb: Reverb::new(44_100.0),
             delay: StereoDelay::new(44_100.0),
+            delay_wet_eq: FourBandEq::new(44_100.0),
+            reverb_wet_eq: FourBandEq::new(44_100.0),
             compressor_envelope: 0.0,
         }
     }
@@ -235,6 +240,8 @@ impl Effects {
 
         self.reverb = Reverb::new(self.sample_rate);
         self.delay = StereoDelay::new(self.sample_rate);
+        self.delay_wet_eq.prepare(self.sample_rate);
+        self.reverb_wet_eq.prepare(self.sample_rate);
 
         self.reset();
     }
@@ -242,6 +249,8 @@ impl Effects {
     pub(crate) fn reset(&mut self) {
         self.reverb.reset();
         self.delay.reset();
+        self.delay_wet_eq.reset();
+        self.reverb_wet_eq.reset();
         self.compressor_envelope = 0.0;
     }
 
@@ -338,6 +347,20 @@ impl Effects {
             reverb_damping,
         );
 
+        let reverb_eq_gains = [
+            params.reverb_wet_eq_low.smoothed.next(),
+            params.reverb_wet_eq_low_mid.smoothed.next(),
+            params.reverb_wet_eq_high_mid.smoothed.next(),
+            params.reverb_wet_eq_high.smoothed.next(),
+        ];
+        let (eq_reverb_left, eq_reverb_right) =
+            self.reverb_wet_eq.process(wet_left, wet_right, reverb_eq_gains);
+        let (wet_left, wet_right) = if params.reverb_wet_eq_enabled.value() {
+            (eq_reverb_left, eq_reverb_right)
+        } else {
+            (wet_left, wet_right)
+        };
+
         if params.reverb_enabled.value() {
             left += (wet_left - left) * reverb_mix;
             right += (wet_right - right) * reverb_mix;
@@ -365,6 +388,20 @@ impl Effects {
             delay_feedback,
             delay_stereo,
         );
+
+        let delay_eq_gains = [
+            params.delay_wet_eq_low.smoothed.next(),
+            params.delay_wet_eq_low_mid.smoothed.next(),
+            params.delay_wet_eq_high_mid.smoothed.next(),
+            params.delay_wet_eq_high.smoothed.next(),
+        ];
+        let (eq_delay_left, eq_delay_right) =
+            self.delay_wet_eq.process(delayed_left, delayed_right, delay_eq_gains);
+        let (delayed_left, delayed_right) = if params.delay_wet_eq_enabled.value() {
+            (eq_delay_left, eq_delay_right)
+        } else {
+            (delayed_left, delayed_right)
+        };
 
         if params.delay_enabled.value() {
             left += (delayed_left - left) * delay_mix;
