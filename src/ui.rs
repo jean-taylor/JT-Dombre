@@ -290,80 +290,94 @@ fn sampler_module(
         );
 
         match cell_index {
-            0 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                float_knob(
-                    cell_ui, &params.sampler_level, setter, state, 30,
-                    "LEVEL", 0.0, 100.0, 100.0,
-                    "%", "0  50  100", 1.0,
-                );
-            }),
-            1 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                float_knob(
-                    cell_ui, &params.sampler_start_offset, setter, state, 31,
-                    "START", 0.0, 100.0, 0.0,
-                    "%", "0  50  100", 1.0,
-                );
-            }),
-            2 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                float_knob(
-                    cell_ui, &params.sampler_transpose, setter, state, 32,
-                    "TRANSPOSE", -12.0, 12.0, 0.0,
-                    " st", "-12  0  +12", 1.0,
-                );
-            }),
-            3 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                float_knob(
-                    cell_ui, &params.sampler_octave, setter, state, 33,
-                    "OCTAVE", -4.0, 4.0, 0.0,
-                    " oct", "-4  0  +4", 1.0,
-                );
-            }),
-            4 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                cell_ui.vertical_centered(|cell_ui| {
-                    let mut invert = params.sampler_phase_invert.value();
-                    if cell_ui.checkbox(&mut invert, "PHASE").changed() {
-                        setter.begin_set_parameter(&params.sampler_phase_invert);
-                        setter.set_parameter(&params.sampler_phase_invert, invert);
-                        setter.end_set_parameter(&params.sampler_phase_invert);
-                    }
-                    let mut reverse = params.sampler_reverse.value();
-                    if cell_ui.checkbox(&mut reverse, "REVERSE").changed() {
-                        setter.begin_set_parameter(&params.sampler_reverse);
-                        setter.set_parameter(&params.sampler_reverse, reverse);
-                        setter.end_set_parameter(&params.sampler_reverse);
-                    }
+            0 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    float_knob(
+                        cell_ui, &params.sampler_level, setter, state, 30,
+                        "LEVEL", 0.0, 100.0, 100.0,
+                        "%", "0  50  100", 1.0,
+                    );
                 });
-            }),
-            5 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                cell_ui.vertical_centered(|cell_ui| {
-                    cell_ui.label(
-                        egui::RichText::new(display_name.as_str())
-                            .size(s(7.0))
-                            .color(INK),
-                    ).on_hover_text(sample_name);
+            }
+            1 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    float_knob(
+                        cell_ui, &params.sampler_start_offset, setter, state, 31,
+                        "START", 0.0, 100.0, 0.0,
+                        "%", "0  50  100", 1.0,
+                    );
                 });
-            }),
-            6 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                cell_ui.vertical_centered(|cell_ui| {
-                    if cell_ui.button("LOAD WAV").clicked() {
-                        let executor = async_executor.clone();
-                        std::thread::spawn(move || {
-                            if let Some(path) = rfd::FileDialog::new()
-                                .add_filter("WAV audio", &["wav"])
-                                .pick_file()
-                            {
-                                match SamplerTask::load_wav(&path) {
-                                    Ok(task) => executor.execute_background(task),
-                                    Err(error) => eprintln!("Dombre: {error}"),
+            }
+            2 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    float_knob(
+                        cell_ui, &params.sampler_transpose, setter, state, 32,
+                        "TRANSPOSE", -12.0, 12.0, 0.0,
+                        " st", "-12  0  +12", 1.0,
+                    );
+                });
+            }
+            3 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    float_knob(
+                        cell_ui, &params.sampler_octave, setter, state, 33,
+                        "OCTAVE", -4.0, 4.0, 0.0,
+                        " oct", "-4  0  +4", 1.0,
+                    );
+                });
+            }
+            4 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.vertical_centered(|cell_ui| {
+                        let mut invert = params.sampler_phase_invert.value();
+                        if cell_ui.checkbox(&mut invert, "PHASE").changed() {
+                            setter.begin_set_parameter(&params.sampler_phase_invert);
+                            setter.set_parameter(&params.sampler_phase_invert, invert);
+                            setter.end_set_parameter(&params.sampler_phase_invert);
+                        }
+                        let mut reverse = params.sampler_reverse.value();
+                        if cell_ui.checkbox(&mut reverse, "REVERSE").changed() {
+                            setter.begin_set_parameter(&params.sampler_reverse);
+                            setter.set_parameter(&params.sampler_reverse, reverse);
+                            setter.end_set_parameter(&params.sampler_reverse);
+                        }
+                    });
+                });
+            }
+            5 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.vertical_centered(|cell_ui| {
+                        cell_ui.label(
+                            egui::RichText::new(display_name.as_str())
+                                .size(s(7.0))
+                                .color(INK),
+                        ).on_hover_text(sample_name);
+                    });
+                });
+            }
+            6 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.vertical_centered(|cell_ui| {
+                        if cell_ui.button("LOAD WAV").clicked() {
+                            let executor = async_executor.clone();
+                            std::thread::spawn(move || {
+                                if let Some(path) = rfd::FileDialog::new()
+                                    .add_filter("WAV audio", &["wav"])
+                                    .pick_file()
+                                {
+                                    match SamplerTask::load_wav(&path) {
+                                        Ok(task) => executor.execute_background(task),
+                                        Err(error) => eprintln!("Dombre: {error}"),
+                                    }
                                 }
-                            }
-                        });
-                    }
-                    if cell_ui.add_enabled(sample_loaded, egui::Button::new("REMOVE")).clicked() {
-                        sample.store(None);
-                    }
+                            });
+                        }
+                        if cell_ui.add_enabled(sample_loaded, egui::Button::new("REMOVE")).clicked() {
+                            sample.store(None);
+                        }
+                    });
                 });
-            }),
+            }
             _ => {}
         }
     }
