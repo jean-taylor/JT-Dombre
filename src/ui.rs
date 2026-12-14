@@ -33,10 +33,10 @@ struct EditorState {
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
 
-    // 16 oscillator knobs, 3 global knobs, 12 FX knobs, 4 sampler knobs.
-    knob_start_value: [f32; 34],
-    knob_start_pointer: [egui::Pos2; 34],
-    knob_active: [bool; 34],
+    // 20 oscillator knobs, 3 global knobs, 12 FX knobs, 4 sampler knobs.
+    knob_start_value: [f32; 38],
+    knob_start_pointer: [egui::Pos2; 38],
+    knob_active: [bool; 38],
 }
 
 impl Default for EditorState {
@@ -47,9 +47,9 @@ impl Default for EditorState {
             drag_start_angle: [0.0; OSCILLATOR_COUNT],
             drag_mode: [0; OSCILLATOR_COUNT],
             drag_active: [false; OSCILLATOR_COUNT],
-            knob_start_value: [0.0; 34],
-            knob_start_pointer: [egui::Pos2::ZERO; 34],
-            knob_active: [false; 34],
+            knob_start_value: [0.0; 38],
+            knob_start_pointer: [egui::Pos2::ZERO; 38],
+            knob_active: [false; 38],
         }
     }
 }
@@ -105,6 +105,7 @@ pub fn create_editor(
                             &params.osc1_pan,
                             &params.osc1_detune,
                             &params.osc1_phase,
+                            &params.osc1_octave,
                         ),
                         (
                             &params.osc2_waveform,
@@ -112,6 +113,7 @@ pub fn create_editor(
                             &params.osc2_pan,
                             &params.osc2_detune,
                             &params.osc2_phase,
+                            &params.osc2_octave,
                         ),
                         (
                             &params.osc3_waveform,
@@ -119,6 +121,7 @@ pub fn create_editor(
                             &params.osc3_pan,
                             &params.osc3_detune,
                             &params.osc3_phase,
+                            &params.osc3_octave,
                         ),
                         (
                             &params.osc4_waveform,
@@ -126,28 +129,29 @@ pub fn create_editor(
                             &params.osc4_pan,
                             &params.osc4_detune,
                             &params.osc4_phase,
+                            &params.osc4_octave,
                         ),
                     ];
 
                     ui.columns(2, |columns| {
-                        let (w, l, p, d, ph) = oscillators[0];
+                        let (w, l, p, d, ph, oct) = oscillators[0];
                         oscillator_section(
-                            &mut columns[0], 0, w, l, p, d, ph, setter, state,
+                            &mut columns[0], 0, w, l, p, d, ph, oct, setter, state,
                         );
 
-                        let (w, l, p, d, ph) = oscillators[1];
+                        let (w, l, p, d, ph, oct) = oscillators[1];
                         oscillator_section(
-                            &mut columns[1], 1, w, l, p, d, ph, setter, state,
+                            &mut columns[1], 1, w, l, p, d, ph, oct, setter, state,
                         );
 
-                        let (w, l, p, d, ph) = oscillators[2];
+                        let (w, l, p, d, ph, oct) = oscillators[2];
                         oscillator_section(
-                            &mut columns[0], 2, w, l, p, d, ph, setter, state,
+                            &mut columns[0], 2, w, l, p, d, ph, oct, setter, state,
                         );
 
-                        let (w, l, p, d, ph) = oscillators[3];
+                        let (w, l, p, d, ph, oct) = oscillators[3];
                         oscillator_section(
-                            &mut columns[1], 3, w, l, p, d, ph, setter, state,
+                            &mut columns[1], 3, w, l, p, d, ph, oct, setter, state,
                         );
 
                         global_section(
@@ -194,6 +198,7 @@ fn oscillator_section(
     pan: &FloatParam,
     detune: &FloatParam,
     phase: &FloatParam,
+    octave: &FloatParam,
     setter: &ParamSetter,
     state: &mut EditorState,
 ) {
@@ -259,6 +264,14 @@ fn oscillator_section(
                     &mut columns[3], phase, setter, state,
                     base + 3, "PHASE", 0.0, 360.0, 0.0,
                     "°", "0  180  360", 1.0,
+                );
+            });
+
+            ui.horizontal(|ui| {
+                float_knob(
+                    ui, octave, setter, state,
+                    34 + index, "OCTAVE", -4.0, 4.0, 0.0,
+                    " oct", "-4  0  +4", 1.0,
                 );
             });
         });
