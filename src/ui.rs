@@ -94,7 +94,7 @@ pub fn create_editor(
             egui::CentralPanel::default()
                 .frame(
                     egui::Frame::default()
-                        .fill(egui_ctx.visuals().panel_fill)
+                        .fill(skin.panel)
                         .inner_margin(egui::Margin::same(sm(6))),
                 )
                 .show(egui_ctx, |ui| {
@@ -459,12 +459,12 @@ fn oscillator_section(
                         cell_ui.vertical_centered(|cell_ui| {
                             cell_ui.label(
                                 egui::RichText::new("WAVE")
-                                    .strong().size(s(7.5)).color(ui.visuals().text_color()),
+                                    .strong().size(s(7.5)).color(cell_ui.visuals().text_color()),
                             );
                             waveform_knob(cell_ui, waveform, setter, state, index);
                             cell_ui.label(
                                 egui::RichText::new(waveform.value().label())
-                                    .size(s(6.0)).color(ui.visuals().text_color()),
+                                    .size(s(6.0)).color(cell_ui.visuals().text_color()),
                             );
                         });
                     }
@@ -795,7 +795,7 @@ fn saturation_section(
                 egui::RichText::new("SATURATION")
                     .strong()
                     .size(s(11.0))
-                    .color(ui.visuals().text_color()),
+                    .color(header_ui.visuals().text_color()),
             );
 
             header_ui.with_layout(
@@ -946,7 +946,7 @@ where
                 egui::RichText::new(title)
                     .strong()
                     .size(s(11.0))
-                    .color(ui.visuals().text_color()),
+                    .color(header_ui.visuals().text_color()),
             );
             header_ui.with_layout(
                 egui::Layout::right_to_left(egui::Align::Center),
@@ -1130,7 +1130,7 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
             egui::RichText::new("MASTER OUT")
                 .strong()
                 .size(s(11.0))
-                .color(ui.visuals().text_color()),
+                .color(header_ui.visuals().text_color()),
         );
     });
 
