@@ -21,6 +21,11 @@ fn soft_limit_frequency(frequency: f32, sample_rate: f32) -> f32 {
     }
 }
 
+pub(crate) struct VoiceSources {
+    pub(crate) oscillators: [(f32, f32); OSCILLATOR_COUNT],
+    pub(crate) sampler: (f32, f32),
+}
+
 pub(crate) fn next_voice_sample(
     voice: &mut Voice,
     sample_rate: f32,
@@ -40,9 +45,9 @@ pub(crate) fn next_voice_sample(
     sampler_phase_invert: bool,
     sampler_transpose: f32,
     sampler_octave: f32,
-) -> (f32, f32) {
+) -> VoiceSources {
     if !voice.active {
-        return (0.0, 0.0);
+        return VoiceSources { oscillators: [(0.0, 0.0); OSCILLATOR_COUNT], sampler: (0.0, 0.0) };
     }
 
     // One shared envelope controls the entire voice.
@@ -52,7 +57,7 @@ pub(crate) fn next_voice_sample(
 
         if voice.envelope <= 0.00001 {
             voice.active = false;
-            return (0.0, 0.0);
+            return VoiceSources { oscillators: [(0.0, 0.0); OSCILLATOR_COUNT], sampler: (0.0, 0.0) };
         }
     } else {
         let attack_samples =
@@ -65,8 +70,8 @@ pub(crate) fn next_voice_sample(
     let base_frequency =
         nih_plug::prelude::util::midi_note_to_freq(voice.note);
 
-    let mut left = 0.0;
-    let mut right = 0.0;
+    let mut oscillators = [(0.0, 0.0); OSCILLATOR_COUNT];
+    let mut sampler = (0.0, 0.0);
 
     // --------------------------------------------------
     // FOUR OSCILLATORS
@@ -131,8 +136,8 @@ pub(crate) fn next_voice_sample(
         let left_gain = if pan > 0.0 { 1.0 - pan } else { 1.0 };
         let right_gain = if pan < 0.0 { 1.0 + pan } else { 1.0 };
 
-        left += signal * left_gain;
-        right += signal * right_gain;
+        oscillators[index].0 += signal * left_gain;
+        oscillators[index].1 += signal * right_gain;
 
         // Advance oscillator and its independent modulation clock.
         voice.phases[index] += phase_increment;
@@ -202,8 +207,8 @@ pub(crate) fn next_voice_sample(
             sample_left *= sample_gain;
             sample_right *= sample_gain;
 
-            left += sample_left;
-            right += sample_right;
+            sampler.0 += sample_left;
+            sampler.1 += sample_right;
 
             // Each voice advances independently through the WAV.
             if voice.sample_reverse {
@@ -217,8 +222,12 @@ pub(crate) fn next_voice_sample(
     // Shared velocity and envelope affect oscillators and sampler.
     let envelope_gain = voice.envelope * voice.velocity;
 
-    (
-        left * envelope_gain,
-        right * envelope_gain,
-    )
+    for source in &mut oscillators {
+        source.0 *= envelope_gain;
+        source.1 *= envelope_gain;
+    }
+    sampler.0 *= envelope_gain;
+    sampler.1 *= envelope_gain;
+
+    VoiceSources { oscillators, sampler }
 }
