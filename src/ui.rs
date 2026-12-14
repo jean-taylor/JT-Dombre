@@ -243,7 +243,7 @@ pub fn create_editor(
                                     oscillators[index];
                                 oscillator_section(
                                     ui, bounds, index, w, l, p, d, ph, oct, src, rate,
-                                    amount, dest, setter, state,
+                                    amount, dest, params.as_ref(), setter, state,
                                 );
                             }
 
@@ -314,6 +314,7 @@ fn oscillator_section(
     mod_rate: &FloatParam,
     mod_amount: &FloatParam,
     mod_destination: &EnumParam<ModDestination>,
+    params: &HybridSynthParams,
     setter: &ParamSetter,
     state: &mut EditorState,
 ) {
@@ -540,6 +541,9 @@ fn osc1_eq_bay(
     let band_width = (rect.width() - s(8.0)) / 4.0;
 
     for (index, (param, frequency, label)) in bands.iter().enumerate() {
+        // iter() adds one reference layer; ParamSetter needs the original
+        // &FloatParam stored in the bands array.
+        let param = *param;
         let band_rect = egui::Rect::from_min_size(
             egui::pos2(
                 rect.left() + s(4.0) + index as f32 * band_width,
