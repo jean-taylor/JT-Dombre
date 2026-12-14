@@ -503,8 +503,7 @@ fn osc1_eq_bay(
     params: &HybridSynthParams,
     setter: &ParamSetter,
 ) {
-    // First live EQ bay: OSC 1 is the template that will be copied to the
-    // other eight instances after its size and interaction are validated.
+    // OSC 1 remains the single live template until the fader design is tested.
     let enabled = params.osc1_eq_enabled.value();
     let top = egui::Rect::from_min_size(
         rect.min + egui::vec2(s(3.0), s(2.0)),
@@ -536,13 +535,12 @@ fn osc1_eq_bay(
         (&params.osc1_eq_high_mid, "2k", "HM"),
         (&params.osc1_eq_high, "8k", "HS"),
     ];
-    let content_top = rect.top() + s(17.0);
-    let content_height = (rect.bottom() - content_top - s(2.0)).max(s(12.0));
+
+    let content_top = rect.top() + s(16.0);
+    let content_height = (rect.bottom() - content_top - s(1.0)).max(s(12.0));
     let band_width = (rect.width() - s(8.0)) / 4.0;
 
     for (index, (param, frequency, label)) in bands.iter().enumerate() {
-        // iter() adds one reference layer; ParamSetter needs the original
-        // &FloatParam stored in the bands array.
         let param = *param;
         let band_rect = egui::Rect::from_min_size(
             egui::pos2(
@@ -551,39 +549,124 @@ fn osc1_eq_bay(
             ),
             egui::vec2(band_width, content_height),
         );
+
         ui.allocate_ui_at_rect(band_rect, |band_ui| {
             band_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-            band_ui.vertical_centered(|band_ui| {
-                band_ui.label(
-                    egui::RichText::new(*frequency)
-                        .size(s(5.5))
-                        .color(band_ui.visuals().text_color()),
+
+            let width = band_rect.width();
+            let frequency_y = band_rect.top() + s(3.0);
+            let rail_top = band_rect.top() + s(10.0);
+            let rail_bottom = band_rect.bottom() - s(10.0);
+            let rail_height = (rail_bottom - rail_top).max(s(8.0));
+            let center_x = band_rect.center().x;
+            let rail_rect = egui::Rect::from_min_max(
+                egui::pos2(center_x - s(1.0), rail_top),
+                egui::pos2(center_x + s(1.0), rail_bottom),
+            );
+
+            let painter = band_ui.painter();
+            let text_color = band_ui.visuals().text_color();
+            let face = band_ui.visuals().widgets.inactive.bg_fill;
+            let edge = band_ui.visuals().widgets.noninteractive.bg_stroke.color;
+            let accent = band_ui.visuals().selection.bg_fill;
+
+            painter.text(
+                egui::pos2(center_x, frequency_y),
+                egui::Align2::CENTER_CENTER,
+                *frequency,
+                egui::FontId::proportional(s(5.5)),
+                text_color,
+            );
+
+            // Thin recessed rail with nine graduations. The centre mark is
+            // accented to make the neutral 0 dB position easy to find.
+            painter.rect_filled(rail_rect, s(1.0), band_ui.visuals().faint_bg_color);
+            painter.rect_stroke(
+                rail_rect,
+                s(1.0),
+                egui::Stroke::new(s(0.6), edge),
+                egui::StrokeKind::Inside,
+            );
+            for tick in 0..=8 {
+                let fraction = tick as f32 / 8.0;
+                let y = rail_top + fraction * rail_height;
+                let half_width = if tick == 4 { s(4.0) } else if tick % 2 == 0 { s(3.0) } else { s(1.8) };
+                let color = if tick == 4 { accent } else { text_color };
+                painter.line_segment(
+                    [egui::pos2(center_x - half_width, y), egui::pos2(center_x + half_width, y)],
+                    egui::Stroke::new(s(if tick == 4 { 1.0 } else { 0.6 }), color),
                 );
-                let mut value = param.value();
-                let slider_height = (content_height - s(22.0)).max(s(8.0));
-                let response = band_ui.add_sized(
-                    egui::vec2((band_width - s(2.0)).max(s(8.0)), slider_height),
-                    egui::Slider::new(&mut value, -12.0..=12.0)
-                        .vertical()
-                        .show_value(false),
-                );
-                if response.changed() {
+            }
+
+            // The rectangular fader cap borrows the knob's face, outline,
+            // highlight and small cast shadow so both control types match.
+            let normalized = ((12.0 - param.value()) / 24.0).clamp(0.0, 1.0);
+            let handle_center = egui::pos2(center_x, rail_top + normalized * rail_height);
+            let handle_size = egui::vec2((width - s(3.0)).max(s(6.0)), s(5.5));
+            let handle = egui::Rect::from_center_size(handle_center, handle_size);
+            painter.rect_filled(
+                handle.translate(egui::vec2(s(1.0), s(1.2))),
+                s(1.0),
+                egui::Color32::from_gray(95),
+            );
+            painter.rect_filled(handle, s(1.0), face);
+            painter.rect_stroke(
+                handle,
+                s(1.0),
+                egui::Stroke::new(s(0.8), edge),
+                egui::StrokeKind::Inside,
+            );
+            painter.line_segment(
+                [handle.left_top() + egui::vec2(s(1.0), s(0.8)), handle.right_top() - egui::vec2(s(1.0), -s(0.8))],
+                egui::Stroke::new(s(0.6), egui::Color32::from_rgb(245, 245, 238)),
+            );
+
+            let value_y = band_rect.bottom() - s(6.5);
+            painter.text(
+                egui::pos2(center_x, value_y - s(3.5)),
+                egui::Align2::CENTER_CENTER,
+                format!("{:+.0}", param.value()),
+                egui::FontId::proportional(s(5.8)),
+                text_color,
+            );
+            painter.text(
+                egui::pos2(center_x, band_rect.bottom() - s(0.5)),
+                egui::Align2::CENTER_BOTTOM,
+                *label,
+                egui::FontId::proportional(s(5.5)),
+                text_color,
+            );
+
+            let response = band_ui.interact(
+                band_rect,
+                band_ui.id().with(("osc1-eq-fader", index)),
+                egui::Sense::click_and_drag(),
+            );
+            let set_from_pointer = |pointer_y: f32| {
+                let fraction = ((pointer_y - rail_top) / rail_height).clamp(0.0, 1.0);
+                12.0 - fraction * 24.0
+            };
+
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
                     setter.begin_set_parameter(param);
-                    setter.set_parameter(param, value);
-                    setter.end_set_parameter(param);
+                    setter.set_parameter(param, set_from_pointer(pointer.y));
                 }
-                band_ui.label(
-                    egui::RichText::new(format!("{:+.0}", param.value()))
-                        .size(s(6.0))
-                        .color(band_ui.visuals().text_color()),
-                );
-                band_ui.label(
-                    egui::RichText::new(*label)
-                        .strong()
-                        .size(s(5.5))
-                        .color(band_ui.visuals().text_color()),
-                );
-            });
+            }
+            if response.dragged_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    setter.set_parameter(param, set_from_pointer(pointer.y));
+                }
+            }
+            if response.drag_stopped_by(egui::PointerButton::Primary) {
+                setter.end_set_parameter(param);
+            }
+
+            response.on_hover_text(format!(
+                "{} — {} dB to +12 dB",
+                label,
+                "-12"
+            ));
         });
     }
 }
