@@ -203,6 +203,7 @@ fn dark_separator(ui: &mut egui::Ui) {
             egui::pos2(rect.max.x, y),
         ],
         egui::Stroke::new(s(1.0), KNOB_EDGE),
+    egui::StrokeKind::Inside,
     );
 
     ui.add_space(s(2.0));
@@ -295,6 +296,7 @@ fn oscillator_section(
             rect,
             s(1.5),
             egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+        egui::StrokeKind::Inside,
         );
 
         if let Some(slot) = slot {
@@ -377,6 +379,7 @@ fn oscillator_section(
                 rect,
                 s(1.5),
                 egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::StrokeKind::Inside,
             );
 
             let label = match blueprint.lower_at(zone) {
