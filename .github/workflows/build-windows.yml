@@ -3,7 +3,7 @@ name: Build Windows CLAP
 on:
   workflow_dispatch:
   push:
-    branches: [main, A13-sampler-more-functions, A14-osc-upgrade-2, A15-milestone-ui-2, A15.1-ui-adjustments-part-2, A16-ui-part-3]
+    branches: [main, A13-sampler-more-functions, A14-osc-upgrade-2, A15-milestone-ui-2, A15.1-ui-adjustments-part-2, A16-ui-part-3, A17-sampler-refaction-part-1]
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
