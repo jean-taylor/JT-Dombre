@@ -192,18 +192,46 @@ pub fn create_editor(
                                 );
                             }
 
-                            // The lower utility panels retain ordinary egui flow,
-                            // but they start only after the rack's full reserved area.
-                            ui.add_space(s(8.0));
-                            ui.columns(2, |columns| {
+                            // Reserve a second fixed row for the utility panels.
+                            // Place each panel in its own rectangle instead of using
+                            // columns(), whose child layout can restart at the row origin.
+                            let utility_gap = s(8.0);
+                            let utility_height = s(480.0);
+                            let utility_row = egui::Rect::from_min_size(
+                                egui::pos2(rack.left(), rack.bottom() + utility_gap),
+                                egui::vec2(
+                                    module_width * 2.0 + module_gap,
+                                    utility_height,
+                                ),
+                            );
+                            let (reserved_utility_row, _) = ui.allocate_rect(
+                                utility_row,
+                                egui::Sense::hover(),
+                            );
+
+                            let global_rect = egui::Rect::from_min_size(
+                                reserved_utility_row.min,
+                                egui::vec2(module_width, utility_height),
+                            );
+                            let sampler_rect = egui::Rect::from_min_size(
+                                egui::pos2(
+                                    reserved_utility_row.left() + module_width + module_gap,
+                                    reserved_utility_row.top(),
+                                ),
+                                egui::vec2(module_width, utility_height),
+                            );
+
+                            ui.allocate_ui_at_rect(global_rect, |panel_ui| {
                                 global_section(
-                                    &mut columns[0],
+                                    panel_ui,
                                     params.as_ref(),
                                     setter,
                                     state,
                                 );
+                            });
+                            ui.allocate_ui_at_rect(sampler_rect, |panel_ui| {
                                 wav_sampler_panel(
-                                    &mut columns[1],
+                                    panel_ui,
                                     params.as_ref(),
                                     setter,
                                     state,
