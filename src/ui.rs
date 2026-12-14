@@ -209,7 +209,7 @@ pub fn create_editor(
                             );
                             let global_rect = egui::Rect::from_min_size(
                                 utility_origin,
-                                egui::vec2(module_width, s(250.0)),
+                                egui::vec2(module_width, s(172.5)),
                             );
                             let sampler_rect = egui::Rect::from_min_size(
                                 egui::pos2(
@@ -247,8 +247,7 @@ fn dark_separator(ui: &mut egui::Ui) {
     let y = rect.min.y + s(1.0);
 
     ui.painter().line_segment(
-        [
-            egui::pos2(rect.min.x, y),
+        [            egui::pos2(rect.min.x, y),
             egui::pos2(rect.max.x, y),
         ],
         egui::Stroke::new(s(1.0), KNOB_EDGE),
@@ -497,7 +496,6 @@ fn destination_knob(
         let direction = egui::vec2(angle.cos(), angle.sin());
         painter.line_segment([center, center + direction * s(9.0)], egui::Stroke::new(s(1.5), INK));
         painter.circle_filled(center, s(1.5), INK);
-
         if response.drag_started_by(egui::PointerButton::Primary) {
             if let Some(pointer) = response.interact_pointer_pos() {
                 state.drag_start_index[oscillator_index] = current_index;
@@ -546,8 +544,8 @@ fn global_section(
     setter: &ParamSetter,
     state: &mut EditorState,
 ) {
-    // Compact pre-FX panel: one row of live controls and three fixed
-    // lower bays reserved for the future envelopes and four-band EQ.
+    // Global uses the same five-cell control row and three lower bays as
+    // an oscillator, but only one upper row is needed here.
     ui.painter().rect_filled(bounds, s(3.0), MODULE);
     ui.painter().rect_stroke(
         bounds,
@@ -557,6 +555,8 @@ fn global_section(
     );
 
     let inner = bounds.shrink(s(6.0));
+    let header_height = s(MODULE_HEADER_HEIGHT);
+    let cell_gap = s(1.0);
     let header_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
         egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
@@ -569,28 +569,27 @@ fn global_section(
         INK,
     );
 
-    // One fixed horizontal row. The three temporary controls can later be
-    // replaced without changing the panel's width or lower-bay positions.
-    let row_top = inner.top() + s(24.0);
-    let row_height = s(66.0);
+    // Match one oscillator grid row: five equal cells, identical gaps and
+    // cell height. The final two cells remain visibly reserved.
+    let row_top = inner.top() + header_height;
+    let row_height = s(MODULE_GRID_HEIGHT / 4.0);
     let row_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), row_top),
         egui::vec2(inner.width(), row_height),
     );
-    let row_gap = s(2.0);
-    let cell_width = (row_rect.width() - row_gap * 2.0) / 3.0;
+    let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
     let controls = [
-        (&params.gain, 16, "SIGNAL LEVEL", -36.0, 6.0, -12.0, " dB", "-36  0  +6"),
-        (&params.attack, 17, "ATTACK", 1.0, 1000.0, 5.0, " ms", "1  500  1000"),
-        (&params.release, 18, "RELEASE", 5.0, 3000.0, 120.0, " ms", "5  1500  3000"),
+        Some((&params.gain, 16, "SIGNAL LEVEL", -36.0, 6.0, -12.0, " dB", "-36  0  +6")),
+        Some((&params.attack, 17, "ATTACK", 1.0, 1000.0, 5.0, " ms", "1  500  1000")),
+        Some((&params.release, 18, "RELEASE", 5.0, 3000.0, 120.0, " ms", "5  1500  3000")),
+        None,
+        None,
     ];
 
-    for (index, (param, knob_index, label, min, max, default, suffix, hint)) in
-        controls.into_iter().enumerate()
-    {
+    for (index, control) in controls.into_iter().enumerate() {
         let rect = egui::Rect::from_min_size(
             egui::pos2(
-                row_rect.left() + index as f32 * (cell_width + row_gap),
+                row_rect.left() + index as f32 * (cell_width + cell_gap),
                 row_rect.top(),
             ),
             egui::vec2(cell_width, row_rect.height()),
@@ -606,22 +605,26 @@ fn global_section(
             egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
             egui::StrokeKind::Inside,
         );
-        ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-            cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-            float_knob(
-                cell_ui, param, setter, state, knob_index, label,
-                min, max, default, suffix, hint, 1.0,
-            );
-        });
+
+        if let Some((param, knob_index, label, min, max, default, suffix, hint)) = control {
+            ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                float_knob(
+                    cell_ui, param, setter, state, knob_index, label,
+                    min, max, default, suffix, hint, 1.0,
+                );
+            });
+        }
     }
 
-    // Reserved lower bays: no filter, ADSR, or EQ processing is added here.
-    let lower_top = row_rect.bottom() + s(5.0);
+    // The lower bays use the same three-column split as oscillator ADSR/EQ
+    // placeholders, including the same gap and full available bay height.
+    let lower_top = row_rect.bottom() + s(6.0);
     let lower_rect = egui::Rect::from_min_max(
         egui::pos2(inner.left(), lower_top),
         inner.max,
     );
-    let bay_gap = s(2.0);
+    let bay_gap = cell_gap;
     let bay_width = (lower_rect.width() - bay_gap * 2.0) / 3.0;
     let labels = ["ADSR 1", "ADSR 2", "4-BAND EQ"];
 
@@ -747,8 +750,7 @@ fn reverb_panel(
 
 fn delay_panel(
     ui: &mut egui::Ui,
-    params: &HybridSynthParams,
-    setter: &ParamSetter,
+    params: &HybridSynthParams,    setter: &ParamSetter,
     state: &mut EditorState,
 ) {
     effect_frame(
@@ -997,8 +999,7 @@ fn wav_sampler_panel(
                     float_knob(
                         &mut columns[1],
                         &params.sampler_start_offset,
-                        setter,
-                        state,
+                        setter,                        state,
                         31,
                         "START",
                         0.0,
@@ -1247,161 +1248,3 @@ fn waveform_knob(
     let center = rect.center();
     let radius = s(10.5);
     let painter = ui.painter();
-
-    for index in 0..4 {
-        let angle =
-            (-135.0 + index as f32 * 90.0).to_radians();
-
-        let direction = egui::vec2(angle.cos(), angle.sin());
-
-        painter.line_segment(
-            [
-                center + direction * s(13.0),
-                center + direction * s(16.0),
-            ],
-            egui::Stroke::new(
-                s(1.3),
-                if index == current_index { ACCENT } else { INK },
-            ),
-        );
-    }
-
-    painter.circle_filled(
-        center + egui::vec2(s(1.0), s(1.0)),
-        radius,
-        egui::Color32::from_gray(95),
-    );
-
-    painter.circle_filled(center, radius, KNOB);
-
-    painter.circle_stroke(
-        center,
-        radius,
-        egui::Stroke::new(s(1.0), KNOB_EDGE),
-    );
-
-    let angle =
-        (-135.0 + current_index as f32 * 90.0).to_radians();
-
-    let direction = egui::vec2(angle.cos(), angle.sin());
-
-    painter.line_segment(
-        [
-            center,
-            center + direction * s(8.0),
-        ],
-        egui::Stroke::new(s(1.5), INK),
-    );
-
-    if response.drag_started_by(egui::PointerButton::Primary) {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let offset = pointer - center;
-
-            state.drag_start_index[oscillator_index] = current_index;
-            state.drag_start_pointer[oscillator_index] = pointer;
-            state.drag_start_angle[oscillator_index] =
-                offset.y.atan2(offset.x);
-
-            state.drag_mode[oscillator_index] =
-                if offset.length() >= s(12.0) { 1 } else { 0 };
-
-            state.drag_active[oscillator_index] = true;
-
-            setter.begin_set_parameter(param);
-        }
-    }
-
-    if response.dragged_by(egui::PointerButton::Primary) {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let start_index =
-                state.drag_start_index[oscillator_index];
-
-            let start_pointer =
-                state.drag_start_pointer[oscillator_index];
-
-            let delta = pointer - start_pointer;
-
-            if state.drag_mode[oscillator_index] == 0
-                && delta.length() >= s(2.0)
-            {
-                state.drag_mode[oscillator_index] =
-                    if delta.x.abs() > delta.y.abs() { 2 } else { 3 };
-            }
-
-            let steps = match state.drag_mode[oscillator_index] {
-                1 => {
-                    let offset = pointer - center;
-                    let current_angle = offset.y.atan2(offset.x);
-
-                    let mut angle_delta =
-                        current_angle
-                        - state.drag_start_angle[oscillator_index];
-
-                    while angle_delta > std::f32::consts::PI {
-                        angle_delta -= std::f32::consts::TAU;
-                    }
-
-                    while angle_delta < -std::f32::consts::PI {
-                        angle_delta += std::f32::consts::TAU;
-                    }
-
-                    (angle_delta / std::f32::consts::FRAC_PI_2).round()
-                        as i32
-                }
-                2 => (delta.x / s(15.0)).round() as i32,
-                3 => (-delta.y / s(15.0)).round() as i32,
-                _ => 0,
-            };
-
-            let index =
-                (start_index as i32 + steps).rem_euclid(4) as usize;
-
-            let new_waveform = Waveform::from_index(index);
-
-            if param.value() != new_waveform {
-                setter.set_parameter(param, new_waveform);
-            }
-        }
-    }
-
-    if response.drag_stopped_by(egui::PointerButton::Primary) {
-        if state.drag_active[oscillator_index] {
-            setter.end_set_parameter(param);
-            state.drag_active[oscillator_index] = false;
-            state.drag_mode[oscillator_index] = 0;
-        }
-    }
-
-    if response.hovered() {
-        let scroll = ui.input(|input| input.raw_scroll_delta.y);
-
-        if scroll.abs() > 0.0 {
-            let next_index = if scroll > 0.0 {
-                (current_index + 1) % 4
-            } else {
-                (current_index + 3) % 4
-            };
-
-            setter.begin_set_parameter(param);
-            setter.set_parameter(param, Waveform::from_index(next_index));
-            setter.end_set_parameter(param);
-        }
-    }
-
-    if response.double_clicked_by(egui::PointerButton::Primary) {
-        setter.begin_set_parameter(param);
-        setter.set_parameter(param, Waveform::Saw);
-        setter.end_set_parameter(param);
-    }
-
-    response.on_hover_text(
-        "Drag or use the wheel to change waveform. Double-click resets to Saw.",
-    );
-
-    ui.label(
-        egui::RichText::new(current.label())
-            .strong()
-            .size(s(8.0))
-            .color(INK),
-    );
-}
