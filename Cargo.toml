@@ -1,6 +1,6 @@
 [package]
 name = "hybrid-synth"
-version = "0.0.18"
+version = "0.0.191"
 edition = "2021"
 license = "MIT"
 description = "Dombre by JT - polyphonic synthesizer"
