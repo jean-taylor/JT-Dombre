@@ -24,7 +24,12 @@ impl Waveform {
     }
 
     pub fn sample(self, phase: f32, phase_increment: f32) -> f32 {
-        match self {
+        let level_compensation = match self {
+            Self::Square | Self::Saw => 0.5,
+            Self::Sine | Self::Triangle => 1.0,
+        };
+
+        let raw_sample = match self {
             Self::Sine => (phase * std::f32::consts::TAU).sin(),
 
             Self::Triangle => {
@@ -47,7 +52,9 @@ impl Waveform {
                 2.0 * phase - 1.0
                     - poly_blep(phase, phase_increment)
             }
-        }
+        };
+
+        raw_sample * level_compensation
     }
 }
 
