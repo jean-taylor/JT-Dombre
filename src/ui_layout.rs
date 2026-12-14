@@ -9,6 +9,12 @@ pub const UPPER_COLUMNS: usize = 5;
 pub const UPPER_ROWS: usize = 4;
 pub const UPPER_CELL_COUNT: usize = UPPER_COLUMNS * UPPER_ROWS;
 
+/// Fixed footprint shared by every module renderer (logical egui points).
+pub const MODULE_WIDTH: f32 = 380.0;
+pub const MODULE_HEIGHT: f32 = 300.0;
+pub const MODULE_HEADER_HEIGHT: f32 = 22.0;
+pub const MODULE_GRID_HEIGHT: f32 = 180.0;
+
 /// The lower module area is split into three permanent bays:
 /// envelope 1, envelope 2, and the four-band EQ (or other vertical controls).
 pub const LOWER_ZONE_COUNT: usize = 3;
