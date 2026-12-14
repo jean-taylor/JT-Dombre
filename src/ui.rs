@@ -211,6 +211,13 @@ pub fn create_editor(
                                 utility_origin,
                                 egui::vec2(module_width, s(172.0)),
                             );
+                            let saturation_rect = egui::Rect::from_min_size(
+                                egui::pos2(
+                                    utility_origin.x,
+                                    global_rect.bottom() + utility_gap,
+                                ),
+                                egui::vec2(module_width, s(172.0)),
+                            );
                             let sampler_rect = egui::Rect::from_min_size(
                                 egui::pos2(
                                     utility_origin.x + module_width + module_gap,
@@ -222,6 +229,13 @@ pub fn create_editor(
                             global_section(
                                 ui,
                                 global_rect,
+                                params.as_ref(),
+                                setter,
+                                state,
+                            );
+                            saturation_section(
+                                ui,
+                                saturation_rect,
                                 params.as_ref(),
                                 setter,
                                 state,
@@ -632,6 +646,156 @@ fn global_section(
     );
     let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
     let labels = ["ADSR 1", "ADSR 2", "4-BAND EQ"];
+
+    for (index, label) in labels.iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower_rect.left() + index as f32 * (bay_width + cell_gap),
+                lower_rect.top(),
+            ),
+            egui::vec2(bay_width, lower_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            egui::Color32::from_rgb(160, 166, 165),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(s(8.0)),
+            egui::Color32::from_rgb(75, 80, 80),
+        );
+    }
+}
+
+
+fn saturation_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    // Saturation shares Global's compact five-cell row and three lower bays.
+    // Only the Drive and Mix parameters exist today; all other cells remain
+    // reserved for later saturation and multiband features.
+    ui.painter().rect_filled(bounds, s(3.0), MODULE);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), KNOB_EDGE),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_height = s(MODULE_HEADER_HEIGHT);
+    let cell_gap = s(1.0);
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+
+    let enabled = params.drive_enabled.value();
+    let button_text = if enabled { "ON" } else { "OFF" };
+    let button_color = if enabled { ACCENT } else { egui::Color32::from_gray(115) };
+
+    ui.allocate_ui_at_rect(header_rect, |header_ui| {
+        header_ui.horizontal(|header_ui| {
+            header_ui.label(
+                egui::RichText::new("SATURATION")
+                    .strong()
+                    .size(s(11.0))
+                    .color(INK),
+            );
+
+            header_ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |header_ui| {
+                    if header_ui.add(
+                        egui::Button::new(
+                            egui::RichText::new(button_text)
+                                .strong()
+                                .size(s(8.0))
+                                .color(egui::Color32::WHITE),
+                        )
+                        .fill(button_color),
+                    ).clicked() {
+                        setter.begin_set_parameter(&params.drive_enabled);
+                        setter.set_parameter(&params.drive_enabled, !enabled);
+                        setter.end_set_parameter(&params.drive_enabled);
+                    }
+                },
+            );
+        });
+    });
+
+    // Five equal cells, matching the Global and oscillator module geometry.
+    let row_top = inner.top() + header_height;
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), row_top),
+        egui::vec2(inner.width(), row_height),
+    );
+    let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
+    let controls = [
+        Some((&params.drive_amount, 26, "DRIVE", 0.0, 24.0, 6.0, " dB", "0  12  24")),
+        Some((&params.drive_mix, 27, "MIX", 0.0, 100.0, 100.0, "%", "0  50  100")),
+        None,
+        None,
+        None,
+    ];
+
+    for (index, control) in controls.into_iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                row_rect.left() + index as f32 * (cell_width + cell_gap),
+                row_rect.top(),
+            ),
+            egui::vec2(cell_width, row_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            egui::Color32::from_rgb(170, 175, 174),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::StrokeKind::Inside,
+        );
+
+        if let Some((param, knob_index, label, min, max, default, suffix, hint)) = control {
+            ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                float_knob(
+                    cell_ui, param, setter, state, knob_index, label,
+                    min, max, default, suffix, hint, 1.0,
+                );
+            });
+        }
+    }
+
+    // Preserve the same three lower-bay proportions as Global. These are
+    // visual placeholders only: no ADSR or multiband DSP is added here.
+    let lower_top = row_rect.bottom() + s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
+    let labels = ["ADSR 1", "ADSR 2", "MULTIBAND"];
 
     for (index, label) in labels.iter().enumerate() {
         let rect = egui::Rect::from_min_size(
