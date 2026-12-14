@@ -49,26 +49,27 @@ The sampler currently plays one-shot samples; it does not have loop mode. Indivi
 
 ## Editor skins
 
-The editor includes fourteen built-in colour skins:
+Dombré loads editor skins from the user's Documents folder:
 
-1. **Default** — neutral light hardware panel.
-2. **Jungle** — deep foliage green with muted lime accents.
-3. **Copper** — dark umber, warm metal, and copper accents.
-4. **Vintage** — olive-grey surfaces and aged brass.
-5. **Graphite** — industrial charcoal and cool steel.
-6. **Cyberpunk** — near-black violet surfaces with neon magenta.
-7. **Cyan & Anthracite** — charcoal surfaces with bright cyan accents.
-8. **Biscuit & Chocolate** — warm beige panels with dark chocolate-brown lettering.
-9. **Nebula** — deep space blue, lavender controls, and plasma violet.
-10. **Signal Pop** — high-contrast navy, bright white, and hot pink.
-11. **Studio Hardware** — generic rack-equipment styling with dark steel and amber accents.
-12. **Arctic Glass** — pale blue-grey surfaces and deep navy lettering.
-13. **Royal Plum** — aubergine surfaces and soft rose-gold accents.
-14. **Desert Dusk** — sand, terracotta, and blue-grey tones.
+```text
+Documents/
+└── Dombre/
+    └── skins/
+        ├── Jungle/
+        │   ├── skin.ini
+        │   └── alternate.ini
+        └── ...
+```
 
-The selector currently changes the skin for the active editor session only; the choice resets to Default when the editor is recreated. A few skins also select egui's built-in monospace font family, while the others use the proportional family. Custom font files, user-imported textures, preset-linked palettes, and persistent skin preferences are not implemented yet.
+On first editor creation, Dombré creates the folder structure and installs any missing default INI files. Existing files are never overwritten. The default palettes are supplied as starter INI templates; after installation, the editor reads its active palettes from disk.
 
-Skin changes are intended to affect appearance only. They must not alter module geometry, parameter behaviour, or audio processing.
+Each subfolder is a skin folder. Every `.ini` file directly inside that folder is treated as a separate selectable skin, so a folder can contain multiple variants. The display name comes from `[Skin] Name`; if omitted, the folder and INI filename identify it. Invalid or unreadable files are skipped independently and cannot prevent other INIs from loading.
+
+Palette colours use hexadecimal values: `#RRGGBB` (opaque) or `#RRGGBBAA` (with alpha). Supported `[Palette]` keys are `Panel`, `Module`, `Cell`, `CellEdge`, `Knob`, `KnobEdge`, `Ink`, `Accent`, `ScreenBezel`, `Screen`, `ScreenHighlight`, and `ScreenInk`. The optional `[Skin] Font` value accepts `Proportional` or `Monospace`.
+
+The library is scanned when the editor is created. Changes made while an editor is open are picked up the next time its editor is opened. PNG backgrounds and live file watching are not implemented yet.
+
+Skin changes affect appearance only; they do not alter module geometry, parameter behaviour, or audio processing.
 
 ## AI-assisted development disclosure
 
