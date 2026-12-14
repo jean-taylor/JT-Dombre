@@ -242,48 +242,82 @@ pub fn create_editor(
                                 let bounds = full_rect(column_x, row_y(index / 2));
                                 let (w, l, p, d, ph, oct, src, rate, amount, dest) =
                                     oscillators[index];
-                                oscillator_section(
-                                    ui, bounds, index, w, l, p, d, ph, oct, src, rate,
-                                    amount, dest, params.as_ref(), setter, state,
-                                );
+                                themed_scope(ui, skin_entry.palette_for(&format!("OSC{}", index + 1)), |ui| {
+                                    oscillator_section(
+                                        ui, bounds, index, w, l, p, d, ph, oct, src, rate,
+                                        amount, dest, params.as_ref(), setter, state,
+                                    );
+                                });
                             }
 
                             // Row 3: Explorer and Sampler.
                             let explorer_rect = full_rect(left_x, row_y(2));
                             let sampler_rect = full_rect(right_x, row_y(2));
-                            explorer_module(ui, explorer_rect, skin);
-                            sampler_module(
-                                ui, sampler_rect, params.as_ref(), setter, state,
-                                &async_executor, &sample, skin,
-                            );
+                            themed_scope(ui, skin_entry.palette_for("Explorer"), |ui| {
+                                explorer_module(ui, explorer_rect, &skin_entry.palette_for("Explorer"));
+                            });
+                            themed_scope(ui, skin_entry.palette_for("Sampler"), |ui| {
+                                sampler_module(
+                                    ui, sampler_rect, params.as_ref(), setter, state,
+                                    &async_executor, &sample, &skin_entry.palette_for("Sampler"),
+                                );
+                            });
 
                             // Row 4: pre-FX processing and its independent monitor.
                             let pre_fx_rect = compact_rect(left_x, row_y(3));
                             let pre_fx_monitor_rect = compact_rect(right_x, row_y(3));
-                            global_section(ui, pre_fx_rect, params.as_ref(), setter, state);
-                            monitoring_module(ui, pre_fx_monitor_rect, "PRE FX MONITORING");
+                            themed_scope(ui, skin_entry.palette_for("PreFX"), |ui| global_section(ui, pre_fx_rect, params.as_ref(), setter, state));
+                            themed_scope(ui, skin_entry.palette_for("PreFXMonitoring"), |ui| monitoring_module(ui, pre_fx_monitor_rect, "PRE FX MONITORING"));
 
                             // Row 5: saturation and compression.
                             let saturation_rect = compact_rect(left_x, row_y(4));
                             let compressor_rect = compact_rect(right_x, row_y(4));
-                            saturation_section(ui, saturation_rect, params.as_ref(), setter, state);
-                            compressor_section(ui, compressor_rect, params.as_ref(), setter, state);
+                            themed_scope(ui, skin_entry.palette_for("Saturation"), |ui| saturation_section(ui, saturation_rect, params.as_ref(), setter, state));
+                            themed_scope(ui, skin_entry.palette_for("Compressor"), |ui| compressor_section(ui, compressor_rect, params.as_ref(), setter, state));
 
                             // Row 6: delay and reverb.
                             let delay_rect = compact_rect(left_x, row_y(5));
                             let reverb_rect = compact_rect(right_x, row_y(5));
-                            delay_section(ui, delay_rect, params.as_ref(), setter, state);
-                            reverb_section(ui, reverb_rect, params.as_ref(), setter, state);
+                            themed_scope(ui, skin_entry.palette_for("Delay"), |ui| delay_section(ui, delay_rect, params.as_ref(), setter, state));
+                            themed_scope(ui, skin_entry.palette_for("Reverb"), |ui| reverb_section(ui, reverb_rect, params.as_ref(), setter, state));
 
                             // Row 7: master output and its independent monitor.
                             let master_out_rect = compact_rect(left_x, row_y(6));
                             let master_monitor_rect = compact_rect(right_x, row_y(6));
-                            master_out_section(ui, master_out_rect, params.as_ref(), setter, state);
-                            monitoring_module(ui, master_monitor_rect, "MASTER OUT MONITORING");
+                            themed_scope(ui, skin_entry.palette_for("MasterOut"), |ui| master_out_section(ui, master_out_rect, params.as_ref(), setter, state));
+                            themed_scope(ui, skin_entry.palette_for("MasterOutMonitoring"), |ui| monitoring_module(ui, master_monitor_rect, "MASTER OUT MONITORING"));
                         });
                 });
         },
     )
+}
+
+
+fn themed_scope<R>(
+    ui: &mut egui::Ui,
+    palette: crate::ui_theme::SkinPalette,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.scope(|ui| {
+        let mut style = (*ui.style()).clone();
+        let visuals = &mut style.visuals;
+        visuals.panel_fill = palette.panel;
+        visuals.window_fill = palette.panel;
+        visuals.extreme_bg_color = palette.module;
+        visuals.faint_bg_color = palette.cell;
+        visuals.override_text_color = Some(palette.ink);
+        visuals.selection.bg_fill = palette.accent;
+        visuals.widgets.noninteractive.bg_fill = palette.module;
+        visuals.widgets.noninteractive.bg_stroke.color = palette.knob_edge;
+        visuals.widgets.noninteractive.fg_stroke.color = palette.ink;
+        visuals.widgets.inactive.bg_fill = palette.knob;
+        visuals.widgets.inactive.bg_stroke.color = palette.knob_edge;
+        visuals.widgets.inactive.fg_stroke.color = palette.ink;
+        visuals.widgets.hovered.bg_fill = palette.accent;
+        visuals.widgets.active.bg_fill = palette.accent;
+        ui.set_style(style);
+        add(ui);
+    }).inner
 }
 
 fn dark_separator(ui: &mut egui::Ui) {
