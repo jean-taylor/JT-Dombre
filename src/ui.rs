@@ -204,7 +204,7 @@ pub fn create_editor(
                             let full_row_height = module_height;
                             let compact_rows_height = compact_height * 4.0 + row_gap * 3.0;
                             let content_height =
-                                full_row_height * 3.0 + row_gap * 2.0
+                                full_row_height * 3.0 + row_gap * 3.0
                                 + compact_rows_height;
                             let content_size = egui::vec2(content_width, content_height);
 
@@ -218,7 +218,7 @@ pub fn create_editor(
                                 if index < 3 {
                                     content.top() + index as f32 * (full_row_height + row_gap)
                                 } else {
-                                    content.top() + 3.0 * full_row_height + 2.0 * row_gap
+                                    content.top() + 3.0 * (full_row_height + row_gap)
                                         + (index - 3) as f32 * (compact_height + row_gap)
                                 }
                             };
