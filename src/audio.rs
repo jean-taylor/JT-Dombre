@@ -1,9 +1,25 @@
-
-use crate::oscillator::Waveform;
 use crate::modulator::{self, ModDestination};
+use crate::oscillator::Waveform;
 use crate::sampler::SampleData;
 use crate::voice::Voice;
 use crate::OSCILLATOR_COUNT;
+
+// Keep oscillator pitch below Nyquist without a hard clipping corner.
+// Frequencies below 30% of the sample rate are untouched. Above that,
+// a tanh knee smoothly approaches a 45% sample-rate ceiling.
+fn soft_limit_frequency(frequency: f32, sample_rate: f32) -> f32 {
+    let sample_rate = sample_rate.max(1.0);
+    let frequency = frequency.max(0.0);
+    let knee = sample_rate * 0.30;
+    let ceiling = sample_rate * 0.45;
+
+    if frequency <= knee {
+        frequency
+    } else {
+        let range = ceiling - knee;
+        knee + range * ((frequency - knee) / range).tanh()
+    }
+}
 
 pub(crate) fn next_voice_sample(
     voice: &mut Voice,
@@ -77,8 +93,10 @@ pub(crate) fn next_voice_sample(
         } else {
             1.0
         };
-        let frequency = base_frequency * detune_ratio * octave_ratio * modulation_frequency;
-        let phase_increment = (frequency / sample_rate).clamp(0.0, 0.49);
+        let raw_frequency =
+            base_frequency * detune_ratio * octave_ratio * modulation_frequency;
+        let frequency = soft_limit_frequency(raw_frequency, sample_rate);
+        let phase_increment = frequency / sample_rate.max(1.0);
 
         // Phase destination offsets the oscillator position by up to half a cycle.
         let phase_offset = (phases[index] / 360.0).rem_euclid(1.0);
@@ -118,8 +136,10 @@ pub(crate) fn next_voice_sample(
 
         // Advance oscillator and its independent modulation clock.
         voice.phases[index] += phase_increment;
-        voice.modulation_phases[index] += mod_rates[index].clamp(0.05, 20.0) / sample_rate.max(1.0);
-        voice.modulation_phases[index] = voice.modulation_phases[index].rem_euclid(1.0);
+        voice.modulation_phases[index] +=
+            mod_rates[index].clamp(0.05, 20.0) / sample_rate.max(1.0);
+        voice.modulation_phases[index] =
+            voice.modulation_phases[index].rem_euclid(1.0);
 
         if voice.phases[index] >= 1.0 {
             voice.phases[index] -= 1.0;
