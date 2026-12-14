@@ -232,6 +232,13 @@ impl Plugin for HybridSynth {
                 self.params.osc4_detune.smoothed.next(),
             ];
 
+            let octaves = [
+                self.params.osc1_octave.value(),
+                self.params.osc2_octave.value(),
+                self.params.osc3_octave.value(),
+                self.params.osc4_octave.value(),
+            ];
+
             let phases = [
                 self.params.osc1_phase.value(),
                 self.params.osc2_phase.value(),
@@ -259,6 +266,7 @@ impl Plugin for HybridSynth {
                         levels,
                         pans,
                         detunes,
+                        octaves,
                         phases,
                         sample,
                         sampler_level,
