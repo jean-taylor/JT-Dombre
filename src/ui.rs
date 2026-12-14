@@ -299,7 +299,7 @@ fn themed_scope<R>(
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     ui.scope(|ui| {
-        let mut style = (*ui.style()).clone();
+        let mut style = (**ui.style()).clone();
         let visuals = &mut style.visuals;
         visuals.panel_fill = palette.panel;
         visuals.window_fill = palette.panel;
