@@ -158,9 +158,10 @@ pub fn create_editor(
                     egui::ScrollArea::both()
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            // Reserve the complete oscillator rack as one rectangle.
-                            // The four module positions are then calculated from that
-                            // rectangle, not from egui's flowing column cursor.
+                            // Reserve the entire instrument layout in one operation.
+                            // This gives the oscillator rack and utility row a single
+                            // shared coordinate system, preventing the utility panels
+                            // from restarting at the OSC3 row.
                             let module_width = MODULE_WIDTH;
                             let module_height = s(MODULE_HEIGHT);
                             let module_gap = s(8.0);
@@ -168,14 +169,22 @@ pub fn create_editor(
                                 module_width * 2.0 + module_gap,
                                 module_height * 2.0 + module_gap,
                             );
-                            ui.set_min_width(rack_size.x);
-                            let (rack, _) =
-                                ui.allocate_exact_size(rack_size, egui::Sense::hover());
+                            let utility_gap = s(8.0);
+                            let utility_height = s(480.0);
+                            let content_size = egui::vec2(
+                                rack_size.x,
+                                rack_size.y + utility_gap + utility_height,
+                            );
 
+                            ui.set_min_width(content_size.x);
+                            let (content, _) =
+                                ui.allocate_exact_size(content_size, egui::Sense::hover());
+
+                            // Four oscillators occupy the upper 2x2 rack.
                             for index in 0..OSCILLATOR_COUNT {
                                 let column = index % 2;
                                 let row = index / 2;
-                                let origin = rack.min
+                                let origin = content.min
                                     + egui::vec2(
                                         column as f32 * (module_width + module_gap),
                                         row as f32 * (module_height + module_gap),
@@ -192,28 +201,20 @@ pub fn create_editor(
                                 );
                             }
 
-                            // Reserve a second fixed row for the utility panels.
-                            // Place each panel in its own rectangle instead of using
-                            // columns(), whose child layout can restart at the row origin.
-                            let utility_gap = s(8.0);
-                            let utility_height = s(480.0);
-                            ui.add_space(utility_gap);
-                            let (reserved_utility_row, _) = ui.allocate_exact_size(
-                                egui::vec2(
-                                    module_width * 2.0 + module_gap,
-                                    utility_height,
-                                ),
-                                egui::Sense::hover(),
+                            // Global and Sampler begin strictly below the full
+                            // two-row oscillator rack, not below an individual module.
+                            let utility_origin = egui::pos2(
+                                content.left(),
+                                content.top() + rack_size.y + utility_gap,
                             );
-
                             let global_rect = egui::Rect::from_min_size(
-                                reserved_utility_row.min,
+                                utility_origin,
                                 egui::vec2(module_width, module_height),
                             );
                             let sampler_rect = egui::Rect::from_min_size(
                                 egui::pos2(
-                                    reserved_utility_row.left() + module_width + module_gap,
-                                    reserved_utility_row.top(),
+                                    utility_origin.x + module_width + module_gap,
+                                    utility_origin.y,
                                 ),
                                 egui::vec2(module_width, utility_height),
                             );
