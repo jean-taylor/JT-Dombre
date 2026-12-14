@@ -4,6 +4,7 @@ use nih_plug_egui::EguiState;
 use std::sync::Arc;
 
 use crate::oscillator::Waveform;
+use crate::modulator::ModDestination;
 use crate::{DEFAULT_ATTACK_MS, DEFAULT_RELEASE_MS};
 
 #[derive(Params)]
@@ -79,6 +80,45 @@ pub struct HybridSynthParams {
     #[id = "osc4_octave"]
     pub osc4_octave: FloatParam,
 
+    // OSC 1 independent modulation engine
+    #[id = "osc1_mod_source"]
+    pub osc1_mod_source: FloatParam,
+    #[id = "osc1_mod_rate"]
+    pub osc1_mod_rate: FloatParam,
+    #[id = "osc1_mod_amount"]
+    pub osc1_mod_amount: FloatParam,
+    #[id = "osc1_mod_destination"]
+    pub osc1_mod_destination: EnumParam<ModDestination>,
+
+    // OSC 2 independent modulation engine
+    #[id = "osc2_mod_source"]
+    pub osc2_mod_source: FloatParam,
+    #[id = "osc2_mod_rate"]
+    pub osc2_mod_rate: FloatParam,
+    #[id = "osc2_mod_amount"]
+    pub osc2_mod_amount: FloatParam,
+    #[id = "osc2_mod_destination"]
+    pub osc2_mod_destination: EnumParam<ModDestination>,
+
+    // OSC 3 independent modulation engine
+    #[id = "osc3_mod_source"]
+    pub osc3_mod_source: FloatParam,
+    #[id = "osc3_mod_rate"]
+    pub osc3_mod_rate: FloatParam,
+    #[id = "osc3_mod_amount"]
+    pub osc3_mod_amount: FloatParam,
+    #[id = "osc3_mod_destination"]
+    pub osc3_mod_destination: EnumParam<ModDestination>,
+
+    // OSC 4 independent modulation engine
+    #[id = "osc4_mod_source"]
+    pub osc4_mod_source: FloatParam,
+    #[id = "osc4_mod_rate"]
+    pub osc4_mod_rate: FloatParam,
+    #[id = "osc4_mod_amount"]
+    pub osc4_mod_amount: FloatParam,
+    #[id = "osc4_mod_destination"]
+    pub osc4_mod_destination: EnumParam<ModDestination>,
     // OSC 1
     #[id = "osc1_pan"]
     pub osc1_pan: FloatParam,
@@ -322,6 +362,25 @@ impl Default for HybridSynthParams {
             osc3_octave: FloatParam::new("OSC 3 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
             osc4_octave: FloatParam::new("OSC 4 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
 
+            osc1_mod_source: FloatParam::new("OSC 1 Mod Source", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)),
+            osc1_mod_rate: FloatParam::new("OSC 1 Mod Rate", 1.0, FloatRange::Skewed { min: 0.05, max: 20.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc1_mod_amount: FloatParam::new("OSC 1 Mod Amount", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc1_mod_destination: EnumParam::new("OSC 1 Mod Destination", ModDestination::Amplitude),
+
+            osc2_mod_source: FloatParam::new("OSC 2 Mod Source", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)),
+            osc2_mod_rate: FloatParam::new("OSC 2 Mod Rate", 1.0, FloatRange::Skewed { min: 0.05, max: 20.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc2_mod_amount: FloatParam::new("OSC 2 Mod Amount", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc2_mod_destination: EnumParam::new("OSC 2 Mod Destination", ModDestination::Amplitude),
+
+            osc3_mod_source: FloatParam::new("OSC 3 Mod Source", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)),
+            osc3_mod_rate: FloatParam::new("OSC 3 Mod Rate", 1.0, FloatRange::Skewed { min: 0.05, max: 20.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc3_mod_amount: FloatParam::new("OSC 3 Mod Amount", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc3_mod_destination: EnumParam::new("OSC 3 Mod Destination", ModDestination::Amplitude),
+
+            osc4_mod_source: FloatParam::new("OSC 4 Mod Source", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)),
+            osc4_mod_rate: FloatParam::new("OSC 4 Mod Rate", 1.0, FloatRange::Skewed { min: 0.05, max: 20.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc4_mod_amount: FloatParam::new("OSC 4 Mod Amount", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc4_mod_destination: EnumParam::new("OSC 4 Mod Destination", ModDestination::Amplitude),
             // Pan
             osc1_pan: FloatParam::new(
                 "OSC 1 Pan",
