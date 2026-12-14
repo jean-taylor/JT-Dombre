@@ -25,6 +25,9 @@ pub const LOWER_ZONE_COUNT: usize = 3;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ControlSlot {
     Level,
+    SignalLevel,
+    Attack,
+    Release,
     Waveform,
     Pan,
     Detune,
