@@ -158,44 +158,58 @@ pub fn create_editor(
                     egui::ScrollArea::both()
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            // Keep the two module columns at a known width. If the host
-                            // window is smaller, scroll instead of squeezing the modules.
-                            ui.set_min_width(MODULE_WIDTH * 2.0 + s(8.0));
+                            // Reserve the complete oscillator rack as one rectangle.
+                            // The four module positions are then calculated from that
+                            // rectangle, not from egui's flowing column cursor.
+                            let module_width = MODULE_WIDTH;
+                            let module_height = s(MODULE_HEIGHT);
+                            let module_gap = s(8.0);
+                            let rack_size = egui::vec2(
+                                module_width * 2.0 + module_gap,
+                                module_height * 2.0 + module_gap,
+                            );
+                            ui.set_min_width(rack_size.x);
+                            let (rack, _) =
+                                ui.allocate_exact_size(rack_size, egui::Sense::hover());
+
+                            for index in 0..OSCILLATOR_COUNT {
+                                let column = index % 2;
+                                let row = index / 2;
+                                let origin = rack.min
+                                    + egui::vec2(
+                                        column as f32 * (module_width + module_gap),
+                                        row as f32 * (module_height + module_gap),
+                                    );
+                                let bounds = egui::Rect::from_min_size(
+                                    origin,
+                                    egui::vec2(module_width, module_height),
+                                );
+                                let (w, l, p, d, ph, oct, src, rate, amount, dest) =
+                                    oscillators[index];
+                                oscillator_section(
+                                    ui, bounds, index, w, l, p, d, ph, oct, src, rate,
+                                    amount, dest, setter, state,
+                                );
+                            }
+
+                            // The lower utility panels retain ordinary egui flow,
+                            // but they start only after the rack's full reserved area.
+                            ui.add_space(s(8.0));
                             ui.columns(2, |columns| {
-                        let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[0];
-                        oscillator_section(
-                            &mut columns[0], 0, w, l, p, d, ph, oct, src, rate, amount, dest, setter, state,
-                        );
-
-                        let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[1];
-                        oscillator_section(
-                            &mut columns[1], 1, w, l, p, d, ph, oct, src, rate, amount, dest, setter, state,
-                        );
-
-                        let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[2];
-                        oscillator_section(
-                            &mut columns[0], 2, w, l, p, d, ph, oct, src, rate, amount, dest, setter, state,
-                        );
-
-                        let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[3];
-                        oscillator_section(
-                            &mut columns[1], 3, w, l, p, d, ph, oct, src, rate, amount, dest, setter, state,
-                        );
-
-                        global_section(
-                            &mut columns[0],
-                            params.as_ref(),
-                            setter,
-                            state,
-                        );
-                        wav_sampler_panel(
-                            &mut columns[1],
-                            params.as_ref(),
-                            setter,
-                            state,
-                            &async_executor,
-                            &sample,
-                        );
+                                global_section(
+                                    &mut columns[0],
+                                    params.as_ref(),
+                                    setter,
+                                    state,
+                                );
+                                wav_sampler_panel(
+                                    &mut columns[1],
+                                    params.as_ref(),
+                                    setter,
+                                    state,
+                                    &async_executor,
+                                    &sample,
+                                );
                             });
                         });
                 });
@@ -220,6 +234,7 @@ fn dark_separator(ui: &mut egui::Ui) {
 
 fn oscillator_section(
     ui: &mut egui::Ui,
+    bounds: egui::Rect,
     index: usize,
     waveform: &EnumParam<Waveform>,
     level: &FloatParam,
@@ -258,11 +273,9 @@ fn oscillator_section(
         ],
     );
 
-    // Allocate the exact same footprint for every oscillator. Never derive
-    // module dimensions from the remaining width/height of the parent UI.
-    let module_size = egui::vec2(MODULE_WIDTH, s(MODULE_HEIGHT));
-    let (bounds, _) = ui.allocate_exact_size(module_size, egui::Sense::hover());
-
+    // The caller supplies this module's exact rectangle. All drawing and
+    // controls are positioned inside it; this renderer never advances the
+    // parent's layout cursor.
     ui.painter().rect_filled(bounds, s(3.0), MODULE);
     ui.painter().rect_stroke(
         bounds,
