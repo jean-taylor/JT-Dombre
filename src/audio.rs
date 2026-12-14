@@ -12,6 +12,7 @@ pub(crate) fn next_voice_sample(
     levels: [f32; OSCILLATOR_COUNT],
     pans: [f32; OSCILLATOR_COUNT],
     detunes: [f32; OSCILLATOR_COUNT],
+    octaves: [f32; OSCILLATOR_COUNT],
     phases: [f32; OSCILLATOR_COUNT],
     sample: Option<&SampleData>,
     sampler_level: f32,
@@ -58,8 +59,9 @@ pub(crate) fn next_voice_sample(
 
         // Detune is measured in cents.
         let detune_ratio = 2.0_f32.powf(detunes[index] / 1200.0);
+        let octave_ratio = 2.0_f32.powf(octaves[index]);
 
-        let frequency = base_frequency * detune_ratio;
+        let frequency = base_frequency * detune_ratio * octave_ratio;
 
         let phase_increment =
             (frequency / sample_rate).clamp(0.0, 0.49);
