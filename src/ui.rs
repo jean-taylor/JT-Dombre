@@ -337,6 +337,7 @@ pub fn create_editor(
                                 state,
                                 &async_executor,
                                 &sample,
+                                skin,
                             );
                         });
                 });
@@ -1433,6 +1434,50 @@ fn delay_time_control(
     ui.add_space(s(2.0));
 }
 
+
+/// Draws a centered two-state hardware switch inside its fixed sampler cell.
+/// Returns true only for a user click; parameter changes remain the caller's job.
+fn sampler_switch(ui: &mut egui::Ui, rect: egui::Rect, label: &str, enabled: bool) -> bool {
+    let response = ui.interact(rect, ui.make_persistent_id(("sampler-switch", label)), egui::Sense::click());
+    let painter = ui.painter();
+
+    painter.text(
+        egui::pos2(rect.center().x, rect.top() + s(8.0)),
+        egui::Align2::CENTER_CENTER,
+        label,
+        egui::FontId::proportional(s(7.0)),
+        ui.visuals().text_color(),
+    );
+
+    let switch_size = egui::vec2(s(39.0).min(rect.width() - s(8.0)), s(15.0));
+    let switch_rect = egui::Rect::from_center_size(
+        egui::pos2(rect.center().x, rect.center().y + s(6.0)),
+        switch_size,
+    );
+    let fill = if enabled { ui.visuals().selection.bg_fill } else { ui.visuals().widgets.inactive.bg_fill };
+    painter.rect_filled(
+        switch_rect.translate(egui::vec2(0.0, s(1.0))),
+        s(3.0),
+        egui::Color32::from_black_alpha(75),
+    );
+    painter.rect_filled(switch_rect, s(3.0), fill);
+    painter.rect_stroke(
+        switch_rect,
+        s(3.0),
+        egui::Stroke::new(s(0.8), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        switch_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        if enabled { "ON" } else { "OFF" },
+        egui::FontId::monospace(s(7.0)),
+        if enabled { ui.visuals().widgets.active.fg_stroke.color } else { ui.visuals().text_color() },
+    );
+
+    response.clicked()
+}
+
 fn sampler_module(
     ui: &mut egui::Ui,
     bounds: egui::Rect,
@@ -1441,6 +1486,7 @@ fn sampler_module(
     state: &mut EditorState,
     async_executor: &AsyncExecutor<crate::HybridSynth>,
     sample: &Arc<ArcSwapOption<crate::sampler::SampleData>>,
+    skin: &crate::ui_theme::SkinPalette,
 ) {
     // The sampler now has the same outer footprint as an oscillator module.
     // Its two five-cell control rows, reserved waveform display and three
@@ -1615,22 +1661,12 @@ fn sampler_module(
                 });
             }
             4 => {
-                ui.allocate_ui_at_rect(rect.shrink(s(2.0)), |cell_ui| {
-                    cell_ui.vertical_centered(|cell_ui| {
-                        cell_ui.label(
-                            egui::RichText::new("REVERSE")
-                                .strong()
-                                .size(s(7.0))
-                                .color(cell_ui.visuals().text_color()),
-                        );
-                        let mut enabled = params.sampler_reverse.value();
-                        if cell_ui.checkbox(&mut enabled, "ON").changed() {
-                            setter.begin_set_parameter(&params.sampler_reverse);
-                            setter.set_parameter(&params.sampler_reverse, enabled);
-                            setter.end_set_parameter(&params.sampler_reverse);
-                        }
-                    });
-                });
+                if sampler_switch(ui, rect, "REVERSE", params.sampler_reverse.value()) {
+                    let enabled = !params.sampler_reverse.value();
+                    setter.begin_set_parameter(&params.sampler_reverse);
+                    setter.set_parameter(&params.sampler_reverse, enabled);
+                    setter.end_set_parameter(&params.sampler_reverse);
+                }
             }
             _ => {}
         }
@@ -1647,22 +1683,12 @@ fn sampler_module(
         draw_cell(ui, rect);
 
         if column == 0 {
-            ui.allocate_ui_at_rect(rect.shrink(s(2.0)), |cell_ui| {
-                cell_ui.vertical_centered(|cell_ui| {
-                    cell_ui.label(
-                        egui::RichText::new("PHASE INVERT")
-                            .strong()
-                            .size(s(7.0))
-                            .color(cell_ui.visuals().text_color()),
-                    );
-                    let mut enabled = params.sampler_phase_invert.value();
-                    if cell_ui.checkbox(&mut enabled, "ON").changed() {
-                        setter.begin_set_parameter(&params.sampler_phase_invert);
-                        setter.set_parameter(&params.sampler_phase_invert, enabled);
-                        setter.end_set_parameter(&params.sampler_phase_invert);
-                    }
-                });
-            });
+            if sampler_switch(ui, rect, "PHASE INVERT", params.sampler_phase_invert.value()) {
+                let enabled = !params.sampler_phase_invert.value();
+                setter.begin_set_parameter(&params.sampler_phase_invert);
+                setter.set_parameter(&params.sampler_phase_invert, enabled);
+                setter.end_set_parameter(&params.sampler_phase_invert);
+            }
         }
         // Remaining four cells are deliberately reserved for future controls.
     }
@@ -1682,26 +1708,45 @@ fn sampler_module(
         egui::pos2(inner.left(), waveform_top),
         egui::vec2(inner.width(), waveform_height),
     );
-    ui.painter().rect_filled(
-        waveform_rect,
-        s(1.5),
-        ui.visuals().extreme_bg_color,
+    // A recessed, hardware-style screen. Its colors are explicit skin
+    // properties so each palette can give the display its own character.
+    let painter = ui.painter();
+    painter.rect_filled(
+        waveform_rect.translate(egui::vec2(s(1.5), s(2.0))),
+        s(3.0),
+        egui::Color32::from_black_alpha(95),
     );
-    ui.painter().rect_stroke(
+    painter.rect_filled(waveform_rect, s(3.0), skin.screen_bezel);
+    painter.rect_stroke(
         waveform_rect,
-        s(1.5),
-        egui::Stroke::new(
-            s(0.7),
-            ui.visuals().widgets.noninteractive.bg_stroke.color,
-        ),
+        s(3.0),
+        egui::Stroke::new(s(1.0), skin.knob_edge),
         egui::StrokeKind::Inside,
     );
-    ui.painter().text(
-        waveform_rect.center(),
+
+    let screen_rect = waveform_rect.shrink(s(4.0));
+    painter.rect_filled(screen_rect, s(1.5), skin.screen);
+    painter.rect_stroke(
+        screen_rect,
+        s(1.5),
+        egui::Stroke::new(s(0.8), skin.screen_ink),
+        egui::StrokeKind::Inside,
+    );
+    // Top-edge highlight and bottom-edge shade create a subtle inset effect.
+    painter.line_segment(
+        [screen_rect.left_top(), screen_rect.right_top()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+    painter.line_segment(
+        [screen_rect.left_bottom(), screen_rect.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.text(
+        screen_rect.center(),
         egui::Align2::CENTER_CENTER,
         "WAVEFORM DISPLAY",
-        egui::FontId::proportional(s(9.0)),
-        ui.visuals().text_color(),
+        egui::FontId::monospace(s(9.0)),
+        skin.screen_ink,
     );
 
     // Lower bays keep the same height and proportions as the oscillator,
