@@ -315,7 +315,7 @@ fn oscillator_section(
                             );
                             waveform_knob(cell_ui, waveform, setter, state, index);
                             cell_ui.label(
-                                egui::RichText::new(waveform.value().to_string())
+                                egui::RichText::new(waveform.value().label())
                                     .size(s(6.0)).color(INK),
                             );
                         });
