@@ -12,6 +12,100 @@ pub struct HybridSynthParams {
     #[persist = "editor-state"]
     pub editor_state: Arc<EguiState>,
 
+
+    // Independent four-band EQs. Gain controls are exposed to the host now;
+    // the dedicated in-plugin sliders will be added in a later UI milestone.
+    #[id = "osc1_eq_enabled"]
+    pub osc1_eq_enabled: BoolParam,
+    #[id = "osc1_eq_low"]
+    pub osc1_eq_low: FloatParam,
+    #[id = "osc1_eq_low_mid"]
+    pub osc1_eq_low_mid: FloatParam,
+    #[id = "osc1_eq_high_mid"]
+    pub osc1_eq_high_mid: FloatParam,
+    #[id = "osc1_eq_high"]
+    pub osc1_eq_high: FloatParam,
+    #[id = "osc2_eq_enabled"]
+    pub osc2_eq_enabled: BoolParam,
+    #[id = "osc2_eq_low"]
+    pub osc2_eq_low: FloatParam,
+    #[id = "osc2_eq_low_mid"]
+    pub osc2_eq_low_mid: FloatParam,
+    #[id = "osc2_eq_high_mid"]
+    pub osc2_eq_high_mid: FloatParam,
+    #[id = "osc2_eq_high"]
+    pub osc2_eq_high: FloatParam,
+    #[id = "osc3_eq_enabled"]
+    pub osc3_eq_enabled: BoolParam,
+    #[id = "osc3_eq_low"]
+    pub osc3_eq_low: FloatParam,
+    #[id = "osc3_eq_low_mid"]
+    pub osc3_eq_low_mid: FloatParam,
+    #[id = "osc3_eq_high_mid"]
+    pub osc3_eq_high_mid: FloatParam,
+    #[id = "osc3_eq_high"]
+    pub osc3_eq_high: FloatParam,
+    #[id = "osc4_eq_enabled"]
+    pub osc4_eq_enabled: BoolParam,
+    #[id = "osc4_eq_low"]
+    pub osc4_eq_low: FloatParam,
+    #[id = "osc4_eq_low_mid"]
+    pub osc4_eq_low_mid: FloatParam,
+    #[id = "osc4_eq_high_mid"]
+    pub osc4_eq_high_mid: FloatParam,
+    #[id = "osc4_eq_high"]
+    pub osc4_eq_high: FloatParam,
+    #[id = "sampler_eq_enabled"]
+    pub sampler_eq_enabled: BoolParam,
+    #[id = "sampler_eq_low"]
+    pub sampler_eq_low: FloatParam,
+    #[id = "sampler_eq_low_mid"]
+    pub sampler_eq_low_mid: FloatParam,
+    #[id = "sampler_eq_high_mid"]
+    pub sampler_eq_high_mid: FloatParam,
+    #[id = "sampler_eq_high"]
+    pub sampler_eq_high: FloatParam,
+    #[id = "pre_fx_eq_enabled"]
+    pub pre_fx_eq_enabled: BoolParam,
+    #[id = "pre_fx_eq_low"]
+    pub pre_fx_eq_low: FloatParam,
+    #[id = "pre_fx_eq_low_mid"]
+    pub pre_fx_eq_low_mid: FloatParam,
+    #[id = "pre_fx_eq_high_mid"]
+    pub pre_fx_eq_high_mid: FloatParam,
+    #[id = "pre_fx_eq_high"]
+    pub pre_fx_eq_high: FloatParam,
+    #[id = "delay_wet_eq_enabled"]
+    pub delay_wet_eq_enabled: BoolParam,
+    #[id = "delay_wet_eq_low"]
+    pub delay_wet_eq_low: FloatParam,
+    #[id = "delay_wet_eq_low_mid"]
+    pub delay_wet_eq_low_mid: FloatParam,
+    #[id = "delay_wet_eq_high_mid"]
+    pub delay_wet_eq_high_mid: FloatParam,
+    #[id = "delay_wet_eq_high"]
+    pub delay_wet_eq_high: FloatParam,
+    #[id = "reverb_wet_eq_enabled"]
+    pub reverb_wet_eq_enabled: BoolParam,
+    #[id = "reverb_wet_eq_low"]
+    pub reverb_wet_eq_low: FloatParam,
+    #[id = "reverb_wet_eq_low_mid"]
+    pub reverb_wet_eq_low_mid: FloatParam,
+    #[id = "reverb_wet_eq_high_mid"]
+    pub reverb_wet_eq_high_mid: FloatParam,
+    #[id = "reverb_wet_eq_high"]
+    pub reverb_wet_eq_high: FloatParam,
+    #[id = "master_out_eq_enabled"]
+    pub master_out_eq_enabled: BoolParam,
+    #[id = "master_out_eq_low"]
+    pub master_out_eq_low: FloatParam,
+    #[id = "master_out_eq_low_mid"]
+    pub master_out_eq_low_mid: FloatParam,
+    #[id = "master_out_eq_high_mid"]
+    pub master_out_eq_high_mid: FloatParam,
+    #[id = "master_out_eq_high"]
+    pub master_out_eq_high: FloatParam,
+
     // Global controls
     #[id = "gain"]
     pub gain: FloatParam,
@@ -229,6 +323,54 @@ impl Default for HybridSynthParams {
     fn default() -> Self {
         Self {
             editor_state: EguiState::from_size(720, 560),
+
+
+            // Four-band EQ defaults: neutral gains, enabled processing.
+            osc1_eq_low: FloatParam::new("OSC 1 EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc1_eq_low_mid: FloatParam::new("OSC 1 EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc1_eq_high_mid: FloatParam::new("OSC 1 EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc1_eq_high: FloatParam::new("OSC 1 EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc1_eq_enabled: BoolParam::new("OSC 1 EQ On", true),
+            osc2_eq_low: FloatParam::new("OSC 2 EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc2_eq_low_mid: FloatParam::new("OSC 2 EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc2_eq_high_mid: FloatParam::new("OSC 2 EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc2_eq_high: FloatParam::new("OSC 2 EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc2_eq_enabled: BoolParam::new("OSC 2 EQ On", true),
+            osc3_eq_low: FloatParam::new("OSC 3 EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc3_eq_low_mid: FloatParam::new("OSC 3 EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc3_eq_high_mid: FloatParam::new("OSC 3 EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc3_eq_high: FloatParam::new("OSC 3 EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc3_eq_enabled: BoolParam::new("OSC 3 EQ On", true),
+            osc4_eq_low: FloatParam::new("OSC 4 EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc4_eq_low_mid: FloatParam::new("OSC 4 EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc4_eq_high_mid: FloatParam::new("OSC 4 EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc4_eq_high: FloatParam::new("OSC 4 EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc4_eq_enabled: BoolParam::new("OSC 4 EQ On", true),
+            sampler_eq_low: FloatParam::new("Sampler EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            sampler_eq_low_mid: FloatParam::new("Sampler EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            sampler_eq_high_mid: FloatParam::new("Sampler EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            sampler_eq_high: FloatParam::new("Sampler EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            sampler_eq_enabled: BoolParam::new("Sampler EQ On", true),
+            pre_fx_eq_low: FloatParam::new("Pre-FX EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            pre_fx_eq_low_mid: FloatParam::new("Pre-FX EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            pre_fx_eq_high_mid: FloatParam::new("Pre-FX EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            pre_fx_eq_high: FloatParam::new("Pre-FX EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            pre_fx_eq_enabled: BoolParam::new("Pre-FX EQ On", true),
+            delay_wet_eq_low: FloatParam::new("Delay Wet EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            delay_wet_eq_low_mid: FloatParam::new("Delay Wet EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            delay_wet_eq_high_mid: FloatParam::new("Delay Wet EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            delay_wet_eq_high: FloatParam::new("Delay Wet EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            delay_wet_eq_enabled: BoolParam::new("Delay Wet EQ On", true),
+            reverb_wet_eq_low: FloatParam::new("Reverb Wet EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            reverb_wet_eq_low_mid: FloatParam::new("Reverb Wet EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            reverb_wet_eq_high_mid: FloatParam::new("Reverb Wet EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            reverb_wet_eq_high: FloatParam::new("Reverb Wet EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            reverb_wet_eq_enabled: BoolParam::new("Reverb Wet EQ On", true),
+            master_out_eq_low: FloatParam::new("Master Out EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            master_out_eq_low_mid: FloatParam::new("Master Out EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            master_out_eq_high_mid: FloatParam::new("Master Out EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            master_out_eq_high: FloatParam::new("Master Out EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            master_out_eq_enabled: BoolParam::new("Master Out EQ On", true),
 
             // Global controls
             gain: FloatParam::new(
