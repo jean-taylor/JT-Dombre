@@ -1,8 +1,7 @@
 
 use nih_plug::prelude::*;
 use nih_plug_egui::{create_egui_editor, egui};
-use std::sync::{Arc, atomic::{AtomicUsize, Ordering}, OnceLock};
-use std::{env, fs, path::PathBuf};
+use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 use arc_swap::ArcSwapOption;
 
 use crate::oscillator::Waveform;
@@ -18,7 +17,6 @@ use crate::OSCILLATOR_COUNT;
 
 const SKIN_NAMES: [&str; 5] = ["Default", "Jungle", "Copper", "Vintage", "Graphite"];
 static ACTIVE_SKIN: AtomicUsize = AtomicUsize::new(0);
-static SKIN_PREFERENCE_LOADED: OnceLock<()> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 struct SkinPalette {
@@ -124,45 +122,6 @@ impl SkinPalette {
     }
 }
 
-fn skin_settings_path() -> Option<PathBuf> {
-    env::var_os("APPDATA").map(PathBuf::from).map(|root| root.join("Dombre").join("settings.toml"))
-}
-
-fn skin_index_from_settings(contents: &str) -> Option<usize> {
-    let value = contents.lines().find_map(|line| {
-        let (key, value) = line.split_once('=')?;
-        (key.trim() == "skin").then(|| value.trim().trim_matches('"').to_ascii_lowercase())
-    })?;
-    SKIN_NAMES.iter().position(|name| name.to_ascii_lowercase() == value)
-}
-
-fn initialize_skin_preference() {
-    SKIN_PREFERENCE_LOADED.get_or_init(|| {
-        if let Some(path) = skin_settings_path() {
-            if let Ok(contents) = fs::read_to_string(path) {
-                if let Some(index) = skin_index_from_settings(&contents) {
-                    ACTIVE_SKIN.store(index, Ordering::Relaxed);
-                }
-            }
-        }
-    });
-}
-
-fn save_skin_preference(index: usize) {
-    if let Some(path) = skin_settings_path() {
-        if let Some(parent) = path.parent() {
-            if let Err(error) = fs::create_dir_all(parent) {
-                eprintln!("Dombré could not create settings folder: {error}");
-                return;
-            }
-        }
-        let skin = SKIN_NAMES[index % SKIN_NAMES.len()].to_ascii_lowercase();
-        if let Err(error) = fs::write(path, format!("skin = \"{skin}\"\n")) {
-            eprintln!("Dombré could not save skin preference: {error}");
-        }
-    }
-}
-
 fn current_skin_index() -> usize {
     ACTIVE_SKIN.load(Ordering::Relaxed) % SKIN_NAMES.len()
 }
@@ -171,8 +130,7 @@ fn current_palette() -> SkinPalette {
     SkinPalette::for_index(current_skin_index())
 }
 
-fn theme(ui: &egui::Ui) -> SkinPalette {
-    let _ = ui;
+fn theme() -> SkinPalette {
     current_palette()
 }
 
@@ -220,8 +178,6 @@ pub fn create_editor(
     async_executor: AsyncExecutor<crate::HybridSynth>,
     sample: Arc<ArcSwapOption<SampleData>>,
 ) -> Option<Box<dyn Editor>> {
-    initialize_skin_preference();
-
     create_egui_editor(
         params.editor_state.clone(),
         EditorState::default(),
@@ -255,12 +211,12 @@ pub fn create_editor(
                             egui::RichText::new("DOMBRÉ")
                                 .size(s(20.0))
                                 .strong()
-                                .color(theme(ui).ink),
+                                .color(theme().ink),
                         );
                         ui.label(
                             egui::RichText::new("by JT")
                                 .size(s(9.0))
-                                .color(theme(ui).ink),
+                                .color(theme().ink),
                         );
                     });
 
@@ -269,12 +225,11 @@ pub fn create_editor(
                             egui::RichText::new(format!("SKIN: {}", SKIN_NAMES[current_skin_index()]))
                                 .strong()
                                 .size(s(8.0))
-                                .color(theme(ui).ink),
+                                .color(theme().ink),
                         );
                         if ui.small_button("NEXT").clicked() {
                             let next = (current_skin_index() + 1) % SKIN_NAMES.len();
                             ACTIVE_SKIN.store(next, Ordering::Relaxed);
-                            save_skin_preference(next);
                         }
                     });
 
@@ -498,7 +453,7 @@ fn dark_separator(ui: &mut egui::Ui) {
             egui::pos2(rect.min.x, y),
             egui::pos2(rect.max.x, y),
         ],
-        egui::Stroke::new(s(1.0), theme(ui).knob_edge),
+        egui::Stroke::new(s(1.0), theme().knob_edge),
     );
 
     ui.add_space(s(2.0));
@@ -548,11 +503,11 @@ fn oscillator_section(
     // The caller supplies this module's exact rectangle. All drawing and
     // controls are positioned inside it; this renderer never advances the
     // parent's layout cursor.
-    ui.painter().rect_filled(bounds, s(3.0), theme(ui).module);
+    ui.painter().rect_filled(bounds, s(3.0), theme().module);
     ui.painter().rect_stroke(
         bounds,
         s(3.0),
-        egui::Stroke::new(s(1.0), theme(ui).knob_edge),
+        egui::Stroke::new(s(1.0), theme().knob_edge),
         egui::StrokeKind::Inside,
     );
 
@@ -573,7 +528,7 @@ fn oscillator_section(
         egui::Align2::LEFT_CENTER,
         format!("OSC {}", index + 1),
         egui::FontId::proportional(s(11.0)),
-        theme(ui).ink,
+        theme().ink,
     );
 
     let base = index * 4;
@@ -587,12 +542,12 @@ fn oscillator_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            theme(ui).cell,
+            theme().cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), theme(ui).cell_border),
+            egui::Stroke::new(s(0.5), theme().cell_border),
         egui::StrokeKind::Inside,
         );
 
@@ -610,12 +565,12 @@ fn oscillator_section(
                         cell_ui.vertical_centered(|cell_ui| {
                             cell_ui.label(
                                 egui::RichText::new("WAVE")
-                                    .strong().size(s(7.5)).color(theme(ui).ink),
+                                    .strong().size(s(7.5)).color(theme().ink),
                             );
                             waveform_knob(cell_ui, waveform, setter, state, index);
                             cell_ui.label(
                                 egui::RichText::new(waveform.value().label())
-                                    .size(s(6.0)).color(theme(ui).ink),
+                                    .size(s(6.0)).color(theme().ink),
                             );
                         });
                     }
@@ -673,7 +628,7 @@ fn oscillator_section(
             ui.painter().rect_stroke(
                 rect,
                 s(1.5),
-                egui::Stroke::new(s(0.5), theme(ui).cell_border),
+                egui::Stroke::new(s(0.5), theme().cell_border),
             egui::StrokeKind::Inside,
             );
 
@@ -690,7 +645,7 @@ fn oscillator_section(
                 egui::Align2::CENTER_CENTER,
                 label,
                 egui::FontId::proportional(s(8.0)),
-                theme(ui).cell_text,
+                theme().cell_text,
             );
         }
     }
@@ -717,7 +672,7 @@ fn destination_knob(
             egui::RichText::new("DEST")
                 .strong()
                 .size(s(7.5))
-                .color(theme(ui).ink),
+                .color(theme().ink),
         );
 
         let (rect, response) = ui.allocate_exact_size(
@@ -732,18 +687,18 @@ fn destination_knob(
             let direction = egui::vec2(angle.cos(), angle.sin());
             painter.line_segment(
                 [center + direction * s(16.0), center + direction * s(19.0)],
-                egui::Stroke::new(s(1.2), if tick == current_index { theme(ui).accent } else { theme(ui).ink }),
+                egui::Stroke::new(s(1.2), if tick == current_index { theme().accent } else { theme().ink }),
             );
         }
 
-        painter.circle_filled(center + egui::vec2(s(1.0), s(1.5)), s(12.5), theme(ui).knob_shadow);
-        painter.circle_filled(center, s(12.5), theme(ui).knob);
-        painter.circle_stroke(center, s(12.5), egui::Stroke::new(s(1.0), theme(ui).knob_edge));
+        painter.circle_filled(center + egui::vec2(s(1.0), s(1.5)), s(12.5), theme().knob_shadow);
+        painter.circle_filled(center, s(12.5), theme().knob);
+        painter.circle_stroke(center, s(12.5), egui::Stroke::new(s(1.0), theme().knob_edge));
 
         let angle = (-135.0 + current_index as f32 * 90.0).to_radians();
         let direction = egui::vec2(angle.cos(), angle.sin());
-        painter.line_segment([center, center + direction * s(9.0)], egui::Stroke::new(s(1.5), theme(ui).ink));
-        painter.circle_filled(center, s(1.5), theme(ui).ink);
+        painter.line_segment([center, center + direction * s(9.0)], egui::Stroke::new(s(1.5), theme().ink));
+        painter.circle_filled(center, s(1.5), theme().ink);
 
         if response.drag_started_by(egui::PointerButton::Primary) {
             if let Some(pointer) = response.interact_pointer_pos() {
@@ -781,7 +736,7 @@ fn destination_knob(
         ui.label(
             egui::RichText::new(current.label())
                 .size(s(6.0))
-                .color(theme(ui).ink),
+                .color(theme().ink),
         );
     });
 }
@@ -795,11 +750,11 @@ fn global_section(
 ) {
     // Global uses the same five-cell control row and three lower bays as
     // an oscillator, but only one upper row is needed here.
-    ui.painter().rect_filled(bounds, s(3.0), theme(ui).module);
+    ui.painter().rect_filled(bounds, s(3.0), theme().module);
     ui.painter().rect_stroke(
         bounds,
         s(3.0),
-        egui::Stroke::new(s(1.0), theme(ui).knob_edge),
+        egui::Stroke::new(s(1.0), theme().knob_edge),
         egui::StrokeKind::Inside,
     );
 
@@ -815,7 +770,7 @@ fn global_section(
         egui::Align2::LEFT_CENTER,
         "GLOBAL — PRE-FX",
         egui::FontId::proportional(s(11.0)),
-        theme(ui).ink,
+        theme().ink,
     );
 
     // Five equal cells with the same width, gap, and height as an OSC row.
@@ -846,12 +801,12 @@ fn global_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            theme(ui).cell,
+            theme().cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), theme(ui).cell_border),
+            egui::Stroke::new(s(0.5), theme().cell_border),
             egui::StrokeKind::Inside,
         );
 
@@ -896,7 +851,7 @@ fn global_section(
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), theme(ui).cell_border),
+            egui::Stroke::new(s(0.5), theme().cell_border),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -904,7 +859,7 @@ fn global_section(
             egui::Align2::CENTER_CENTER,
             *label,
             egui::FontId::proportional(s(8.0)),
-            theme(ui).cell_text,
+            theme().cell_text,
         );
     }
 }
@@ -920,11 +875,11 @@ fn saturation_section(
     // Saturation shares Global's compact five-cell row and three lower bays.
     // Only the Drive and Mix parameters exist today; all other cells remain
     // reserved for later saturation and multiband features.
-    ui.painter().rect_filled(bounds, s(3.0), theme(ui).module);
+    ui.painter().rect_filled(bounds, s(3.0), theme().module);
     ui.painter().rect_stroke(
         bounds,
         s(3.0),
-        egui::Stroke::new(s(1.0), theme(ui).knob_edge),
+        egui::Stroke::new(s(1.0), theme().knob_edge),
         egui::StrokeKind::Inside,
     );
 
@@ -938,7 +893,7 @@ fn saturation_section(
 
     let enabled = params.drive_enabled.value();
     let button_text = if enabled { "ON" } else { "OFF" };
-    let button_color = if enabled { theme(ui).accent } else { theme(ui).disabled };
+    let button_color = if enabled { theme().accent } else { theme().disabled };
 
     ui.allocate_ui_at_rect(header_rect, |header_ui| {
         header_ui.horizontal(|header_ui| {
@@ -946,7 +901,7 @@ fn saturation_section(
                 egui::RichText::new("SATURATION")
                     .strong()
                     .size(s(11.0))
-                    .color(theme(ui).ink),
+                    .color(theme().ink),
             );
 
             header_ui.with_layout(
@@ -957,7 +912,7 @@ fn saturation_section(
                             egui::RichText::new(button_text)
                                 .strong()
                                 .size(s(8.0))
-                                .color(theme(ui).button_text),
+                                .color(theme().button_text),
                         )
                         .fill(button_color),
                     ).clicked() {
@@ -997,12 +952,12 @@ fn saturation_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            theme(ui).cell,
+            theme().cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), theme(ui).cell_border),
+            egui::Stroke::new(s(0.5), theme().cell_border),
             egui::StrokeKind::Inside,
         );
 
@@ -1046,7 +1001,7 @@ fn saturation_section(
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), theme(ui).cell_border),
+            egui::Stroke::new(s(0.5), theme().cell_border),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -1054,7 +1009,7 @@ fn saturation_section(
             egui::Align2::CENTER_CENTER,
             *label,
             egui::FontId::proportional(s(8.0)),
-            theme(ui).cell_text,
+            theme().cell_text,
         );
     }
 }
@@ -1073,11 +1028,11 @@ where
     F: FnMut(&mut egui::Ui, usize),
 {
     // Shared five-cell / three-bay shell used by the compact effects modules.
-    ui.painter().rect_filled(bounds, s(3.0), theme(ui).module);
+    ui.painter().rect_filled(bounds, s(3.0), theme().module);
     ui.painter().rect_stroke(
         bounds,
         s(3.0),
-        egui::Stroke::new(s(1.0), theme(ui).knob_edge),
+        egui::Stroke::new(s(1.0), theme().knob_edge),
         egui::StrokeKind::Inside,
     );
 
@@ -1089,7 +1044,7 @@ where
         egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
     );
     let button_text = if enabled { "ON" } else { "OFF" };
-    let button_color = if enabled { theme(ui).accent } else { theme(ui).disabled };
+    let button_color = if enabled { theme().accent } else { theme().disabled };
 
     ui.allocate_ui_at_rect(header_rect, |header_ui| {
         header_ui.horizontal(|header_ui| {
@@ -1097,7 +1052,7 @@ where
                 egui::RichText::new(title)
                     .strong()
                     .size(s(11.0))
-                    .color(theme(ui).ink),
+                    .color(theme().ink),
             );
             header_ui.with_layout(
                 egui::Layout::right_to_left(egui::Align::Center),
@@ -1107,7 +1062,7 @@ where
                             egui::RichText::new(button_text)
                                 .strong()
                                 .size(s(8.0))
-                                .color(theme(ui).button_text),
+                                .color(theme().button_text),
                         )
                         .fill(button_color),
                     ).clicked() {
@@ -1139,12 +1094,12 @@ where
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            theme(ui).cell,
+            theme().cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), theme(ui).cell_border),
+            egui::Stroke::new(s(0.5), theme().cell_border),
             egui::StrokeKind::Inside,
         );
         ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
@@ -1179,7 +1134,7 @@ where
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), theme(ui).cell_border),
+            egui::Stroke::new(s(0.5), theme().cell_border),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -1187,7 +1142,7 @@ where
             egui::Align2::CENTER_CENTER,
             *label,
             egui::FontId::proportional(s(8.0)),
-            theme(ui).cell_text,
+            theme().cell_text,
         );
     }
 }
@@ -1263,11 +1218,11 @@ fn delay_section(
 fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
     // Empty module scaffold for future master output, expander and EQ work.
     // It intentionally has no live parameters or DSP connections yet.
-    ui.painter().rect_filled(bounds, s(3.0), theme(ui).module);
+    ui.painter().rect_filled(bounds, s(3.0), theme().module);
     ui.painter().rect_stroke(
         bounds,
         s(3.0),
-        egui::Stroke::new(s(1.0), theme(ui).knob_edge),
+        egui::Stroke::new(s(1.0), theme().knob_edge),
         egui::StrokeKind::Inside,
     );
 
@@ -1281,7 +1236,7 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
             egui::RichText::new("MASTER OUT")
                 .strong()
                 .size(s(11.0))
-                .color(theme(ui).ink),
+                .color(theme().ink),
         );
     });
 
@@ -1303,11 +1258,11 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
             ),
             egui::vec2(cell_width, row_rect.height()),
         );
-        ui.painter().rect_filled(rect, s(1.5), theme(ui).cell);
+        ui.painter().rect_filled(rect, s(1.5), theme().cell);
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), theme(ui).cell_border),
+            egui::Stroke::new(s(0.5), theme().cell_border),
             egui::StrokeKind::Inside,
         );
     }
@@ -1334,7 +1289,7 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), theme(ui).cell_border),
+            egui::Stroke::new(s(0.5), theme().cell_border),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -1342,7 +1297,7 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
             egui::Align2::CENTER_CENTER,
             *label,
             egui::FontId::proportional(s(8.0)),
-            theme(ui).cell_text,
+            theme().cell_text,
         );
     }
 }
@@ -1355,8 +1310,8 @@ fn effect_frame<R>(
     content: impl FnOnce(&mut egui::Ui) -> R,
 ) {
     egui::Frame::group(ui.style())
-        .fill(theme(ui).module)
-        .stroke(egui::Stroke::new(s(1.0), theme(ui).knob_edge))
+        .fill(theme().module)
+        .stroke(egui::Stroke::new(s(1.0), theme().knob_edge))
         .inner_margin(egui::Margin::same(sm(4)))
         .show(ui, |ui| {
             ui.set_width(s(170.0));
@@ -1366,14 +1321,14 @@ fn effect_frame<R>(
                     egui::RichText::new(title)
                         .strong()
                         .size(s(8.0))
-                        .color(theme(ui).ink),
+                        .color(theme().ink),
                 );
 
                 let button_text = if enabled { "ON" } else { "OFF" };
                 let button_color = if enabled {
-                    theme(ui).accent
+                    theme().accent
                 } else {
-                    theme(ui).disabled
+                    theme().disabled
                 };
 
                 if ui.add(
@@ -1381,7 +1336,7 @@ fn effect_frame<R>(
                         egui::RichText::new(button_text)
                             .strong()
                             .size(s(8.0))
-                            .color(theme(ui).button_text),
+                            .color(theme().button_text),
                     )
                     .fill(button_color),
                 ).clicked() {
@@ -1559,7 +1514,7 @@ fn delay_time_control(
             egui::RichText::new("TIME")
                 .strong()
                 .size(s(7.5))
-                .color(theme(ui).ink),
+                .color(theme().ink),
         );
 
         if ui.button(
@@ -1587,15 +1542,15 @@ fn wav_sampler_panel(
     sample: &Arc<ArcSwapOption<crate::sampler::SampleData>>,
 ) {
     egui::Frame::group(ui.style())
-        .fill(theme(ui).module)
-        .stroke(egui::Stroke::new(s(1.0), theme(ui).knob_edge))
+        .fill(theme().module)
+        .stroke(egui::Stroke::new(s(1.0), theme().knob_edge))
         .inner_margin(egui::Margin::same(sm(5)))
         .show(ui, |ui| {
             ui.label(
                 egui::RichText::new("WAV")
                     .strong()
                     .size(s(11.0))
-                    .color(theme(ui).ink),
+                    .color(theme().ink),
             );
 
             ui.add_space(s(5.0));
@@ -1608,7 +1563,7 @@ fn wav_sampler_panel(
                     egui::RichText::new("SAMPLER")
                         .strong()
                         .size(s(10.0))
-                        .color(theme(ui).ink),
+                        .color(theme().ink),
                 );
 
                 ui.add_space(s(8.0));
@@ -1631,7 +1586,7 @@ fn wav_sampler_panel(
                 ui.label(
                     egui::RichText::new(display_name)
                         .size(s(8.0))
-                        .color(theme(ui).ink),
+                        .color(theme().ink),
                 )
                 .on_hover_text(sample_name);
 
@@ -1781,7 +1736,7 @@ fn float_knob(
             egui::RichText::new(label)
                 .strong()
                 .size(s(7.5))
-                .color(theme(ui).ink),
+                .color(theme().ink),
         );
 
         let (rect, response) = ui.allocate_exact_size(
@@ -1814,21 +1769,21 @@ fn float_knob(
                 [inner, outer],
                 egui::Stroke::new(
                     s(if tick % 5 == 0 { 1.5 } else { 0.8 }),
-                    theme(ui).ink,
+                    theme().ink,
                 ),
             );
         }
 
         painter.circle_filled(
             center + egui::vec2(s(1.0), s(1.5)),
-            s(12.5),            theme(ui).knob_shadow,
+            s(12.5),            theme().knob_shadow,
         );
 
-        painter.circle_filled(center, s(12.5), theme(ui).knob);
+        painter.circle_filled(center, s(12.5), theme().knob);
 
         painter.circle_stroke(            center,
             s(12.5),
-            egui::Stroke::new(s(1.0), theme(ui).knob_edge),
+            egui::Stroke::new(s(1.0), theme().knob_edge),
         );
 
         painter.circle_stroke(
@@ -1836,7 +1791,7 @@ fn float_knob(
             s(10.0),
             egui::Stroke::new(
                 s(0.7),
-                theme(ui).knob_highlight,
+                theme().knob_highlight,
             ),
         );
 
@@ -1850,10 +1805,10 @@ fn float_knob(
                 center,
                 center + direction * s(9.0),
             ],
-            egui::Stroke::new(s(1.5), theme(ui).ink),
+            egui::Stroke::new(s(1.5), theme().ink),
         );
 
-        painter.circle_filled(center, s(1.5), theme(ui).ink);
+        painter.circle_filled(center, s(1.5), theme().ink);
 
         if response.drag_started_by(egui::PointerButton::Primary) {
             if let Some(pointer) = response.interact_pointer_pos() {
@@ -1911,13 +1866,13 @@ fn float_knob(
             egui::RichText::new(value_text)
                 .strong()
                 .size(s(8.0))
-                .color(theme(ui).ink),
+                .color(theme().ink),
         );
 
         ui.label(
             egui::RichText::new(scale_hint)
                 .size(s(6.0))
-                .color(theme(ui).ink),
+                .color(theme().ink),
         );
     });
 }
@@ -1954,7 +1909,7 @@ fn waveform_knob(
             ],
             egui::Stroke::new(
                 s(1.3),
-                if index == current_index { theme(ui).accent } else { theme(ui).ink },
+                if index == current_index { theme().accent } else { theme().ink },
             ),
         );
     }
@@ -1962,15 +1917,15 @@ fn waveform_knob(
     painter.circle_filled(
         center + egui::vec2(s(1.0), s(1.0)),
         radius,
-        theme(ui).knob_shadow,
+        theme().knob_shadow,
     );
 
-    painter.circle_filled(center, radius, theme(ui).knob);
+    painter.circle_filled(center, radius, theme().knob);
 
     painter.circle_stroke(
         center,
         radius,
-        egui::Stroke::new(s(1.0), theme(ui).knob_edge),
+        egui::Stroke::new(s(1.0), theme().knob_edge),
     );
 
     let angle =
@@ -1983,7 +1938,7 @@ fn waveform_knob(
             center,
             center + direction * s(8.0),
         ],
-        egui::Stroke::new(s(1.5), theme(ui).ink),
+        egui::Stroke::new(s(1.5), theme().ink),
     );
 
     if response.drag_started_by(egui::PointerButton::Primary) {
@@ -2095,6 +2050,6 @@ fn waveform_knob(
         egui::RichText::new(current.label())
             .strong()
             .size(s(8.0))
-            .color(theme(ui).ink),
+            .color(theme().ink),
     );
 }
