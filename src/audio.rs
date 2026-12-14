@@ -1,5 +1,6 @@
 
 use crate::oscillator::Waveform;
+use crate::modulator::{self, ModDestination};
 use crate::sampler::SampleData;
 use crate::voice::Voice;
 use crate::OSCILLATOR_COUNT;
@@ -14,6 +15,10 @@ pub(crate) fn next_voice_sample(
     detunes: [f32; OSCILLATOR_COUNT],
     octaves: [f32; OSCILLATOR_COUNT],
     phases: [f32; OSCILLATOR_COUNT],
+    mod_sources: [f32; OSCILLATOR_COUNT],
+    mod_rates: [f32; OSCILLATOR_COUNT],
+    mod_amounts: [f32; OSCILLATOR_COUNT],
+    mod_destinations: [ModDestination; OSCILLATOR_COUNT],
     sample: Option<&SampleData>,
     sampler_level: f32,
     sampler_phase_invert: bool,
@@ -57,27 +62,50 @@ pub(crate) fn next_voice_sample(
             continue;
         }
 
-        // Detune is measured in cents.
+        // Generate one combined modulation signal from four distinct curves.
+        let modulation = modulator::signal(
+            voice.modulation_phases[index],
+            mod_sources[index],
+        );
+        let amount = mod_amounts[index].clamp(0.0, 1.0);
+
+        // Detune is measured in cents. Frequency modulation spans up to +/- 2 octaves.
         let detune_ratio = 2.0_f32.powf(detunes[index] / 1200.0);
         let octave_ratio = 2.0_f32.powf(octaves[index]);
+        let modulation_frequency = if mod_destinations[index] == ModDestination::Frequency {
+            2.0_f32.powf(modulation * amount * 2.0)
+        } else {
+            1.0
+        };
+        let frequency = base_frequency * detune_ratio * octave_ratio * modulation_frequency;
+        let phase_increment = (frequency / sample_rate).clamp(0.0, 0.49);
 
-        let frequency = base_frequency * detune_ratio * octave_ratio;
-
-        let phase_increment =
-            (frequency / sample_rate).clamp(0.0, 0.49);
-
-        // Phase control offsets the oscillator's waveform position.
+        // Phase destination offsets the oscillator position by up to half a cycle.
         let phase_offset = (phases[index] / 360.0).rem_euclid(1.0);
+        let modulation_phase_offset = if mod_destinations[index] == ModDestination::Phase {
+            modulation * amount * 0.5
+        } else {
+            0.0
+        };
+        let playback_phase = (
+            voice.phases[index] + phase_offset + modulation_phase_offset
+        ).rem_euclid(1.0);
 
-        let playback_phase =
-            (voice.phases[index] + phase_offset).rem_euclid(1.0);
+        let mut oscillator = waveforms[index].sample(playback_phase, phase_increment);
 
-        let oscillator = waveforms[index].sample(
-            playback_phase,
-            phase_increment,
-        );
+        // Wave Shape adds a moving, polarity-sensitive contour to the raw waveform.
+        if mod_destinations[index] == ModDestination::WaveShape {
+            oscillator = (
+                oscillator + modulation * amount * (1.0 - oscillator.abs())
+            ).clamp(-1.0, 1.0);
+        }
 
-        let signal = oscillator * levels[index];
+        let amplitude_gain = if mod_destinations[index] == ModDestination::Amplitude {
+            (1.0 + modulation * amount).clamp(0.0, 2.0)
+        } else {
+            1.0
+        };
+        let signal = oscillator * levels[index] * amplitude_gain;
 
         // Linear panning.
         let pan = (pans[index] / 100.0).clamp(-1.0, 1.0);
@@ -88,8 +116,10 @@ pub(crate) fn next_voice_sample(
         left += signal * left_gain;
         right += signal * right_gain;
 
-        // Advance only active oscillators.
+        // Advance oscillator and its independent modulation clock.
         voice.phases[index] += phase_increment;
+        voice.modulation_phases[index] += mod_rates[index].clamp(0.05, 20.0) / sample_rate.max(1.0);
+        voice.modulation_phases[index] = voice.modulation_phases[index].rem_euclid(1.0);
 
         if voice.phases[index] >= 1.0 {
             voice.phases[index] -= 1.0;
