@@ -481,14 +481,106 @@ fn oscillator_section(
                 Some(LowerBay::Reserved) | None => "RESERVED",
             };
 
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                label,
-                egui::FontId::proportional(s(8.0)),
-                ui.visuals().text_color(),
-            );
+            if zone == 2 && index == 0 {
+                osc1_eq_bay(ui, rect, params, setter);
+            } else {
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    label,
+                    egui::FontId::proportional(s(8.0)),
+                    ui.visuals().text_color(),
+                );
+            }
         }
+    }
+}
+
+fn osc1_eq_bay(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+) {
+    // First live EQ bay: OSC 1 is the template that will be copied to the
+    // other eight instances after its size and interaction are validated.
+    let enabled = params.osc1_eq_enabled.value();
+    let top = egui::Rect::from_min_size(
+        rect.min + egui::vec2(s(3.0), s(2.0)),
+        egui::vec2((rect.width() - s(6.0)).max(0.0), s(13.0)),
+    );
+    ui.allocate_ui_at_rect(top, |header| {
+        header.horizontal_centered(|header| {
+            header.label(
+                egui::RichText::new("4-BAND EQ")
+                    .strong()
+                    .size(s(7.0)),
+            );
+            let button = egui::Button::new(
+                egui::RichText::new(if enabled { "ON" } else { "OFF" })
+                    .strong()
+                    .size(s(6.5)),
+            );
+            if header.add(button).clicked() {
+                setter.begin_set_parameter(&params.osc1_eq_enabled);
+                setter.set_parameter(&params.osc1_eq_enabled, !enabled);
+                setter.end_set_parameter(&params.osc1_eq_enabled);
+            }
+        });
+    });
+
+    let bands = [
+        (&params.osc1_eq_low, "100", "LS"),
+        (&params.osc1_eq_low_mid, "500", "LM"),
+        (&params.osc1_eq_high_mid, "2k", "HM"),
+        (&params.osc1_eq_high, "8k", "HS"),
+    ];
+    let content_top = rect.top() + s(17.0);
+    let content_height = (rect.bottom() - content_top - s(2.0)).max(s(12.0));
+    let band_width = (rect.width() - s(8.0)) / 4.0;
+
+    for (index, (param, frequency, label)) in bands.iter().enumerate() {
+        let band_rect = egui::Rect::from_min_size(
+            egui::pos2(
+                rect.left() + s(4.0) + index as f32 * band_width,
+                content_top,
+            ),
+            egui::vec2(band_width, content_height),
+        );
+        ui.allocate_ui_at_rect(band_rect, |band_ui| {
+            band_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+            band_ui.vertical_centered(|band_ui| {
+                band_ui.label(
+                    egui::RichText::new(*frequency)
+                        .size(s(5.5))
+                        .color(band_ui.visuals().text_color()),
+                );
+                let mut value = param.value();
+                let slider_height = (content_height - s(22.0)).max(s(8.0));
+                let response = band_ui.add_sized(
+                    egui::vec2((band_width - s(2.0)).max(s(8.0)), slider_height),
+                    egui::Slider::new(&mut value, -12.0..=12.0)
+                        .vertical()
+                        .show_value(false),
+                );
+                if response.changed() {
+                    setter.begin_set_parameter(param);
+                    setter.set_parameter(param, value);
+                    setter.end_set_parameter(param);
+                }
+                band_ui.label(
+                    egui::RichText::new(format!("{:+.0}", param.value()))
+                        .size(s(6.0))
+                        .color(band_ui.visuals().text_color()),
+                );
+                band_ui.label(
+                    egui::RichText::new(*label)
+                        .strong()
+                        .size(s(5.5))
+                        .color(band_ui.visuals().text_color()),
+                );
+            });
+        });
     }
 }
 
