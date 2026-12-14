@@ -13,6 +13,69 @@ pub const UPPER_CELL_COUNT: usize = UPPER_COLUMNS * UPPER_ROWS;
 /// envelope 1, envelope 2, and the four-band EQ (or other vertical controls).
 pub const LOWER_ZONE_COUNT: usize = 3;
 
+/// Semantic control identifiers are deliberately separate from parameter
+/// objects. A blueprint says *where* a control belongs; the UI renderer later
+/// decides how that control is connected to a plugin parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlSlot {
+    Level,
+    Waveform,
+    Pan,
+    Detune,
+    Phase,
+    Octave,
+    ModSource,
+    ModRate,
+    ModAmount,
+    ModDestination,
+    SamplerStart,
+    SamplerReverse,
+    SamplerTranspose,
+    SamplerPhaseInvert,
+    Reserved,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LowerBay {
+    EnvelopeOne,
+    EnvelopeTwo,
+    FourBandEq,
+    VerticalControls,
+    Reserved,
+}
+
+/// One module's fixed assignment of controls to the 20 upper cells and three
+/// lower bays. None means intentionally empty, not "available for packing".
+#[derive(Debug, Clone, Copy)]
+pub struct ModuleBlueprint {
+    pub upper: [Option<ControlSlot>; UPPER_CELL_COUNT],
+    pub lower: [LowerBay; LOWER_ZONE_COUNT],
+}
+
+impl ModuleBlueprint {
+    pub const fn new(
+        upper: [Option<ControlSlot>; UPPER_CELL_COUNT],
+        lower: [LowerBay; LOWER_ZONE_COUNT],
+    ) -> Self {
+        Self { upper, lower }
+    }
+
+    pub const fn control_at(self, cell: GridCell) -> Option<ControlSlot> {
+        match cell.index() {
+            Some(index) => self.upper[index],
+            None => None,
+        }
+    }
+
+    pub const fn lower_at(self, zone: usize) -> Option<LowerBay> {
+        if zone < LOWER_ZONE_COUNT {
+            Some(self.lower[zone])
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GridCell {
     pub row: usize,
@@ -53,14 +116,15 @@ pub struct ModuleGeometry {
 
 impl ModuleGeometry {
     pub fn upper_cell(self, cell: GridCell) -> Option<egui::Rect> {
-        let index = cell.index()?;
-        let _ = index;
+        cell.index()?;
 
         let inner = self.inner_rect();
         let upper_top = inner.top() + self.header_height;
+        let available_height = (inner.height() - self.header_height - self.inner_gap).max(0.0);
+        let upper_height = self.upper_height.min(available_height);
         let upper = egui::Rect::from_min_size(
             egui::pos2(inner.left(), upper_top),
-            egui::vec2(inner.width(), self.upper_height),
+            egui::vec2(inner.width(), upper_height),
         );
 
         Some(split_grid(
@@ -79,7 +143,9 @@ impl ModuleGeometry {
         }
 
         let inner = self.inner_rect();
-        let lower_top = inner.top() + self.header_height + self.upper_height + self.inner_gap;
+        let available_height = (inner.height() - self.header_height - self.inner_gap).max(0.0);
+        let upper_height = self.upper_height.min(available_height);
+        let lower_top = inner.top() + self.header_height + upper_height + self.inner_gap;
         let lower = egui::Rect::from_min_max(
             egui::pos2(inner.left(), lower_top),
             inner.max,
