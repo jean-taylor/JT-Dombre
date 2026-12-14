@@ -572,7 +572,7 @@ fn global_section(
     // Match one oscillator grid row: five equal cells, identical gaps and
     // cell height. The final two cells remain visibly reserved.
     let row_top = inner.top() + header_height;
-    let row_height = s(MODULE_GRID_HEIGHT / 4.0);
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
     let row_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), row_top),
         egui::vec2(inner.width(), row_height),
