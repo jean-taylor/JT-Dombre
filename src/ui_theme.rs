@@ -115,7 +115,15 @@ pub(crate) fn load_external_skins()->Vec<LoadedSkin>{
     let mut folders:Vec<PathBuf>=entries.filter_map(Result::ok).filter_map(|e|{
         e.file_type().ok().filter(|t|t.is_dir()).map(|_|e.path())
     }).collect();
-    folders.sort();
+    folders.sort_by(|a, b| {
+        let a_name = a.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let b_name = b.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        match (a_name.eq_ignore_ascii_case("Default"), b_name.eq_ignore_ascii_case("Default")) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => a_name.cmp(b_name),
+        }
+    });
     let mut loaded=Vec::new();
     for folder in folders{
         let folder_name=folder.file_name().and_then(|s|s.to_str()).unwrap_or("Skin");
