@@ -19,6 +19,8 @@ hound = "3.5"
 # Native file picker
 rfd = "0.15.4"
 
+dirs = "6.0"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
