@@ -131,17 +131,14 @@ pub fn create_editor(
                                     setter,
                                     state,
                                 ),
-                                1 => {
-                                    ui.set_width(MODULE_WIDTH);
-                                    wav_sampler_panel(
-                                        ui,
-                                        params.as_ref(),
-                                        setter,
-                                        state,
-                                        &async_executor,
-                                        &sample,
-                                    );
-                                }
+                                1 => sampler_module(
+                                    ui,
+                                    params.as_ref(),
+                                    setter,
+                                    state,
+                                    &async_executor,
+                                    &sample,
+                                ),
                                 2 => effects_page(
                                     ui,
                                     params.as_ref(),
@@ -222,6 +219,179 @@ fn oscillator_page(
             ui, bounds, index, w, l, p, d, ph, oct, src, rate,
             amount, dest, setter, state,
         );
+    }
+}
+
+
+fn sampler_module(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+    async_executor: &AsyncExecutor<crate::HybridSynth>,
+    sample: &Arc<ArcSwapOption<SampleData>>,
+) {
+    let bounds = egui::Rect::from_min_size(
+        ui.cursor().min,
+        egui::vec2(MODULE_WIDTH, s(MODULE_HEIGHT)),
+    );
+    let (allocated, _) = ui.allocate_exact_size(bounds.size(), egui::Sense::hover());
+    let bounds = egui::Rect::from_min_size(allocated.min, allocated.size());
+
+    ui.painter().rect_filled(bounds, s(3.0), MODULE);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), KNOB_EDGE),
+        egui::StrokeKind::Inside,
+    );
+
+    let geometry = ModuleGeometry {
+        bounds,
+        header_height: s(MODULE_HEADER_HEIGHT),
+        upper_height: s(MODULE_GRID_HEIGHT),
+        inner_gap: s(6.0),
+        cell_gap: egui::vec2(s(1.0), s(1.0)),
+    };
+
+    ui.painter().text(
+        egui::pos2(bounds.left() + s(8.0), bounds.top() + s(12.0)),
+        egui::Align2::LEFT_CENTER,
+        "SAMPLER",
+        egui::FontId::proportional(s(11.0)),
+        INK,
+    );
+
+    let sample_guard = sample.load();
+    let sample_name = sample_guard
+        .as_ref()
+        .map(|loaded| loaded.name.as_str())
+        .unwrap_or("NO SAMPLE LOADED");
+    let display_name = if sample_name.len() > 25 {
+        format!("{}...", &sample_name[..22])
+    } else {
+        sample_name.to_string()
+    };
+    let sample_loaded = sample_guard.is_some();
+
+    for cell_index in 0..UPPER_CELL_COUNT {
+        let cell = GridCell::from_index(cell_index).expect("valid sampler cell");
+        let rect = geometry.upper_cell(cell).expect("valid sampler cell rect");
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            egui::Color32::from_rgb(170, 175, 174),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::StrokeKind::Inside,
+        );
+
+        match cell_index {
+            0 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                float_knob(
+                    cell_ui, &params.sampler_level, setter, state, 30,
+                    "LEVEL", 0.0, 100.0, 100.0,
+                    "%", "0  50  100", 1.0,
+                );
+            }),
+            1 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                float_knob(
+                    cell_ui, &params.sampler_start_offset, setter, state, 31,
+                    "START", 0.0, 100.0, 0.0,
+                    "%", "0  50  100", 1.0,
+                );
+            }),
+            2 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                float_knob(
+                    cell_ui, &params.sampler_transpose, setter, state, 32,
+                    "TRANSPOSE", -12.0, 12.0, 0.0,
+                    " st", "-12  0  +12", 1.0,
+                );
+            }),
+            3 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                float_knob(
+                    cell_ui, &params.sampler_octave, setter, state, 33,
+                    "OCTAVE", -4.0, 4.0, 0.0,
+                    " oct", "-4  0  +4", 1.0,
+                );
+            }),
+            4 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.vertical_centered(|cell_ui| {
+                    let mut invert = params.sampler_phase_invert.value();
+                    if cell_ui.checkbox(&mut invert, "PHASE").changed() {
+                        setter.begin_set_parameter(&params.sampler_phase_invert);
+                        setter.set_parameter(&params.sampler_phase_invert, invert);
+                        setter.end_set_parameter(&params.sampler_phase_invert);
+                    }
+                    let mut reverse = params.sampler_reverse.value();
+                    if cell_ui.checkbox(&mut reverse, "REVERSE").changed() {
+                        setter.begin_set_parameter(&params.sampler_reverse);
+                        setter.set_parameter(&params.sampler_reverse, reverse);
+                        setter.end_set_parameter(&params.sampler_reverse);
+                    }
+                });
+            }),
+            5 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.vertical_centered(|cell_ui| {
+                    cell_ui.label(
+                        egui::RichText::new(display_name.as_str())
+                            .size(s(7.0))
+                            .color(INK),
+                    ).on_hover_text(sample_name);
+                });
+            }),
+            6 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.vertical_centered(|cell_ui| {
+                    if cell_ui.button("LOAD WAV").clicked() {
+                        let executor = async_executor.clone();
+                        std::thread::spawn(move || {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .add_filter("WAV audio", &["wav"])
+                                .pick_file()
+                            {
+                                match SamplerTask::load_wav(&path) {
+                                    Ok(task) => executor.execute_background(task),
+                                    Err(error) => eprintln!("Dombre: {error}"),
+                                }
+                            }
+                        });
+                    }
+                    if cell_ui.add_enabled(sample_loaded, egui::Button::new("REMOVE")).clicked() {
+                        sample.store(None);
+                    }
+                });
+            }),
+            _ => {}
+        }
+    }
+
+    drop(sample_guard);
+
+    for zone in 0..3 {
+        if let Some(rect) = geometry.lower_zone(zone) {
+            ui.painter().rect_filled(
+                rect,
+                s(1.5),
+                egui::Color32::from_rgb(160, 166, 165),
+            );
+            ui.painter().rect_stroke(
+                rect,
+                s(1.5),
+                egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+                egui::StrokeKind::Inside,
+            );
+            let label = ["ADSR 1", "ADSR 2", "4-BAND EQ"][zone];
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                label,
+                egui::FontId::proportional(s(8.0)),
+                egui::Color32::from_rgb(75, 80, 80),
+            );
+        }
     }
 }
 
