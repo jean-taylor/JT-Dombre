@@ -66,6 +66,19 @@ pub struct HybridSynthParams {
     #[id = "osc4_level"]
     pub osc4_level: FloatParam,
 
+    // Oscillator octave controls
+    #[id = "osc1_octave"]
+    pub osc1_octave: FloatParam,
+
+    #[id = "osc2_octave"]
+    pub osc2_octave: FloatParam,
+
+    #[id = "osc3_octave"]
+    pub osc3_octave: FloatParam,
+
+    #[id = "osc4_octave"]
+    pub osc4_octave: FloatParam,
+
     // OSC 1
     #[id = "osc1_pan"]
     pub osc1_pan: FloatParam,
@@ -302,6 +315,12 @@ impl Default for HybridSynthParams {
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_smoother(SmoothingStyle::Linear(10.0)),
+
+            // Octave
+            osc1_octave: FloatParam::new("OSC 1 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
+            osc2_octave: FloatParam::new("OSC 2 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
+            osc3_octave: FloatParam::new("OSC 3 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
+            osc4_octave: FloatParam::new("OSC 4 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
 
             // Pan
             osc1_pan: FloatParam::new(
