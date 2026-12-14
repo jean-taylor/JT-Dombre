@@ -209,7 +209,7 @@ pub fn create_editor(
                             );
                             let global_rect = egui::Rect::from_min_size(
                                 utility_origin,
-                                egui::vec2(module_width, s(230.0)),
+                                egui::vec2(module_width, s(172.0)),
                             );
                             let sampler_rect = egui::Rect::from_min_size(
                                 egui::pos2(
@@ -619,11 +619,16 @@ fn global_section(
         }
     }
 
-    // Same three equal lower bays as the oscillator module template.
-    let lower_top = row_rect.bottom() + cell_gap;
-    let lower_rect = egui::Rect::from_min_max(
+    // Match the oscillator module's vertical gap and lower-bay height.
+    // The Global panel has only one upper row, so its overall footprint is
+    // shorter, but the ADSR/EQ bays retain the same proportions as the OSC bays.
+    let lower_top = row_rect.bottom() + s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), lower_top),
-        inner.max,
+        egui::vec2(inner.width(), lower_height),
     );
     let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
     let labels = ["ADSR 1", "ADSR 2", "4-BAND EQ"];
