@@ -121,39 +121,39 @@ pub fn create_editor(
                     dark_separator(ui);
                     ui.add_space(s(5.0));
 
-                    egui::ScrollArea::vertical()
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            match state.active_tab {
-                                0 => oscillator_page(
-                                    ui,
-                                    params.as_ref(),
-                                    setter,
-                                    state,
-                                ),
-                                1 => sampler_module(
-                                    ui,
-                                    params.as_ref(),
-                                    setter,
-                                    state,
-                                    &async_executor,
-                                    &sample,
-                                ),
-                                2 => effects_page(
-                                    ui,
-                                    params.as_ref(),
-                                    setter,
-                                    state,
-                                ),
-                                3 => master_page(
-                                    ui,
-                                    params.as_ref(),
-                                    setter,
-                                    state,
-                                ),
-                                _ => state.active_tab = 0,
-                            }
-                        });
+                    // The four pages have fixed footprints sized for the editor.
+                    // Render directly in the remaining panel area: wrapping these
+                    // custom-painted modules in a ScrollArea can give the scroll
+                    // content an empty viewport in some plugin hosts.
+                    match state.active_tab {
+                        0 => oscillator_page(
+                            ui,
+                            params.as_ref(),
+                            setter,
+                            state,
+                        ),
+                        1 => sampler_module(
+                            ui,
+                            params.as_ref(),
+                            setter,
+                            state,
+                            &async_executor,
+                            &sample,
+                        ),
+                        2 => effects_page(
+                            ui,
+                            params.as_ref(),
+                            setter,
+                            state,
+                        ),
+                        3 => master_page(
+                            ui,
+                            params.as_ref(),
+                            setter,
+                            state,
+                        ),
+                        _ => state.active_tab = 0,
+                    }
                 });
         },
     )
@@ -1323,7 +1323,7 @@ fn float_knob(
         ui.label(
             egui::RichText::new(label)
                 .strong()
-                .size(s(7.5))
+                .size(s(8.0))
                 .color(INK),
         );
 
