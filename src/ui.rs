@@ -178,7 +178,6 @@ pub fn create_editor(
                             setter,
                             state,
                         );
-
                         wav_sampler_panel(
                             &mut columns[1],
                             params.as_ref(),
@@ -203,7 +202,6 @@ fn dark_separator(ui: &mut egui::Ui) {
             egui::pos2(rect.max.x, y),
         ],
         egui::Stroke::new(s(1.0), KNOB_EDGE),
-    egui::StrokeKind::Inside,
     );
 
     ui.add_space(s(2.0));
@@ -257,6 +255,7 @@ fn oscillator_section(
         bounds,
         s(3.0),
         egui::Stroke::new(s(1.0), KNOB_EDGE),
+        egui::StrokeKind::Inside,
     );
 
     let geometry = ModuleGeometry {
@@ -337,8 +336,7 @@ fn oscillator_section(
                         "PHASE", 0.0, 360.0, 0.0,
                         "°", "0  180  360", 1.0,
                     ),
-                    ControlSlot::Octave => float_knob(
-                        cell_ui, octave, setter, state, 34 + index,
+                    ControlSlot::Octave => float_knob(                        cell_ui, octave, setter, state, 34 + index,
                         "OCT", -4.0, 4.0, 0.0,
                         " oct", "-4  0  +4", 1.0,
                     ),
@@ -498,7 +496,6 @@ fn global_section(
                 });
         });
 }
-
 fn effect_frame<R>(
     ui: &mut egui::Ui,
     title: &str,
@@ -657,8 +654,7 @@ fn drive_panel(
                     "%", "0  50  100", 1.0,
                 );
             });
-        },
-    );
+        },    );
 }
 
 fn compressor_panel(
@@ -817,8 +813,7 @@ fn wav_sampler_panel(
 
                     if ui
                         .add_enabled(
-                            sample_loaded,
-                            egui::Button::new("REMOVE SAMPLE"),
+                            sample_loaded,                            egui::Button::new("REMOVE SAMPLE"),
                         )
                         .clicked()
                     {
@@ -977,8 +972,7 @@ fn float_knob(
 
         painter.circle_filled(
             center + egui::vec2(s(1.0), s(1.5)),
-            s(12.5),
-            egui::Color32::from_gray(95),
+            s(12.5),            egui::Color32::from_gray(95),
         );
 
         painter.circle_filled(center, s(12.5), KNOB);
@@ -1138,121 +1132,3 @@ fn waveform_knob(
 
     painter.line_segment(
         [
-            center,
-            center + direction * s(8.0),
-        ],
-        egui::Stroke::new(s(1.5), INK),
-    );
-
-    if response.drag_started_by(egui::PointerButton::Primary) {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let offset = pointer - center;
-
-            state.drag_start_index[oscillator_index] = current_index;
-            state.drag_start_pointer[oscillator_index] = pointer;
-            state.drag_start_angle[oscillator_index] =
-                offset.y.atan2(offset.x);
-
-            state.drag_mode[oscillator_index] =
-                if offset.length() >= s(12.0) { 1 } else { 0 };
-
-            state.drag_active[oscillator_index] = true;
-
-            setter.begin_set_parameter(param);
-        }
-    }
-
-    if response.dragged_by(egui::PointerButton::Primary) {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let start_index =
-                state.drag_start_index[oscillator_index];
-
-            let start_pointer =
-                state.drag_start_pointer[oscillator_index];
-
-            let delta = pointer - start_pointer;
-
-            if state.drag_mode[oscillator_index] == 0
-                && delta.length() >= s(2.0)
-            {
-                state.drag_mode[oscillator_index] =
-                    if delta.x.abs() > delta.y.abs() { 2 } else { 3 };
-            }
-
-            let steps = match state.drag_mode[oscillator_index] {
-                1 => {
-                    let offset = pointer - center;
-                    let current_angle = offset.y.atan2(offset.x);
-
-                    let mut angle_delta =
-                        current_angle
-                        - state.drag_start_angle[oscillator_index];
-
-                    while angle_delta > std::f32::consts::PI {
-                        angle_delta -= std::f32::consts::TAU;
-                    }
-
-                    while angle_delta < -std::f32::consts::PI {
-                        angle_delta += std::f32::consts::TAU;
-                    }
-
-                    (angle_delta / std::f32::consts::FRAC_PI_2).round()
-                        as i32
-                }
-                2 => (delta.x / s(15.0)).round() as i32,
-                3 => (-delta.y / s(15.0)).round() as i32,
-                _ => 0,
-            };
-
-            let index =
-                (start_index as i32 + steps).rem_euclid(4) as usize;
-
-            let new_waveform = Waveform::from_index(index);
-
-            if param.value() != new_waveform {
-                setter.set_parameter(param, new_waveform);
-            }
-        }
-    }
-
-    if response.drag_stopped_by(egui::PointerButton::Primary) {
-        if state.drag_active[oscillator_index] {
-            setter.end_set_parameter(param);
-            state.drag_active[oscillator_index] = false;
-            state.drag_mode[oscillator_index] = 0;
-        }
-    }
-
-    if response.hovered() {
-        let scroll = ui.input(|input| input.raw_scroll_delta.y);
-
-        if scroll.abs() > 0.0 {
-            let next_index = if scroll > 0.0 {
-                (current_index + 1) % 4
-            } else {
-                (current_index + 3) % 4
-            };
-
-            setter.begin_set_parameter(param);
-            setter.set_parameter(param, Waveform::from_index(next_index));
-            setter.end_set_parameter(param);
-        }
-    }
-
-    if response.double_clicked_by(egui::PointerButton::Primary) {
-        setter.begin_set_parameter(param);
-        setter.set_parameter(param, Waveform::Saw);
-        setter.end_set_parameter(param);
-    }
-
-    response.on_hover_text(
-        "Drag or use the wheel to change waveform. Double-click resets to Saw.",
-    );
-
-    ui.label(
-        egui::RichText::new(current.label())
-            .strong()
-            .size(s(8.0))
-            .color(INK),
-    );
-}
