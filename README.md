@@ -44,6 +44,29 @@ The current A15 development branch builds on the A14 sound engine and includes:
 
 The sampler currently plays one-shot samples; it does not have loop mode. Individual oscillator filters and dual ADSR envelopes are not implemented yet.
 
+## Editor skins
+
+The A16 editor includes fourteen built-in colour skins:
+
+1. **Default** — neutral light hardware panel.
+2. **Jungle** — deep foliage green with muted lime accents.
+3. **Copper** — dark umber, warm metal, and copper accents.
+4. **Vintage** — olive-grey surfaces and aged brass.
+5. **Graphite** — industrial charcoal and cool steel.
+6. **Cyberpunk** — near-black violet surfaces with neon magenta.
+7. **Cyan & Anthracite** — charcoal surfaces with bright cyan accents.
+8. **Biscuit & Chocolate** — warm beige panels with dark chocolate-brown lettering.
+9. **Nebula** — deep space blue, lavender controls, and plasma violet.
+10. **Signal Pop** — high-contrast navy, bright white, and hot pink.
+11. **Studio Hardware** — generic rack-equipment styling with dark steel and amber accents.
+12. **Arctic Glass** — pale blue-grey surfaces and deep navy lettering.
+13. **Royal Plum** — aubergine surfaces and soft rose-gold accents.
+14. **Desert Dusk** — sand, terracotta, and blue-grey tones.
+
+The selector currently changes the skin for the active editor session only; the choice resets to Default when the editor is recreated. A few skins also select egui's built-in monospace font family, while the others use the proportional family. Custom font files, user-imported textures, preset-linked palettes, and persistent skin preferences are not implemented yet.
+
+Skin changes are intended to affect appearance only. They must not alter module geometry, parameter behaviour, or audio processing.
+
 ## AI-assisted development disclosure
 
 AI tools have been used as assistants during development of Dombré. Their role has included helping with code drafting, refactoring, technical research, debugging, and explaining implementation options.
