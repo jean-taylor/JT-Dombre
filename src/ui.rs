@@ -208,7 +208,7 @@ pub fn create_editor(
 
                             let global_rect = egui::Rect::from_min_size(
                                 reserved_utility_row.min,
-                                egui::vec2(module_width, utility_height),
+                                egui::vec2(module_width, module_height),
                             );
                             let sampler_rect = egui::Rect::from_min_size(
                                 egui::pos2(
@@ -218,14 +218,13 @@ pub fn create_editor(
                                 egui::vec2(module_width, utility_height),
                             );
 
-                            ui.allocate_ui_at_rect(global_rect, |panel_ui| {
-                                global_section(
-                                    panel_ui,
-                                    params.as_ref(),
-                                    setter,
-                                    state,
-                                );
-                            });
+                            global_section(
+                                ui,
+                                global_rect,
+                                params.as_ref(),
+                                setter,
+                                state,
+                            );
                             ui.allocate_ui_at_rect(sampler_rect, |panel_ui| {
                                 wav_sampler_panel(
                                     panel_ui,
@@ -541,71 +540,122 @@ fn destination_knob(
 
 fn global_section(
     ui: &mut egui::Ui,
+    bounds: egui::Rect,
     params: &HybridSynthParams,
     setter: &ParamSetter,
     state: &mut EditorState,
 ) {
-    egui::Frame::group(ui.style())
-        .fill(MODULE)
-        .stroke(egui::Stroke::new(s(1.0), KNOB_EDGE))
-        .inner_margin(egui::Margin::same(sm(5)))
-        .show(ui, |ui| {
-            ui.label(
-                egui::RichText::new("GLOBAL")
-                    .strong()
-                    .size(s(11.0))
-                    .color(INK),
-            );
+    // Global is the pre-FX signal stage. Its footprint and fixed grid match
+    // the oscillator modules; the FX processors remain separate modules.
+    let blueprint = ModuleBlueprint::new(
+        [
+            Some(ControlSlot::SignalLevel),
+            Some(ControlSlot::Attack),
+            Some(ControlSlot::Release),
+            None, None,
+            None, None, None, None, None,
+            None, None, None, None, None,
+            None, None, None, None, None,
+        ],
+        [
+            LowerBay::Reserved,
+            LowerBay::Reserved,
+            LowerBay::Reserved,
+        ],
+    );
 
-            ui.add_space(s(5.0));
-            dark_separator(ui);
+    ui.painter().rect_filled(bounds, s(3.0), MODULE);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), KNOB_EDGE),
+        egui::StrokeKind::Inside,
+    );
 
-            ui.columns(3, |columns| {
-                float_knob(
-                    &mut columns[0], &params.gain, setter, state,
-                    16, "OUTPUT", -36.0, 6.0, -12.0,
-                    "dB", "-36  0  +6", 1.0,
-                );
+    let geometry = ModuleGeometry {
+        bounds,
+        header_height: s(MODULE_HEADER_HEIGHT),
+        upper_height: s(MODULE_GRID_HEIGHT),
+        inner_gap: s(6.0),
+        cell_gap: egui::vec2(s(1.0), s(1.0)),
+    };
 
-                float_knob(
-                    &mut columns[1], &params.attack, setter, state,
-                    17, "ATTACK", 1.0, 1000.0, 5.0,
-                    "ms", "1  500  1000", 1.0,
-                );
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(bounds.left() + s(8.0), bounds.top() + s(3.0)),
+        egui::vec2((bounds.width() - s(16.0)).max(0.0), s(18.0)),
+    );
+    ui.painter().text(
+        header_rect.left_center(),
+        egui::Align2::LEFT_CENTER,
+        "GLOBAL",
+        egui::FontId::proportional(s(11.0)),
+        INK,
+    );
 
-                float_knob(
-                    &mut columns[2], &params.release, setter, state,
-                    18, "RELEASE", 5.0, 3000.0, 120.0,
-                    "ms", "5  1500  3000", 1.0,
-                );
+    for cell_index in 0..UPPER_CELL_COUNT {
+        let cell = GridCell::from_index(cell_index).expect("valid global cell");
+        let rect = geometry.upper_cell(cell).expect("valid upper cell");
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            egui::Color32::from_rgb(170, 175, 174),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::StrokeKind::Inside,
+        );
+
+        if let Some(slot) = blueprint.control_at(cell) {
+            ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                match slot {
+                    ControlSlot::SignalLevel => float_knob(
+                        cell_ui, &params.gain, setter, state, 16,
+                        "SIGNAL LEVEL", -36.0, 6.0, -12.0,
+                        " dB", "-36  0  +6", 1.0,
+                    ),
+                    ControlSlot::Attack => float_knob(
+                        cell_ui, &params.attack, setter, state, 17,
+                        "ATTACK", 1.0, 1000.0, 5.0,
+                        " ms", "1  500  1000", 1.0,
+                    ),
+                    ControlSlot::Release => float_knob(
+                        cell_ui, &params.release, setter, state, 18,
+                        "RELEASE", 5.0, 3000.0, 120.0,
+                        " ms", "5  1500  3000", 1.0,
+                    ),
+                    _ => {}
+                }
             });
+        }
+    }
 
-            ui.add_space(s(5.0));
-            dark_separator(ui);
-
-            ui.label(
-                egui::RichText::new("GLOBAL FX")
-                    .strong()
-                    .size(s(9.0))
-                    .color(INK),
+    for zone in 0..3 {
+        if let Some(rect) = geometry.lower_zone(zone) {
+            ui.painter().rect_filled(
+                rect,
+                s(1.5),
+                egui::Color32::from_rgb(160, 166, 165),
             );
-
-            ui.add_space(s(3.0));
-
-            egui::Grid::new("dombre_fx_grid")
-                .num_columns(2)
-                .spacing(egui::vec2(s(5.0), s(5.0)))
-                .show(ui, |ui| {
-                    reverb_panel(ui, params, setter, state);
-                    delay_panel(ui, params, setter, state);
-                    ui.end_row();
-
-                    drive_panel(ui, params, setter, state);
-                    compressor_panel(ui, params, setter, state);
-                    ui.end_row();
-                });
-        });
+            ui.painter().rect_stroke(
+                rect,
+                s(1.5),
+                egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+                egui::StrokeKind::Inside,
+            );
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "RESERVED",
+                egui::FontId::proportional(s(8.0)),
+                egui::Color32::from_rgb(75, 80, 80),
+            );
+        }
+    }
 }
+
 fn effect_frame<R>(
     ui: &mut egui::Ui,    title: &str,
     enabled: bool,
