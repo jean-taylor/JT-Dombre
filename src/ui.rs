@@ -545,6 +545,7 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
     let content_height = (rect.bottom() - content_top - s(1.0)).max(s(12.0));
     let band_width = (rect.width() - s(8.0)) / 4.0;
     for (index, (param, frequency, label)) in bands.iter().enumerate() {
+        let param = *param;
         let band_rect = egui::Rect::from_min_size(
             egui::pos2(rect.left() + s(4.0) + index as f32 * band_width, content_top),
             egui::vec2(band_width, content_height));
