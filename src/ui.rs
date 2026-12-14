@@ -39,6 +39,9 @@ struct EditorState {
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
 
+    // Active page is editor-only state; audio parameters remain shared.
+    active_tab: usize,
+
     // 20 oscillator knobs, 12 modulation knobs, 3 global, 12 FX, 4 sampler.
     knob_start_value: [f32; 50],
     knob_start_pointer: [egui::Pos2; 50],
@@ -53,6 +56,7 @@ impl Default for EditorState {
             drag_start_angle: [0.0; OSCILLATOR_COUNT],
             drag_mode: [0; OSCILLATOR_COUNT],
             drag_active: [false; OSCILLATOR_COUNT],
+            active_tab: 0,
             knob_start_value: [0.0; 50],
             knob_start_pointer: [egui::Pos2::ZERO; 50],
             knob_active: [false; 50],
@@ -79,12 +83,9 @@ pub fn create_editor(
                         .inner_margin(egui::Margin::same(sm(6))),
                 )
                 .show(egui_ctx, |ui| {
-                    ui.spacing_mut().item_spacing =
-                        egui::vec2(s(8.0), s(3.0));
-                    ui.spacing_mut().button_padding =
-                        egui::vec2(s(8.0), s(4.0));
-                    ui.spacing_mut().interact_size =
-                        egui::vec2(s(40.0), s(18.0));
+                    ui.spacing_mut().item_spacing = egui::vec2(s(5.0), s(3.0));
+                    ui.spacing_mut().button_padding = egui::vec2(s(6.0), s(3.0));
+                    ui.spacing_mut().interact_size = egui::vec2(s(40.0), s(18.0));
 
                     ui.vertical_centered(|ui| {
                         ui.label(
@@ -104,142 +105,241 @@ pub fn create_editor(
                     dark_separator(ui);
                     ui.add_space(s(4.0));
 
-                    let oscillators = [
-                        (
-                            &params.osc1_waveform,
-                            &params.osc1_level,
-                            &params.osc1_pan,
-                            &params.osc1_detune,
-                            &params.osc1_phase,
-                            &params.osc1_octave,
-                            &params.osc1_mod_source,
-                            &params.osc1_mod_rate,
-                            &params.osc1_mod_amount,
-                            &params.osc1_mod_destination,
-                        ),
-                        (
-                            &params.osc2_waveform,
-                            &params.osc2_level,
-                            &params.osc2_pan,
-                            &params.osc2_detune,
-                            &params.osc2_phase,
-                            &params.osc2_octave,
-                            &params.osc2_mod_source,
-                            &params.osc2_mod_rate,
-                            &params.osc2_mod_amount,
-                            &params.osc2_mod_destination,
-                        ),
-                        (
-                            &params.osc3_waveform,
-                            &params.osc3_level,
-                            &params.osc3_pan,
-                            &params.osc3_detune,
-                            &params.osc3_phase,
-                            &params.osc3_octave,
-                            &params.osc3_mod_source,
-                            &params.osc3_mod_rate,
-                            &params.osc3_mod_amount,
-                            &params.osc3_mod_destination,
-                        ),
-                        (
-                            &params.osc4_waveform,
-                            &params.osc4_level,
-                            &params.osc4_pan,
-                            &params.osc4_detune,
-                            &params.osc4_phase,
-                            &params.osc4_octave,
-                            &params.osc4_mod_source,
-                            &params.osc4_mod_rate,
-                            &params.osc4_mod_amount,
-                            &params.osc4_mod_destination,
-                        ),
-                    ];
+                    let tabs = ["OSC", "SAMPLER", "FX", "MASTER"];
+                    ui.horizontal_centered(|ui| {
+                        for (index, label) in tabs.iter().enumerate() {
+                            if ui
+                                .selectable_label(state.active_tab == index, *label)
+                                .clicked()
+                            {
+                                state.active_tab = index;
+                            }
+                        }
+                    });
 
-                    egui::ScrollArea::both()
+                    ui.add_space(s(3.0));
+                    dark_separator(ui);
+                    ui.add_space(s(5.0));
+
+                    egui::ScrollArea::vertical()
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            // Reserve the complete oscillator rack as one rectangle.
-                            // The four module positions are then calculated from that
-                            // rectangle, not from egui's flowing column cursor.
-                            let module_width = MODULE_WIDTH;
-                            let module_height = s(MODULE_HEIGHT);
-                            let module_gap = s(8.0);
-                            let rack_size = egui::vec2(
-                                module_width * 2.0 + module_gap,
-                                module_height * 2.0 + module_gap,
-                            );
-                            ui.set_min_width(rack_size.x);
-                            let (rack, _) =
-                                ui.allocate_exact_size(rack_size, egui::Sense::hover());
-
-                            for index in 0..OSCILLATOR_COUNT {
-                                let column = index % 2;
-                                let row = index / 2;
-                                let origin = rack.min
-                                    + egui::vec2(
-                                        column as f32 * (module_width + module_gap),
-                                        row as f32 * (module_height + module_gap),
+                            match state.active_tab {
+                                0 => oscillator_page(
+                                    ui,
+                                    params.as_ref(),
+                                    setter,
+                                    state,
+                                ),
+                                1 => {
+                                    ui.set_width(MODULE_WIDTH);
+                                    wav_sampler_panel(
+                                        ui,
+                                        params.as_ref(),
+                                        setter,
+                                        state,
+                                        &async_executor,
+                                        &sample,
                                     );
-                                let bounds = egui::Rect::from_min_size(
-                                    origin,
-                                    egui::vec2(module_width, module_height),
-                                );
-                                let (w, l, p, d, ph, oct, src, rate, amount, dest) =
-                                    oscillators[index];
-                                oscillator_section(
-                                    ui, bounds, index, w, l, p, d, ph, oct, src, rate,
-                                    amount, dest, setter, state,
-                                );
+                                }
+                                2 => effects_page(
+                                    ui,
+                                    params.as_ref(),
+                                    setter,
+                                    state,
+                                ),
+                                3 => master_page(
+                                    ui,
+                                    params.as_ref(),
+                                    setter,
+                                    state,
+                                ),
+                                _ => state.active_tab = 0,
                             }
-
-                            // Reserve a second fixed row for the utility panels.
-                            // Place each panel in its own rectangle instead of using
-                            // columns(), whose child layout can restart at the row origin.
-                            let utility_gap = s(8.0);
-                            let utility_height = s(480.0);
-                            ui.add_space(utility_gap);
-                            let (reserved_utility_row, _) = ui.allocate_exact_size(
-                                egui::vec2(
-                                    module_width * 2.0 + module_gap,
-                                    utility_height,
-                                ),
-                                egui::Sense::hover(),
-                            );
-
-                            let global_rect = egui::Rect::from_min_size(
-                                reserved_utility_row.min,
-                                egui::vec2(module_width, utility_height),
-                            );
-                            let sampler_rect = egui::Rect::from_min_size(
-                                egui::pos2(
-                                    reserved_utility_row.left() + module_width + module_gap,
-                                    reserved_utility_row.top(),
-                                ),
-                                egui::vec2(module_width, utility_height),
-                            );
-
-                            ui.allocate_ui_at_rect(global_rect, |panel_ui| {
-                                global_section(
-                                    panel_ui,
-                                    params.as_ref(),
-                                    setter,
-                                    state,
-                                );
-                            });
-                            ui.allocate_ui_at_rect(sampler_rect, |panel_ui| {
-                                wav_sampler_panel(
-                                    panel_ui,
-                                    params.as_ref(),
-                                    setter,
-                                    state,
-                                    &async_executor,
-                                    &sample,
-                                );
-                            });
                         });
                 });
         },
     )
+}
+
+fn oscillator_page(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    let oscillators = [
+        (
+            &params.osc1_waveform, &params.osc1_level, &params.osc1_pan,
+            &params.osc1_detune, &params.osc1_phase, &params.osc1_octave,
+            &params.osc1_mod_source, &params.osc1_mod_rate,
+            &params.osc1_mod_amount, &params.osc1_mod_destination,
+        ),
+        (
+            &params.osc2_waveform, &params.osc2_level, &params.osc2_pan,
+            &params.osc2_detune, &params.osc2_phase, &params.osc2_octave,
+            &params.osc2_mod_source, &params.osc2_mod_rate,
+            &params.osc2_mod_amount, &params.osc2_mod_destination,
+        ),
+        (
+            &params.osc3_waveform, &params.osc3_level, &params.osc3_pan,
+            &params.osc3_detune, &params.osc3_phase, &params.osc3_octave,
+            &params.osc3_mod_source, &params.osc3_mod_rate,
+            &params.osc3_mod_amount, &params.osc3_mod_destination,
+        ),
+        (
+            &params.osc4_waveform, &params.osc4_level, &params.osc4_pan,
+            &params.osc4_detune, &params.osc4_phase, &params.osc4_octave,
+            &params.osc4_mod_source, &params.osc4_mod_rate,
+            &params.osc4_mod_amount, &params.osc4_mod_destination,
+        ),
+    ];
+
+    let module_width = MODULE_WIDTH;
+    let module_height = s(MODULE_HEIGHT);
+    let module_gap = s(8.0);
+    let rack_size = egui::vec2(
+        module_width * 2.0 + module_gap,
+        module_height * 2.0 + module_gap,
+    );
+    ui.set_min_width(rack_size.x);
+    let (rack, _) = ui.allocate_exact_size(rack_size, egui::Sense::hover());
+
+    for index in 0..OSCILLATOR_COUNT {
+        let column = index % 2;
+        let row = index / 2;
+        let origin = rack.min
+            + egui::vec2(
+                column as f32 * (module_width + module_gap),
+                row as f32 * (module_height + module_gap),
+            );
+        let bounds = egui::Rect::from_min_size(
+            origin,
+            egui::vec2(module_width, module_height),
+        );
+        let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[index];
+        oscillator_section(
+            ui, bounds, index, w, l, p, d, ph, oct, src, rate,
+            amount, dest, setter, state,
+        );
+    }
+}
+
+fn effects_page(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    ui.set_min_width(MODULE_WIDTH * 2.0 + s(8.0));
+    ui.columns(2, |columns| {
+        reverb_panel(&mut columns[0], params, setter, state);
+        delay_panel(&mut columns[1], params, setter, state);
+        columns[0].add_space(s(8.0));
+        columns[1].add_space(s(8.0));
+        drive_panel(&mut columns[0], params, setter, state);
+        compressor_panel(&mut columns[1], params, setter, state);
+    });
+}
+
+fn master_page(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    ui.set_min_width(MODULE_WIDTH * 2.0 + s(8.0));
+
+    egui::Frame::group(ui.style())
+        .fill(MODULE)
+        .stroke(egui::Stroke::new(s(1.0), KNOB_EDGE))
+        .inner_margin(egui::Margin::same(sm(5)))
+        .show(ui, |ui| {
+            ui.label(
+                egui::RichText::new("MASTER OUTPUT")
+                    .strong()
+                    .size(s(11.0))
+                    .color(INK),
+            );
+            ui.add_space(s(5.0));
+            ui.columns(3, |columns| {
+                float_knob(
+                    &mut columns[0], &params.gain, setter, state,
+                    16, "OUTPUT", -36.0, 6.0, -12.0,
+                    "dB", "-36  0  +6", 1.0,
+                );
+                float_knob(
+                    &mut columns[1], &params.attack, setter, state,
+                    17, "ATTACK", 1.0, 1000.0, 5.0,
+                    "ms", "1  500  1000", 1.0,
+                );
+                float_knob(
+                    &mut columns[2], &params.release, setter, state,
+                    18, "RELEASE", 5.0, 3000.0, 120.0,
+                    "ms", "5  1500  3000", 1.0,
+                );
+            });
+        });
+
+    ui.add_space(s(8.0));
+
+    egui::Frame::group(ui.style())
+        .fill(MODULE)
+        .stroke(egui::Stroke::new(s(1.0), KNOB_EDGE))
+        .inner_margin(egui::Margin::same(sm(5)))
+        .show(ui, |ui| {
+            ui.label(
+                egui::RichText::new("FX WET / DRY MIXER")
+                    .strong()
+                    .size(s(11.0))
+                    .color(INK),
+            );
+            ui.add_space(s(5.0));
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.reverb_mix, setter, state,
+                    22, "REVERB", 0.0, 100.0, 25.0,
+                    "%", "0  50  100", 1.0,
+                );
+                float_knob(
+                    &mut columns[1], &params.delay_mix, setter, state,
+                    25, "DELAY", 0.0, 100.0, 20.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.drive_mix, setter, state,
+                    27, "SATURATION", 0.0, 100.0, 100.0,
+                    "%", "0  50  100", 1.0,
+                );
+                float_knob(
+                    &mut columns[1], &params.compressor_mix, setter, state,
+                    29, "COMPRESSOR", 0.0, 100.0, 100.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+        });
+
+    ui.add_space(s(8.0));
+
+    egui::Frame::group(ui.style())
+        .fill(MODULE)
+        .stroke(egui::Stroke::new(s(1.0), KNOB_EDGE))
+        .inner_margin(egui::Margin::same(sm(5)))
+        .show(ui, |ui| {
+            ui.label(
+                egui::RichText::new("IMAGER")
+                    .strong()
+                    .size(s(11.0))
+                    .color(INK),
+            );
+            ui.label(
+                egui::RichText::new("Stereo width controls will be added in a later milestone.")
+                    .size(s(8.0))
+                    .color(INK),
+            );
+        });
 }
 
 fn dark_separator(ui: &mut egui::Ui) {
@@ -469,7 +569,7 @@ fn destination_knob(
         ui.label(
             egui::RichText::new("DEST")
                 .strong()
-                .size(s(7.5))
+                .size(s(8.0))
                 .color(INK),
         );
 
