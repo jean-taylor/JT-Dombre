@@ -321,7 +321,7 @@ pub fn create_editor(
                                 setter,
                                 state,
                             );
-                            master_out_section(ui, master_out_rect);
+                            master_out_section(ui, master_out_rect, state);
                             ui.allocate_ui_at_rect(sampler_rect, |panel_ui| {
                                 wav_sampler_panel(
                                     panel_ui,
@@ -436,12 +436,12 @@ fn oscillator_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            egui::Color32::from_rgb(170, 175, 174),
+            crate::ui_theme::palette(state.skin_index).cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
         egui::StrokeKind::Inside,
         );
 
@@ -517,12 +517,12 @@ fn oscillator_section(
             ui.painter().rect_filled(
                 rect,
                 s(1.5),
-                egui::Color32::from_rgb(160, 166, 165),
+                crate::ui_theme::palette(state.skin_index).cell,
             );
             ui.painter().rect_stroke(
                 rect,
                 s(1.5),
-                egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+                egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
             egui::StrokeKind::Inside,
             );
 
@@ -539,7 +539,7 @@ fn oscillator_section(
                 egui::Align2::CENTER_CENTER,
                 label,
                 egui::FontId::proportional(s(8.0)),
-                egui::Color32::from_rgb(75, 80, 80),
+                ui.visuals().text_color(),
             );
         }
     }
@@ -695,12 +695,12 @@ fn global_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            egui::Color32::from_rgb(170, 175, 174),
+            crate::ui_theme::palette(state.skin_index).cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
             egui::StrokeKind::Inside,
         );
 
@@ -740,12 +740,12 @@ fn global_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            egui::Color32::from_rgb(160, 166, 165),
+            crate::ui_theme::palette(state.skin_index).cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -753,7 +753,7 @@ fn global_section(
             egui::Align2::CENTER_CENTER,
             *label,
             egui::FontId::proportional(s(8.0)),
-            egui::Color32::from_rgb(75, 80, 80),
+            ui.visuals().text_color(),
         );
     }
 }
@@ -846,12 +846,12 @@ fn saturation_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            egui::Color32::from_rgb(170, 175, 174),
+            crate::ui_theme::palette(state.skin_index).cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
             egui::StrokeKind::Inside,
         );
 
@@ -890,12 +890,12 @@ fn saturation_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            egui::Color32::from_rgb(160, 166, 165),
+            crate::ui_theme::palette(state.skin_index).cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -903,7 +903,7 @@ fn saturation_section(
             egui::Align2::CENTER_CENTER,
             *label,
             egui::FontId::proportional(s(8.0)),
-            egui::Color32::from_rgb(75, 80, 80),
+            ui.visuals().text_color(),
         );
     }
 }
@@ -988,12 +988,12 @@ where
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            egui::Color32::from_rgb(170, 175, 174),
+            crate::ui_theme::palette(state.skin_index).cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
             egui::StrokeKind::Inside,
         );
         ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
@@ -1023,12 +1023,12 @@ where
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            egui::Color32::from_rgb(160, 166, 165),
+            crate::ui_theme::palette(state.skin_index).cell,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -1036,7 +1036,7 @@ where
             egui::Align2::CENTER_CENTER,
             *label,
             egui::FontId::proportional(s(8.0)),
-            egui::Color32::from_rgb(75, 80, 80),
+            ui.visuals().text_color(),
         );
     }
 }
@@ -1109,7 +1109,7 @@ fn delay_section(
 }
 
 
-fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
+fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, state: &mut EditorState) {
     // Empty module scaffold for future master output, expander and EQ work.
     // It intentionally has no live parameters or DSP connections yet.
     ui.painter().rect_filled(bounds, s(3.0), ui.visuals().widgets.noninteractive.bg_fill);
@@ -1152,11 +1152,11 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
             ),
             egui::vec2(cell_width, row_rect.height()),
         );
-        ui.painter().rect_filled(rect, s(1.5), egui::Color32::from_rgb(170, 175, 174));
+        ui.painter().rect_filled(rect, s(1.5), crate::ui_theme::palette(state.skin_index).cell);
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
             egui::StrokeKind::Inside,
         );
     }
@@ -1179,11 +1179,11 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
             ),
             egui::vec2(bay_width, lower_rect.height()),
         );
-        ui.painter().rect_filled(rect, s(1.5), egui::Color32::from_rgb(160, 166, 165));
+        ui.painter().rect_filled(rect, s(1.5), crate::ui_theme::palette(state.skin_index).cell);
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -1191,7 +1191,7 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
             egui::Align2::CENTER_CENTER,
             *label,
             egui::FontId::proportional(s(8.0)),
-            egui::Color32::from_rgb(75, 80, 80),
+            ui.visuals().text_color(),
         );
     }
 }
