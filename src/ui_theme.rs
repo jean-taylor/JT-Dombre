@@ -43,15 +43,44 @@ const DEFAULT_SKIN_FILES: &[(&str,&str)] = &[
 fn skins_root() -> Option<PathBuf> {
     dirs::document_dir().map(|p| p.join("Dombre").join("skins"))
 }
+fn skin_ini_filename(folder: &str) -> String {
+    let slug = folder.to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect::<String>()
+        .split('_')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("_");
+    format!("skin_{slug}.ini")
+}
+
 fn install_missing_defaults(root: &Path) {
     for (folder, contents) in DEFAULT_SKIN_FILES {
-        let dir=root.join(folder);
-        if fs::create_dir_all(&dir).is_err(){continue;}
-        let target=dir.join("skin.ini");
-        match OpenOptions::new().write(true).create_new(true).open(target) {
-            Ok(mut f)=>{let _=f.write_all(contents.as_bytes());}
-            Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{}
-            Err(_)=>{}
+        let dir = root.join(folder);
+        if fs::create_dir_all(&dir).is_err() {
+            continue;
+        }
+
+        let target = dir.join(skin_ini_filename(folder));
+        if target.exists() {
+            continue;
+        }
+
+        // Preserve existing A19 installs by renaming the old default filename.
+        // This keeps any user edits and avoids loading a duplicate default skin.
+        let legacy = dir.join("skin.ini");
+        if legacy.exists() {
+            let _ = fs::rename(&legacy, &target);
+            continue;
+        }
+
+        match OpenOptions::new().write(true).create_new(true).open(&target) {
+            Ok(mut file) => {
+                let _ = file.write_all(contents.as_bytes());
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => {}
         }
     }
 }
