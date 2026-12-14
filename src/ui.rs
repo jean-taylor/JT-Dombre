@@ -1711,11 +1711,8 @@ fn sampler_module(
     // A recessed, hardware-style screen. Its colors are explicit skin
     // properties so each palette can give the display its own character.
     let painter = ui.painter();
-    painter.rect_filled(
-        waveform_rect.translate(egui::vec2(s(1.5), s(2.0))),
-        s(3.0),
-        egui::Color32::from_black_alpha(95),
-    );
+    // Keep the bezel flush with the module: a cast shadow below/right
+    // made the display read as a raised panel instead of a recessed screen.
     painter.rect_filled(waveform_rect, s(3.0), skin.screen_bezel);
     painter.rect_stroke(
         waveform_rect,
@@ -1732,14 +1729,23 @@ fn sampler_module(
         egui::Stroke::new(s(0.8), skin.screen_ink),
         egui::StrokeKind::Inside,
     );
-    // Top-edge highlight and bottom-edge shade create a subtle inset effect.
+    // Recessed-screen bevel: dark top/left inner edges, light bottom/right
+    // edges. This reverses the lighting cue that made the screen look raised.
     painter.line_segment(
         [screen_rect.left_top(), screen_rect.right_top()],
-        egui::Stroke::new(s(1.0), skin.screen_highlight),
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.line_segment(
+        [screen_rect.left_top(), screen_rect.left_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
     );
     painter.line_segment(
         [screen_rect.left_bottom(), screen_rect.right_bottom()],
-        egui::Stroke::new(s(1.0), skin.screen_ink),
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+    painter.line_segment(
+        [screen_rect.right_top(), screen_rect.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
     );
     painter.text(
         screen_rect.center(),
