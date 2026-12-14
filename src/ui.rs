@@ -637,8 +637,12 @@ fn osc1_eq_bay(
                 text_color,
             );
 
+            let fader_hit_rect = egui::Rect::from_min_max(
+                egui::pos2(center_x - width * 0.5, rail_top),
+                egui::pos2(center_x + width * 0.5, rail_bottom),
+            );
             let response = band_ui.interact(
-                band_rect,
+                fader_hit_rect,
                 band_ui.id().with(("osc1-eq-fader", index)),
                 egui::Sense::click_and_drag(),
             );
@@ -662,11 +666,7 @@ fn osc1_eq_bay(
                 setter.end_set_parameter(param);
             }
 
-            response.on_hover_text(format!(
-                "{} — {} dB to +12 dB",
-                label,
-                "-12"
-            ));
+            response.on_hover_text(format!("{} band: -12 dB to +12 dB", label));
         });
     }
 }
