@@ -55,13 +55,17 @@ Dombré loads editor skins from the user's Documents folder:
 Documents/
 └── Dombre/
     └── skins/
+        ├── Default/
+        │   └── skin_default.ini
         ├── Jungle/
-        │   ├── skin.ini
+        │   ├── skin_jungle.ini
         │   └── alternate.ini
+        ├── Vintage/
+        │   └── skin_vintage.ini
         └── ...
 ```
 
-On first editor creation, Dombré creates the folder structure and installs any missing default INI files. Existing files are never overwritten. The default palettes are supplied as starter INI templates; after installation, the editor reads its active palettes from disk.
+On first editor creation, Dombré creates the folder structure and installs any missing default INI files using descriptive names such as `skin_default.ini`, `skin_jungle.ini`, and `skin_vintage.ini`. Files are created without overwriting existing files. When upgrading an earlier A19 installation, an existing default `skin.ini` is renamed to the corresponding descriptive filename if that target does not already exist; its contents and any user edits are preserved. Other INI files are left untouched. The default palettes are supplied as starter INI templates; after installation, the editor reads its active palettes from disk.
 
 Each subfolder is a skin folder. Every `.ini` file directly inside that folder is treated as a separate selectable skin, so a folder can contain multiple variants. The display name comes from `[Skin] Name`; if omitted, the folder and INI filename identify it. Invalid or unreadable files are skipped independently and cannot prevent other INIs from loading.
 
