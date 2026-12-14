@@ -43,6 +43,7 @@ struct EditorState {
     knob_start_value: [f32; 50],
     knob_start_pointer: [egui::Pos2; 50],
     knob_active: [bool; 50],
+    skin_index: usize,
 }
 
 impl Default for EditorState {
@@ -56,6 +57,7 @@ impl Default for EditorState {
             knob_start_value: [0.0; 50],
             knob_start_pointer: [egui::Pos2::ZERO; 50],
             knob_active: [false; 50],
+            skin_index: 0,
         }
     }
 }
@@ -98,6 +100,12 @@ pub fn create_editor(
                                 .size(s(9.0))
                                 .color(INK),
                         );
+
+                        let skin_names = ["Default", "Jungle", "Copper", "Vintage", "Graphite"];
+                        let current_skin = skin_names[state.skin_index % skin_names.len()];
+                        if ui.small_button(format!("SKIN: {}  ›", current_skin)).clicked() {
+                            state.skin_index = (state.skin_index + 1) % skin_names.len();
+                        }
                     });
 
                     ui.add_space(s(3.0));
