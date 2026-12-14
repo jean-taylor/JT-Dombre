@@ -72,6 +72,7 @@ pub fn create_editor(
             visuals.panel_fill = skin.panel;
             visuals.window_fill = skin.panel;
             visuals.extreme_bg_color = skin.module;
+            visuals.faint_bg_color = skin.cell;
             visuals.override_text_color = Some(skin.ink);
             visuals.selection.bg_fill = skin.accent;
             visuals.widgets.noninteractive.bg_fill = skin.module;
@@ -436,12 +437,12 @@ fn oscillator_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            crate::ui_theme::palette(state.skin_index).cell,
+            ui.visuals().faint_bg_color,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
         egui::StrokeKind::Inside,
         );
 
@@ -517,12 +518,12 @@ fn oscillator_section(
             ui.painter().rect_filled(
                 rect,
                 s(1.5),
-                crate::ui_theme::palette(state.skin_index).cell,
+                ui.visuals().faint_bg_color,
             );
             ui.painter().rect_stroke(
                 rect,
                 s(1.5),
-                egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+                egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
             );
 
@@ -695,12 +696,12 @@ fn global_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            crate::ui_theme::palette(state.skin_index).cell,
+            ui.visuals().faint_bg_color,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
 
@@ -740,12 +741,12 @@ fn global_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            crate::ui_theme::palette(state.skin_index).cell,
+            ui.visuals().faint_bg_color,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -846,12 +847,12 @@ fn saturation_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            crate::ui_theme::palette(state.skin_index).cell,
+            ui.visuals().faint_bg_color,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
 
@@ -890,12 +891,12 @@ fn saturation_section(
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            crate::ui_theme::palette(state.skin_index).cell,
+            ui.visuals().faint_bg_color,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -988,12 +989,12 @@ where
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            crate::ui_theme::palette(state.skin_index).cell,
+            ui.visuals().faint_bg_color,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
         ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
@@ -1023,12 +1024,12 @@ where
         ui.painter().rect_filled(
             rect,
             s(1.5),
-            crate::ui_theme::palette(state.skin_index).cell,
+            ui.visuals().faint_bg_color,
         );
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -1152,11 +1153,11 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, state: &mut EditorS
             ),
             egui::vec2(cell_width, row_rect.height()),
         );
-        ui.painter().rect_filled(rect, s(1.5), crate::ui_theme::palette(state.skin_index).cell);
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
     }
@@ -1179,11 +1180,11 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, state: &mut EditorS
             ),
             egui::vec2(bay_width, lower_rect.height()),
         );
-        ui.painter().rect_filled(rect, s(1.5), crate::ui_theme::palette(state.skin_index).cell);
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
         ui.painter().rect_stroke(
             rect,
             s(1.5),
-            egui::Stroke::new(s(0.5), crate::ui_theme::palette(state.skin_index).cell_edge),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
