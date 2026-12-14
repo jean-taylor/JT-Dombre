@@ -1,5 +1,15 @@
 # Changelog
 
+## A15 — Module layout foundation
+
+- Began rebuilding the editor around reusable, fixed-footprint module layouts.
+- Added a five-column by four-row upper control grid, with cell positions determined by fixed coordinates rather than automatic control packing.
+- Reserved three permanent lower bays for reusable envelopes, EQ, or other module controls.
+- Gave the four oscillator modules a shared footprint and arranged them in a two-column rack.
+- Reserved a consistent utility row for the global controls and WAV sampler.
+- Kept intentionally empty grid cells in place so adding controls later does not silently rearrange the module.
+- Updated the project documentation and package version for the A15 milestone.
+
 All notable development milestones are recorded here. This project is currently pre-1.0; entries describe the evolving development history rather than a promise that every intermediate build was released publicly.
 
 ## A14 — Oscillator and modulation development
