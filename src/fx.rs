@@ -348,10 +348,10 @@ impl Effects {
         );
 
         let reverb_eq_gains = [
-            params.reverb_wet_eq_low.smoothed.next(),
-            params.reverb_wet_eq_low_mid.smoothed.next(),
-            params.reverb_wet_eq_high_mid.smoothed.next(),
-            params.reverb_wet_eq_high.smoothed.next(),
+            params.reverb_wet_eq_low.value(),
+            params.reverb_wet_eq_low_mid.value(),
+            params.reverb_wet_eq_high_mid.value(),
+            params.reverb_wet_eq_high.value(),
         ];
         let (eq_reverb_left, eq_reverb_right) =
             self.reverb_wet_eq.process(wet_left, wet_right, reverb_eq_gains);
@@ -390,10 +390,10 @@ impl Effects {
         );
 
         let delay_eq_gains = [
-            params.delay_wet_eq_low.smoothed.next(),
-            params.delay_wet_eq_low_mid.smoothed.next(),
-            params.delay_wet_eq_high_mid.smoothed.next(),
-            params.delay_wet_eq_high.smoothed.next(),
+            params.delay_wet_eq_low.value(),
+            params.delay_wet_eq_low_mid.value(),
+            params.delay_wet_eq_high_mid.value(),
+            params.delay_wet_eq_high.value(),
         ];
         let (eq_delay_left, eq_delay_right) =
             self.delay_wet_eq.process(delayed_left, delayed_right, delay_eq_gains);
