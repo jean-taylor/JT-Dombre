@@ -60,6 +60,8 @@ pub fn create_editor(
     async_executor: AsyncExecutor<crate::HybridSynth>,
     sample: Arc<ArcSwapOption<SampleData>>,
 ) -> Option<Box<dyn Editor>> {
+    let skins = crate::ui_theme::load_external_skins();
+
     create_egui_editor(
         params.editor_state.clone(),
         EditorState::default(),
@@ -67,7 +69,8 @@ pub fn create_editor(
         move |egui_ctx, setter, state| {
             // Skin selection changes only egui appearance. The module
             // renderers, geometry, controls and parameter bindings stay intact.
-            let skin = crate::ui_theme::palette(state.skin_index);
+            let skin_entry = &skins[state.skin_index % skins.len()];
+            let skin = &skin_entry.palette;
             let mut visuals = egui::Visuals::light();
             visuals.panel_fill = skin.panel;
             visuals.window_fill = skin.panel;
@@ -85,7 +88,7 @@ pub fn create_editor(
             visuals.widgets.active.bg_fill = skin.accent;
             egui_ctx.set_visuals(visuals);
 
-            let skin_font = crate::ui_theme::font_family(state.skin_index);
+            let skin_font = skin_entry.font_family.clone();
             egui_ctx.style_mut(|style| {
                 for font_id in style.text_styles.values_mut() {
                     font_id.family = skin_font.clone();
@@ -119,9 +122,7 @@ pub fn create_editor(
                                 .color(ui.visuals().text_color()),
                         );
 
-                        let current_skin = crate::ui_theme::SKIN_NAMES[
-                            state.skin_index % crate::ui_theme::SKIN_NAMES.len()
-                        ];
+                        let current_skin = &skin_entry.name;
                         let skin_button = egui::Button::new(
                             egui::RichText::new(format!("SKIN: {}  ›", current_skin))
                                 .color(skin.ink),
@@ -130,7 +131,7 @@ pub fn create_editor(
                         .stroke(egui::Stroke::new(s(1.0), skin.cell_edge));
                         if ui.add(skin_button).clicked() {
                             state.skin_index =
-                                (state.skin_index + 1) % crate::ui_theme::SKIN_NAMES.len();
+                                (state.skin_index + 1) % skins.len();
                         }
                     });
 
