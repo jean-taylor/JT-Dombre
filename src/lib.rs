@@ -15,6 +15,7 @@ mod ui_theme;
 mod ui_layout;
 mod voice;
 
+use eq::FourBandEq;
 use fx::Effects;
 use parameters::HybridSynthParams;
 use sampler::{SampleData, SamplerTask};
@@ -30,6 +31,9 @@ pub struct HybridSynth {
     params: Arc<HybridSynthParams>,
     voices: [Voice; MAX_VOICES],
     effects: Effects,
+    source_eqs: [FourBandEq; 5],
+    pre_fx_eq: FourBandEq,
+    master_out_eq: FourBandEq,
 
     // Lock-free shared sample storage.
     sample: Arc<ArcSwapOption<SampleData>>,
@@ -44,6 +48,9 @@ impl Default for HybridSynth {
             params: Arc::new(HybridSynthParams::default()),
             voices: std::array::from_fn(|_| Voice::default()),
             effects: Effects::default(),
+            source_eqs: std::array::from_fn(|_| FourBandEq::new(44_100.0)),
+            pre_fx_eq: FourBandEq::new(44_100.0),
+            master_out_eq: FourBandEq::new(44_100.0),
             sample: Arc::new(ArcSwapOption::empty()),
             sample_rate: 44_100.0,
             next_age: 0,
@@ -152,6 +159,11 @@ impl Plugin for HybridSynth {
         self.sample_rate = buffer_config.sample_rate.max(1.0);
 
         self.effects.prepare(self.sample_rate);
+        for eq in &mut self.source_eqs {
+            eq.prepare(self.sample_rate);
+        }
+        self.pre_fx_eq.prepare(self.sample_rate);
+        self.master_out_eq.prepare(self.sample_rate);
 
         true
     }
@@ -162,6 +174,11 @@ impl Plugin for HybridSynth {
         }
 
         self.effects.reset();
+        for eq in &mut self.source_eqs {
+            eq.reset();
+        }
+        self.pre_fx_eq.reset();
+        self.master_out_eq.reset();
     }
 
     fn process(
@@ -282,12 +299,12 @@ impl Plugin for HybridSynth {
             let sampler_transpose = self.params.sampler_transpose.value();
             let sampler_octave = self.params.sampler_octave.value();
 
-            let mut mixed_left = 0.0;
-            let mut mixed_right = 0.0;
+            let mut source_left = [0.0; 5];
+            let mut source_right = [0.0; 5];
 
             for voice in &mut self.voices {
                 if voice.active {
-                    let (left, right) = audio::next_voice_sample(
+                    let sources = audio::next_voice_sample(
                         voice,
                         self.sample_rate,
                         attack_ms,
@@ -308,25 +325,120 @@ impl Plugin for HybridSynth {
                         sampler_octave,
                     );
 
-                    mixed_left += left;
-                    mixed_right += right;
+                    for index in 0..OSCILLATOR_COUNT {
+                        source_left[index] += sources.oscillators[index].0;
+                        source_right[index] += sources.oscillators[index].1;
+                    }
+                    source_left[4] += sources.sampler.0;
+                    source_right[4] += sources.sampler.1;
                 }
             }
 
-            // Signal Level is the global pre-FX gain stage. Keep it ahead
-            // of the shared effects chain so it changes how hard the FX are driven.
+            // Apply one independent EQ to each source bus after all voices
+            // have been summed, then combine the five processed sources.
+            let source_eq_gains = [
+                [
+                    self.params.osc1_eq_low.smoothed.next(),
+                    self.params.osc1_eq_low_mid.smoothed.next(),
+                    self.params.osc1_eq_high_mid.smoothed.next(),
+                    self.params.osc1_eq_high.smoothed.next(),
+                ],
+                [
+                    self.params.osc2_eq_low.smoothed.next(),
+                    self.params.osc2_eq_low_mid.smoothed.next(),
+                    self.params.osc2_eq_high_mid.smoothed.next(),
+                    self.params.osc2_eq_high.smoothed.next(),
+                ],
+                [
+                    self.params.osc3_eq_low.smoothed.next(),
+                    self.params.osc3_eq_low_mid.smoothed.next(),
+                    self.params.osc3_eq_high_mid.smoothed.next(),
+                    self.params.osc3_eq_high.smoothed.next(),
+                ],
+                [
+                    self.params.osc4_eq_low.smoothed.next(),
+                    self.params.osc4_eq_low_mid.smoothed.next(),
+                    self.params.osc4_eq_high_mid.smoothed.next(),
+                    self.params.osc4_eq_high.smoothed.next(),
+                ],
+                [
+                    self.params.sampler_eq_low.smoothed.next(),
+                    self.params.sampler_eq_low_mid.smoothed.next(),
+                    self.params.sampler_eq_high_mid.smoothed.next(),
+                    self.params.sampler_eq_high.smoothed.next(),
+                ],
+            ];
+            let source_eq_enabled = [
+                self.params.osc1_eq_enabled.value(),
+                self.params.osc2_eq_enabled.value(),
+                self.params.osc3_eq_enabled.value(),
+                self.params.osc4_eq_enabled.value(),
+                self.params.sampler_eq_enabled.value(),
+            ];
+
+            let mut mixed_left = 0.0;
+            let mut mixed_right = 0.0;
+            for index in 0..5 {
+                // Keep filter memory running while bypassed, but pass the
+                // untouched source through. Re-enabling won't resume stale state.
+                let (filtered_left, filtered_right) = self.source_eqs[index].process(
+                    source_left[index],
+                    source_right[index],
+                    source_eq_gains[index],
+                );
+                if source_eq_enabled[index] {
+                    mixed_left += filtered_left;
+                    mixed_right += filtered_right;
+                } else {
+                    mixed_left += source_left[index];
+                    mixed_right += source_right[index];
+                }
+            }
+
+            // Global Pre-FX EQ shapes the combined instrument before it enters
+            // the shared effects chain. Signal Level remains the pre-FX drive.
+            let pre_fx_eq_gains = [
+                self.params.pre_fx_eq_low.smoothed.next(),
+                self.params.pre_fx_eq_low_mid.smoothed.next(),
+                self.params.pre_fx_eq_high_mid.smoothed.next(),
+                self.params.pre_fx_eq_high.smoothed.next(),
+            ];
+            let (eq_pre_fx_left, eq_pre_fx_right) =
+                self.pre_fx_eq.process(mixed_left, mixed_right, pre_fx_eq_gains);
+            let (mixed_left, mixed_right) = if self.params.pre_fx_eq_enabled.value() {
+                (eq_pre_fx_left, eq_pre_fx_right)
+            } else {
+                (mixed_left, mixed_right)
+            };
+
+            // Signal Level is the global pre-FX gain stage.
             let signal_gain =
                 util::db_to_gain_fast(self.params.gain.smoothed.next());
 
             let pre_fx_left = mixed_left * signal_gain;
             let pre_fx_right = mixed_right * signal_gain;
 
-            let (output_left, output_right) = self.effects.process(
+            let (fx_left, fx_right) = self.effects.process(
                 pre_fx_left,
                 pre_fx_right,
                 &self.params,
                 tempo,
             );
+
+            // Master Out EQ is last in the chain, after all shared effects.
+            let master_eq_gains = [
+                self.params.master_out_eq_low.smoothed.next(),
+                self.params.master_out_eq_low_mid.smoothed.next(),
+                self.params.master_out_eq_high_mid.smoothed.next(),
+                self.params.master_out_eq_high.smoothed.next(),
+            ];
+            let (eq_master_left, eq_master_right) =
+                self.master_out_eq.process(fx_left, fx_right, master_eq_gains);
+            let (output_left, output_right) = if self.params.master_out_eq_enabled.value() {
+                (eq_master_left, eq_master_right)
+            } else {
+                (fx_left, fx_right)
+            };
 
             for (channel_index, channel) in channel_samples.into_iter().enumerate() {
                 *channel = match channel_index {
