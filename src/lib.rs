@@ -6,6 +6,7 @@ use arc_swap::ArcSwapOption;
 mod audio;
 mod fx;
 mod oscillator;
+mod modulator;
 mod parameters;
 mod sampler;
 mod ui;
@@ -246,6 +247,31 @@ impl Plugin for HybridSynth {
                 self.params.osc4_phase.value(),
             ];
 
+            let mod_sources = [
+                self.params.osc1_mod_source.smoothed.next(),
+                                self.params.osc2_mod_source.smoothed.next(),
+                                self.params.osc3_mod_source.smoothed.next(),
+                                self.params.osc4_mod_source.smoothed.next(),
+            ];
+            let mod_rates = [
+                self.params.osc1_mod_rate.smoothed.next(),
+                self.params.osc2_mod_rate.smoothed.next(),
+                self.params.osc3_mod_rate.smoothed.next(),
+                self.params.osc4_mod_rate.smoothed.next(),
+            ];
+            let mod_amounts = [
+                self.params.osc1_mod_amount.smoothed.next(),
+                self.params.osc2_mod_amount.smoothed.next(),
+                self.params.osc3_mod_amount.smoothed.next(),
+                self.params.osc4_mod_amount.smoothed.next(),
+            ];
+            let mod_destinations = [
+                self.params.osc1_mod_destination.value(),
+                self.params.osc2_mod_destination.value(),
+                self.params.osc3_mod_destination.value(),
+                self.params.osc4_mod_destination.value(),
+            ];
+
             // Advance sampler level smoothing once per output sample,
             // not once per active voice.
             let sampler_level = self.params.sampler_level.smoothed.next();
@@ -268,6 +294,10 @@ impl Plugin for HybridSynth {
                         detunes,
                         octaves,
                         phases,
+                        mod_sources,
+                        mod_rates,
+                        mod_amounts,
+                        mod_destinations,
                         sample,
                         sampler_level,
                         sampler_phase_invert,
