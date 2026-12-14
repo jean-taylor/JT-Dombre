@@ -205,7 +205,7 @@ pub fn create_editor(
                             );
                             let utility_gap = s(8.0);
                             // The sampler keeps its existing footprint on the right.
-                            let utility_height = s(480.0);
+                            let utility_height = s(MODULE_HEIGHT);
                             // Six compact modules stack in the left column:
                             // Global, Saturation, Compressor, Reverb, Delay and Master Out.
                             let effects_stack_height = s(6.0 * 172.0 + 5.0 * 8.0);
@@ -329,16 +329,15 @@ pub fn create_editor(
                                 state,
                             );
                             master_out_section(ui, master_out_rect, state);
-                            ui.allocate_ui_at_rect(sampler_rect, |panel_ui| {
-                                wav_sampler_panel(
-                                    panel_ui,
-                                    params.as_ref(),
-                                    setter,
-                                    state,
-                                    &async_executor,
-                                    &sample,
-                                );
-                            });
+                            sampler_module(
+                                ui,
+                                sampler_rect,
+                                params.as_ref(),
+                                setter,
+                                state,
+                                &async_executor,
+                                &sample,
+                            );
                         });
                 });
         },
@@ -1434,75 +1433,86 @@ fn delay_time_control(
     ui.add_space(s(2.0));
 }
 
-fn wav_sampler_panel(
+fn sampler_module(
     ui: &mut egui::Ui,
+    bounds: egui::Rect,
     params: &HybridSynthParams,
     setter: &ParamSetter,
     state: &mut EditorState,
     async_executor: &AsyncExecutor<crate::HybridSynth>,
     sample: &Arc<ArcSwapOption<crate::sampler::SampleData>>,
 ) {
-    egui::Frame::group(ui.style())
-        .fill(ui.visuals().widgets.noninteractive.bg_fill)
-        .stroke(egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color))
-        .inner_margin(egui::Margin::same(sm(5)))
-        .show(ui, |ui| {
-            ui.label(
-                egui::RichText::new("WAV")
+    // The sampler now has the same outer footprint as an oscillator module.
+    // Its two five-cell control rows, reserved waveform display and three
+    // lower bays are fixed geometry; the Explorer will own sample browsing
+    // and audition information later.
+    ui.painter().rect_filled(
+        bounds,
+        s(3.0),
+        ui.visuals().widgets.noninteractive.bg_fill,
+    );
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(
+            s(1.0),
+            ui.visuals().widgets.noninteractive.bg_stroke.color,
+        ),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_height = s(MODULE_HEADER_HEIGHT);
+    let cell_gap = s(1.0);
+    let row_gap = s(2.0);
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+
+    // Keep the existing file picker and remove action available until the
+    // dedicated Explorer view takes over those responsibilities.
+    let sample_loaded = sample.load().is_some();
+    ui.allocate_ui_at_rect(header_rect, |header_ui| {
+        header_ui.horizontal(|header_ui| {
+            header_ui.label(
+                egui::RichText::new("SAMPLER")
                     .strong()
                     .size(s(11.0))
-                    .color(ui.visuals().text_color()),
+                    .color(header_ui.visuals().text_color()),
             );
 
-            ui.add_space(s(5.0));
-            dark_separator(ui);
+            header_ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |header_ui| {
+                    let button_fill = header_ui.visuals().faint_bg_color;
+                    let button_text = header_ui.visuals().text_color();
+                    let button_stroke =
+                        header_ui.visuals().widgets.noninteractive.bg_stroke;
 
-            ui.vertical_centered(|ui| {
-                ui.add_space(s(12.0));
+                    if header_ui.add_enabled(
+                        sample_loaded,
+                        egui::Button::new(
+                            egui::RichText::new("REMOVE")
+                                .strong()
+                                .size(s(7.0))
+                                .color(button_text),
+                        )
+                        .fill(button_fill)
+                        .stroke(button_stroke),
+                    ).clicked() {
+                        sample.store(None);
+                    }
 
-                ui.label(
-                    egui::RichText::new("SAMPLER")
-                        .strong()
-                        .size(s(10.0))
-                        .color(ui.visuals().text_color()),
-                );
-
-                ui.add_space(s(8.0));
-
-                let sample_guard = sample.load();
-
-                let sample_name = sample_guard
-                    .as_ref()
-                    .map(|loaded| loaded.name.as_str())
-                    .unwrap_or("NO SAMPLE LOADED");
-
-                let display_name = if sample_name.len() > 25 {
-                    format!("{}...", &sample_name[..22])
-                } else {
-                    sample_name.to_string()
-                };
-
-                let sample_loaded = sample_guard.is_some();
-
-                ui.label(
-                    egui::RichText::new(display_name)
-                        .size(s(8.0))
-                        .color(ui.visuals().text_color()),
-                )
-                .on_hover_text(sample_name);
-
-                drop(sample_guard);
-
-                ui.add_space(s(8.0));
-
-                ui.horizontal(|ui| {
-                    let button_fill = ui.visuals().faint_bg_color;
-                    let button_text = ui.visuals().text_color();
-                    let button_stroke = ui.visuals().widgets.noninteractive.bg_stroke;
-                    if ui.add(
-                        egui::Button::new(egui::RichText::new("LOAD FILE").color(button_text))
-                            .fill(button_fill)
-                            .stroke(button_stroke),
+                    if header_ui.add(
+                        egui::Button::new(
+                            egui::RichText::new("LOAD")
+                                .strong()
+                                .size(s(7.0))
+                                .color(button_text),
+                        )
+                        .fill(button_fill)
+                        .stroke(button_stroke),
                     ).clicked() {
                         let executor = async_executor.clone();
 
@@ -1512,120 +1522,205 @@ fn wav_sampler_panel(
                                 .pick_file()
                             {
                                 match SamplerTask::load_wav(&path) {
-                                    Ok(task) => {
-                                        executor.execute_background(task);
-                                    }
-                                    Err(error) => {
-                                        eprintln!("Dombre: {error}");
-                                    }
+                                    Ok(task) => executor.execute_background(task),
+                                    Err(error) => eprintln!("Dombre: {error}"),
                                 }
                             }
                         });
                     }
+                },
+            );
+        });
+    });
 
-                    if ui
-                        .add_enabled(
-                            sample_loaded,                            egui::Button::new(
-                                egui::RichText::new("REMOVE SAMPLE").color(button_text),
-                            )
-                            .fill(button_fill)
-                            .stroke(button_stroke),
-                        )
-                        .clicked()
-                    {
-                        sample.store(None);                    }
-                });
+    // Match the height of one oscillator grid cell. The sampler uses two
+    // five-cell rows instead of the oscillator's four rows.
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_width = (inner.width() - cell_gap * 4.0) / 5.0;
+    let first_row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), inner.top() + header_height),
+        egui::vec2(inner.width(), row_height),
+    );
+    let second_row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), first_row.bottom() + row_gap),
+        egui::vec2(inner.width(), row_height),
+    );
 
-                ui.add_space(s(8.0));
+    let draw_cell = |ui: &mut egui::Ui, rect: egui::Rect| {
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            ui.visuals().faint_bg_color,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(
+                s(0.5),
+                ui.visuals().widgets.noninteractive.bg_stroke.color,
+            ),
+            egui::StrokeKind::Inside,
+        );
+    };
 
-                ui.columns(2, |columns| {
-                    float_knob(
-                        &mut columns[0],
-                        &params.sampler_level,
-                        setter,
-                        state,
-                        30,
-                        "LEVEL",
-                        0.0,
-                        100.0,
-                        100.0,
-                        "%",
-                        "0  50  100",
-                        1.0,
+    for column in 0..5 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                first_row.left() + column as f32 * (row_width + cell_gap),
+                first_row.top(),
+            ),
+            egui::vec2(row_width, first_row.height()),
+        );
+        draw_cell(ui, rect);
+
+        match column {
+            0 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                float_knob(
+                    cell_ui, &params.sampler_level, setter, state, 30,
+                    "LEVEL", 0.0, 100.0, 100.0, "%",
+                    "0  50  100", 1.0,
+                );
+            }),
+            1 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                float_knob(
+                    cell_ui, &params.sampler_start_offset, setter, state, 31,
+                    "START", 0.0, 100.0, 0.0, "%",
+                    "0  50  100", 1.0,
+                );
+            }),
+            2 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                float_knob(
+                    cell_ui, &params.sampler_transpose, setter, state, 32,
+                    "TRANSPOSE", -12.0, 12.0, 0.0, " st",
+                    "-12  0  +12", 1.0,
+                );
+            }),
+            3 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                float_knob(
+                    cell_ui, &params.sampler_octave, setter, state, 33,
+                    "OCTAVE", -4.0, 4.0, 0.0, " oct",
+                    "-4  0  +4", 1.0,
+                );
+            }),
+            4 => ui.allocate_ui_at_rect(rect.shrink(s(2.0)), |cell_ui| {
+                cell_ui.vertical_centered(|cell_ui| {
+                    cell_ui.label(
+                        egui::RichText::new("REVERSE")
+                            .strong()
+                            .size(s(7.0))
+                            .color(cell_ui.visuals().text_color()),
                     );
-
-                    float_knob(
-                        &mut columns[1],
-                        &params.sampler_start_offset,
-                        setter,
-                        state,
-                        31,
-                        "START",
-                        0.0,
-                        100.0,
-                        0.0,
-                        "%",
-                        "0  50  100",
-                        1.0,
-                    );
-                });
-
-                ui.add_space(s(4.0));
-
-                ui.columns(2, |columns| {
-                    float_knob(
-                        &mut columns[0],
-                        &params.sampler_transpose,
-                        setter,
-                        state,
-                        32,
-                        "TRANSPOSE",
-                        -12.0,
-                        12.0,
-                        0.0,
-                        " st",
-                        "-12  0  +12",
-                        1.0,
-                    );
-
-                    float_knob(
-                        &mut columns[1],
-                        &params.sampler_octave,
-                        setter,
-                        state,
-                        33,
-                        "OCTAVE",
-                        -4.0,
-                        4.0,
-                        0.0,
-                        " oct",
-                        "-4  0  +4",
-                        1.0,
-                    );
-                });
-
-                ui.add_space(s(4.0));
-
-                ui.horizontal(|ui| {
-                    let mut phase_invert = params.sampler_phase_invert.value();
-                    if ui.checkbox(&mut phase_invert, "PHASE INVERT").changed() {
-                        setter.begin_set_parameter(&params.sampler_phase_invert);
-                        setter.set_parameter(&params.sampler_phase_invert, phase_invert);
-                        setter.end_set_parameter(&params.sampler_phase_invert);
-                    }
-
-                    let mut reverse = params.sampler_reverse.value();
-                    if ui.checkbox(&mut reverse, "REVERSE").changed() {
+                    let mut enabled = params.sampler_reverse.value();
+                    if cell_ui.checkbox(&mut enabled, "ON").changed() {
                         setter.begin_set_parameter(&params.sampler_reverse);
-                        setter.set_parameter(&params.sampler_reverse, reverse);
+                        setter.set_parameter(&params.sampler_reverse, enabled);
                         setter.end_set_parameter(&params.sampler_reverse);
                     }
                 });
+            }),
+            _ => {}
+        }
+    }
 
-                ui.add_space(s(8.0));
+    for column in 0..5 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                second_row.left() + column as f32 * (row_width + cell_gap),
+                second_row.top(),
+            ),
+            egui::vec2(row_width, second_row.height()),
+        );
+        draw_cell(ui, rect);
+
+        if column == 0 {
+            ui.allocate_ui_at_rect(rect.shrink(s(2.0)), |cell_ui| {
+                cell_ui.vertical_centered(|cell_ui| {
+                    cell_ui.label(
+                        egui::RichText::new("PHASE INVERT")
+                            .strong()
+                            .size(s(7.0))
+                            .color(cell_ui.visuals().text_color()),
+                    );
+                    let mut enabled = params.sampler_phase_invert.value();
+                    if cell_ui.checkbox(&mut enabled, "ON").changed() {
+                        setter.begin_set_parameter(&params.sampler_phase_invert);
+                        setter.set_parameter(&params.sampler_phase_invert, enabled);
+                        setter.end_set_parameter(&params.sampler_phase_invert);
+                    }
+                });
             });
-        });
+        }
+        // Remaining four cells are deliberately reserved for future controls.
+    }
+
+    // Fixed-size waveform placeholder. No waveform decoding or drawing is
+    // introduced here; the future Explorer will provide sample details.
+    let waveform_gap = s(6.0);
+    let waveform_top = second_row.bottom() + waveform_gap;
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_gap = s(6.0);
+    let waveform_height = (
+        inner.bottom() - waveform_top - lower_gap - lower_height
+    ).max(0.0);
+    let waveform_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), waveform_top),
+        egui::vec2(inner.width(), waveform_height),
+    );
+    ui.painter().rect_filled(
+        waveform_rect,
+        s(1.5),
+        ui.visuals().extreme_bg_color,
+    );
+    ui.painter().rect_stroke(
+        waveform_rect,
+        s(1.5),
+        egui::Stroke::new(
+            s(0.7),
+            ui.visuals().widgets.noninteractive.bg_stroke.color,
+        ),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        waveform_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "WAVEFORM DISPLAY",
+        egui::FontId::proportional(s(9.0)),
+        ui.visuals().text_color(),
+    );
+
+    // Lower bays keep the same height and proportions as the oscillator,
+    // Global and compact effect modules.
+    let lower_top = waveform_rect.bottom() + lower_gap;
+    let lower_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
+    for (index, label) in ["ADSR 1", "ADSR 2", "4-BAND EQ"].iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower_rect.left() + index as f32 * (bay_width + cell_gap),
+                lower_rect.top(),
+            ),
+            egui::vec2(bay_width, lower_rect.height()),
+        );
+        draw_cell(ui, rect);
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(s(8.0)),
+            ui.visuals().text_color(),
+        );
+    }
 }
+
 
 fn float_knob(
     ui: &mut egui::Ui,
