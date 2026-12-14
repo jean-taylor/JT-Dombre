@@ -232,7 +232,7 @@ impl Default for HybridSynthParams {
 
             // Global controls
             gain: FloatParam::new(
-                "Output",
+                "Signal Level",
                 -12.0,
                 FloatRange::Linear {
                     min: -36.0,
