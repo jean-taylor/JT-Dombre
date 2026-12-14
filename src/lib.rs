@@ -338,34 +338,34 @@ impl Plugin for HybridSynth {
             // have been summed, then combine the five processed sources.
             let source_eq_gains = [
                 [
-                    self.params.osc1_eq_low.smoothed.next(),
-                    self.params.osc1_eq_low_mid.smoothed.next(),
-                    self.params.osc1_eq_high_mid.smoothed.next(),
-                    self.params.osc1_eq_high.smoothed.next(),
+                    self.params.osc1_eq_low.value(),
+                    self.params.osc1_eq_low_mid.value(),
+                    self.params.osc1_eq_high_mid.value(),
+                    self.params.osc1_eq_high.value(),
                 ],
                 [
-                    self.params.osc2_eq_low.smoothed.next(),
-                    self.params.osc2_eq_low_mid.smoothed.next(),
-                    self.params.osc2_eq_high_mid.smoothed.next(),
-                    self.params.osc2_eq_high.smoothed.next(),
+                    self.params.osc2_eq_low.value(),
+                    self.params.osc2_eq_low_mid.value(),
+                    self.params.osc2_eq_high_mid.value(),
+                    self.params.osc2_eq_high.value(),
                 ],
                 [
-                    self.params.osc3_eq_low.smoothed.next(),
-                    self.params.osc3_eq_low_mid.smoothed.next(),
-                    self.params.osc3_eq_high_mid.smoothed.next(),
-                    self.params.osc3_eq_high.smoothed.next(),
+                    self.params.osc3_eq_low.value(),
+                    self.params.osc3_eq_low_mid.value(),
+                    self.params.osc3_eq_high_mid.value(),
+                    self.params.osc3_eq_high.value(),
                 ],
                 [
-                    self.params.osc4_eq_low.smoothed.next(),
-                    self.params.osc4_eq_low_mid.smoothed.next(),
-                    self.params.osc4_eq_high_mid.smoothed.next(),
-                    self.params.osc4_eq_high.smoothed.next(),
+                    self.params.osc4_eq_low.value(),
+                    self.params.osc4_eq_low_mid.value(),
+                    self.params.osc4_eq_high_mid.value(),
+                    self.params.osc4_eq_high.value(),
                 ],
                 [
-                    self.params.sampler_eq_low.smoothed.next(),
-                    self.params.sampler_eq_low_mid.smoothed.next(),
-                    self.params.sampler_eq_high_mid.smoothed.next(),
-                    self.params.sampler_eq_high.smoothed.next(),
+                    self.params.sampler_eq_low.value(),
+                    self.params.sampler_eq_low_mid.value(),
+                    self.params.sampler_eq_high_mid.value(),
+                    self.params.sampler_eq_high.value(),
                 ],
             ];
             let source_eq_enabled = [
@@ -398,10 +398,10 @@ impl Plugin for HybridSynth {
             // Global Pre-FX EQ shapes the combined instrument before it enters
             // the shared effects chain. Signal Level remains the pre-FX drive.
             let pre_fx_eq_gains = [
-                self.params.pre_fx_eq_low.smoothed.next(),
-                self.params.pre_fx_eq_low_mid.smoothed.next(),
-                self.params.pre_fx_eq_high_mid.smoothed.next(),
-                self.params.pre_fx_eq_high.smoothed.next(),
+                self.params.pre_fx_eq_low.value(),
+                self.params.pre_fx_eq_low_mid.value(),
+                self.params.pre_fx_eq_high_mid.value(),
+                self.params.pre_fx_eq_high.value(),
             ];
             let (eq_pre_fx_left, eq_pre_fx_right) =
                 self.pre_fx_eq.process(mixed_left, mixed_right, pre_fx_eq_gains);
@@ -427,10 +427,10 @@ impl Plugin for HybridSynth {
 
             // Master Out EQ is last in the chain, after all shared effects.
             let master_eq_gains = [
-                self.params.master_out_eq_low.smoothed.next(),
-                self.params.master_out_eq_low_mid.smoothed.next(),
-                self.params.master_out_eq_high_mid.smoothed.next(),
-                self.params.master_out_eq_high.smoothed.next(),
+                self.params.master_out_eq_low.value(),
+                self.params.master_out_eq_low_mid.value(),
+                self.params.master_out_eq_high_mid.value(),
+                self.params.master_out_eq_high.value(),
             ];
             let (eq_master_left, eq_master_right) =
                 self.master_out_eq.process(fx_left, fx_right, master_eq_gains);
