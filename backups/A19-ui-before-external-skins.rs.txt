@@ -1,0 +1,2428 @@
+
+use nih_plug::prelude::*;
+use nih_plug_egui::{create_egui_editor, egui};
+use std::sync::Arc;
+use arc_swap::ArcSwapOption;
+
+use crate::oscillator::Waveform;
+use crate::modulator::ModDestination;
+use crate::parameters::HybridSynthParams;
+use crate::sampler::{SampleData, SamplerTask};
+use crate::ui_layout::{
+    ControlSlot, GridCell, LowerBay, ModuleBlueprint, ModuleGeometry,
+    MODULE_GRID_HEIGHT, MODULE_HEADER_HEIGHT, MODULE_HEIGHT, MODULE_WIDTH,
+    UPPER_CELL_COUNT,
+};
+use crate::OSCILLATOR_COUNT;
+
+const UI_SCALE: f32 = 0.75;
+
+fn s(value: f32) -> f32 {
+    value * UI_SCALE
+}
+
+fn sm(value: i8) -> i8 {
+    (value as f32 * UI_SCALE).round() as i8
+}
+
+struct EditorState {
+    drag_start_index: [usize; OSCILLATOR_COUNT],
+    drag_start_pointer: [egui::Pos2; OSCILLATOR_COUNT],
+    drag_start_angle: [f32; OSCILLATOR_COUNT],
+    drag_mode: [u8; OSCILLATOR_COUNT],
+    drag_active: [bool; OSCILLATOR_COUNT],
+
+    // 20 oscillator knobs, 12 modulation knobs, 3 global, 12 FX, 4 sampler.
+    knob_start_value: [f32; 50],
+    knob_start_pointer: [egui::Pos2; 50],
+    knob_active: [bool; 50],
+    skin_index: usize,
+}
+
+impl Default for EditorState {
+    fn default() -> Self {
+        Self {
+            drag_start_index: [0; OSCILLATOR_COUNT],
+            drag_start_pointer: [egui::Pos2::ZERO; OSCILLATOR_COUNT],
+            drag_start_angle: [0.0; OSCILLATOR_COUNT],
+            drag_mode: [0; OSCILLATOR_COUNT],
+            drag_active: [false; OSCILLATOR_COUNT],
+            knob_start_value: [0.0; 50],
+            knob_start_pointer: [egui::Pos2::ZERO; 50],
+            knob_active: [false; 50],
+            skin_index: 0,
+        }
+    }
+}
+
+pub fn create_editor(
+    params: Arc<HybridSynthParams>,
+    async_executor: AsyncExecutor<crate::HybridSynth>,
+    sample: Arc<ArcSwapOption<SampleData>>,
+) -> Option<Box<dyn Editor>> {
+    create_egui_editor(
+        params.editor_state.clone(),
+        EditorState::default(),
+        |_, _| {},
+        move |egui_ctx, setter, state| {
+            // Skin selection changes only egui appearance. The module
+            // renderers, geometry, controls and parameter bindings stay intact.
+            let skin = crate::ui_theme::palette(state.skin_index);
+            let mut visuals = egui::Visuals::light();
+            visuals.panel_fill = skin.panel;
+            visuals.window_fill = skin.panel;
+            visuals.extreme_bg_color = skin.module;
+            visuals.faint_bg_color = skin.cell;
+            visuals.override_text_color = Some(skin.ink);
+            visuals.selection.bg_fill = skin.accent;
+            visuals.widgets.noninteractive.bg_fill = skin.module;
+            visuals.widgets.noninteractive.bg_stroke.color = skin.knob_edge;
+            visuals.widgets.noninteractive.fg_stroke.color = skin.ink;
+            visuals.widgets.inactive.bg_fill = skin.knob;
+            visuals.widgets.inactive.bg_stroke.color = skin.knob_edge;
+            visuals.widgets.inactive.fg_stroke.color = skin.ink;
+            visuals.widgets.hovered.bg_fill = skin.accent;
+            visuals.widgets.active.bg_fill = skin.accent;
+            egui_ctx.set_visuals(visuals);
+
+            let skin_font = crate::ui_theme::font_family(state.skin_index);
+            egui_ctx.style_mut(|style| {
+                for font_id in style.text_styles.values_mut() {
+                    font_id.family = skin_font.clone();
+                }
+            });
+
+            egui::CentralPanel::default()
+                .frame(
+                    egui::Frame::default()
+                        .fill(skin.panel)
+                        .inner_margin(egui::Margin::same(sm(6))),
+                )
+                .show(egui_ctx, |ui| {
+                    ui.spacing_mut().item_spacing =
+                        egui::vec2(s(8.0), s(3.0));
+                    ui.spacing_mut().button_padding =
+                        egui::vec2(s(8.0), s(4.0));
+                    ui.spacing_mut().interact_size =
+                        egui::vec2(s(40.0), s(18.0));
+
+                    ui.vertical_centered(|ui| {
+                        ui.label(
+                            egui::RichText::new("DOMBRÉ")
+                                .size(s(20.0))
+                                .strong()
+                                .color(ui.visuals().text_color()),
+                        );
+                        ui.label(
+                            egui::RichText::new("by JT")
+                                .size(s(9.0))
+                                .color(ui.visuals().text_color()),
+                        );
+
+                        let current_skin = crate::ui_theme::SKIN_NAMES[
+                            state.skin_index % crate::ui_theme::SKIN_NAMES.len()
+                        ];
+                        let skin_button = egui::Button::new(
+                            egui::RichText::new(format!("SKIN: {}  ›", current_skin))
+                                .color(skin.ink),
+                        )
+                        .fill(skin.cell)
+                        .stroke(egui::Stroke::new(s(1.0), skin.cell_edge));
+                        if ui.add(skin_button).clicked() {
+                            state.skin_index =
+                                (state.skin_index + 1) % crate::ui_theme::SKIN_NAMES.len();
+                        }
+                    });
+
+                    ui.add_space(s(3.0));
+                    dark_separator(ui);
+                    ui.add_space(s(4.0));
+
+                    let oscillators = [
+                        (
+                            &params.osc1_waveform,
+                            &params.osc1_level,
+                            &params.osc1_pan,
+                            &params.osc1_detune,
+                            &params.osc1_phase,
+                            &params.osc1_octave,
+                            &params.osc1_mod_source,
+                            &params.osc1_mod_rate,
+                            &params.osc1_mod_amount,
+                            &params.osc1_mod_destination,
+                        ),
+                        (
+                            &params.osc2_waveform,
+                            &params.osc2_level,
+                            &params.osc2_pan,
+                            &params.osc2_detune,
+                            &params.osc2_phase,
+                            &params.osc2_octave,
+                            &params.osc2_mod_source,
+                            &params.osc2_mod_rate,
+                            &params.osc2_mod_amount,
+                            &params.osc2_mod_destination,
+                        ),
+                        (
+                            &params.osc3_waveform,
+                            &params.osc3_level,
+                            &params.osc3_pan,
+                            &params.osc3_detune,
+                            &params.osc3_phase,
+                            &params.osc3_octave,
+                            &params.osc3_mod_source,
+                            &params.osc3_mod_rate,
+                            &params.osc3_mod_amount,
+                            &params.osc3_mod_destination,
+                        ),
+                        (
+                            &params.osc4_waveform,
+                            &params.osc4_level,
+                            &params.osc4_pan,
+                            &params.osc4_detune,
+                            &params.osc4_phase,
+                            &params.osc4_octave,
+                            &params.osc4_mod_source,
+                            &params.osc4_mod_rate,
+                            &params.osc4_mod_amount,
+                            &params.osc4_mod_destination,
+                        ),
+                    ];
+
+                    egui::ScrollArea::both()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            // Seven fixed two-column rows form the complete rack.
+                            // The three upper rows use the full-size module footprint;
+                            // the four processor/monitoring rows use the compact footprint.
+                            let module_width = MODULE_WIDTH;
+                            let module_height = s(MODULE_HEIGHT);
+                            let module_gap = s(8.0);
+                            let compact_height = s(172.0);
+                            let row_gap = module_gap;
+                            let content_width = module_width * 2.0 + module_gap;
+                            let full_row_height = module_height;
+                            let compact_rows_height = compact_height * 4.0 + row_gap * 3.0;
+                            let content_height =
+                                full_row_height * 3.0 + row_gap * 3.0
+                                + compact_rows_height;
+                            let content_size = egui::vec2(content_width, content_height);
+
+                            ui.set_min_width(content_size.x);
+                            let (content, _) =
+                                ui.allocate_exact_size(content_size, egui::Sense::hover());
+
+                            let left_x = content.left();
+                            let right_x = content.left() + module_width + module_gap;
+                            let row_y = |index: usize| {
+                                if index < 3 {
+                                    content.top() + index as f32 * (full_row_height + row_gap)
+                                } else {
+                                    content.top() + 3.0 * (full_row_height + row_gap)
+                                        + (index - 3) as f32 * (compact_height + row_gap)
+                                }
+                            };
+                            let full_rect = |x: f32, y: f32| {
+                                egui::Rect::from_min_size(
+                                    egui::pos2(x, y),
+                                    egui::vec2(module_width, module_height),
+                                )
+                            };
+                            let compact_rect = |x: f32, y: f32| {
+                                egui::Rect::from_min_size(
+                                    egui::pos2(x, y),
+                                    egui::vec2(module_width, compact_height),
+                                )
+                            };
+
+                            // Rows 1-2: four oscillators.
+                            for index in 0..OSCILLATOR_COUNT {
+                                let column_x = if index % 2 == 0 { left_x } else { right_x };
+                                let bounds = full_rect(column_x, row_y(index / 2));
+                                let (w, l, p, d, ph, oct, src, rate, amount, dest) =
+                                    oscillators[index];
+                                oscillator_section(
+                                    ui, bounds, index, w, l, p, d, ph, oct, src, rate,
+                                    amount, dest, params.as_ref(), setter, state,
+                                );
+                            }
+
+                            // Row 3: Explorer and Sampler.
+                            let explorer_rect = full_rect(left_x, row_y(2));
+                            let sampler_rect = full_rect(right_x, row_y(2));
+                            explorer_module(ui, explorer_rect, skin);
+                            sampler_module(
+                                ui, sampler_rect, params.as_ref(), setter, state,
+                                &async_executor, &sample, skin,
+                            );
+
+                            // Row 4: pre-FX processing and its independent monitor.
+                            let pre_fx_rect = compact_rect(left_x, row_y(3));
+                            let pre_fx_monitor_rect = compact_rect(right_x, row_y(3));
+                            global_section(ui, pre_fx_rect, params.as_ref(), setter, state);
+                            monitoring_module(ui, pre_fx_monitor_rect, "PRE FX MONITORING");
+
+                            // Row 5: saturation and compression.
+                            let saturation_rect = compact_rect(left_x, row_y(4));
+                            let compressor_rect = compact_rect(right_x, row_y(4));
+                            saturation_section(ui, saturation_rect, params.as_ref(), setter, state);
+                            compressor_section(ui, compressor_rect, params.as_ref(), setter, state);
+
+                            // Row 6: delay and reverb.
+                            let delay_rect = compact_rect(left_x, row_y(5));
+                            let reverb_rect = compact_rect(right_x, row_y(5));
+                            delay_section(ui, delay_rect, params.as_ref(), setter, state);
+                            reverb_section(ui, reverb_rect, params.as_ref(), setter, state);
+
+                            // Row 7: master output and its independent monitor.
+                            let master_out_rect = compact_rect(left_x, row_y(6));
+                            let master_monitor_rect = compact_rect(right_x, row_y(6));
+                            master_out_section(ui, master_out_rect, params.as_ref(), setter, state);
+                            monitoring_module(ui, master_monitor_rect, "MASTER OUT MONITORING");
+                        });
+                });
+        },
+    )
+}
+
+fn dark_separator(ui: &mut egui::Ui) {
+    let rect = ui.available_rect_before_wrap();
+    let y = rect.min.y + s(1.0);
+
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.min.x, y),
+            egui::pos2(rect.max.x, y),
+        ],
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+    );
+
+    ui.add_space(s(2.0));
+}
+
+fn oscillator_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    index: usize,
+    waveform: &EnumParam<Waveform>,
+    level: &FloatParam,
+    pan: &FloatParam,
+    detune: &FloatParam,
+    phase: &FloatParam,
+    octave: &FloatParam,
+    mod_source: &FloatParam,
+    mod_rate: &FloatParam,
+    mod_amount: &FloatParam,
+    mod_destination: &EnumParam<ModDestination>,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    // This blueprint is the oscillator's control map. None entries are
+    // intentional holes: the renderer still allocates and draws those cells.
+    let blueprint = ModuleBlueprint::new(
+        [
+            Some(ControlSlot::Level),
+            Some(ControlSlot::Waveform),
+            Some(ControlSlot::Pan),
+            Some(ControlSlot::Detune),
+            Some(ControlSlot::Phase),
+            Some(ControlSlot::Octave),
+            Some(ControlSlot::ModSource),
+            Some(ControlSlot::ModRate),
+            Some(ControlSlot::ModAmount),
+            Some(ControlSlot::ModDestination),
+            None, None, None, None, None,
+            None, None, None, None, None,
+        ],
+        [
+            LowerBay::EnvelopeOne,
+            LowerBay::EnvelopeTwo,
+            LowerBay::FourBandEq,
+        ],
+    );
+
+    // The caller supplies this module's exact rectangle. All drawing and
+    // controls are positioned inside it; this renderer never advances the
+    // parent's layout cursor.
+    ui.painter().rect_filled(bounds, s(3.0), ui.visuals().widgets.noninteractive.bg_fill);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    let geometry = ModuleGeometry {
+        bounds,
+        header_height: s(MODULE_HEADER_HEIGHT),
+        upper_height: s(MODULE_GRID_HEIGHT),
+        inner_gap: s(6.0),
+        cell_gap: egui::vec2(s(1.0), s(1.0)),
+    };
+
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(bounds.left() + s(8.0), bounds.top() + s(3.0)),
+        egui::vec2((bounds.width() - s(16.0)).max(0.0), s(18.0)),
+    );
+    ui.painter().text(
+        header_rect.left_center(),
+        egui::Align2::LEFT_CENTER,
+        format!("OSC {}", index + 1),
+        egui::FontId::proportional(s(11.0)),
+        ui.visuals().text_color(),
+    );
+
+    let base = index * 4;
+
+    for cell_index in 0..UPPER_CELL_COUNT {
+        let cell = GridCell::from_index(cell_index).expect("valid blueprint cell");
+        let rect = geometry.upper_cell(cell).expect("valid upper cell");
+        let slot = blueprint.control_at(cell);
+
+        // Every slot gets a visible, fixed rectangle, even when it is empty.
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            ui.visuals().faint_bg_color,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+        );
+
+        if let Some(slot) = slot {
+            ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                match slot {
+                    ControlSlot::Level => float_knob(
+                        cell_ui, level, setter, state, base,
+                        "LEVEL", 0.0, 1.0,
+                        if index == 0 { 1.0 } else { 0.0 },
+                        "%", "0  50  100", 100.0,
+                    ),
+                    ControlSlot::Waveform => {
+                        cell_ui.vertical_centered(|cell_ui| {
+                            cell_ui.label(
+                                egui::RichText::new("WAVE")
+                                    .strong().size(s(7.5)).color(cell_ui.visuals().text_color()),
+                            );
+                            waveform_knob(cell_ui, waveform, setter, state, index);
+                            cell_ui.label(
+                                egui::RichText::new(waveform.value().label())
+                                    .size(s(6.0)).color(cell_ui.visuals().text_color()),
+                            );
+                        });
+                    }
+                    ControlSlot::Pan => float_knob(
+                        cell_ui, pan, setter, state, base + 1,
+                        "PAN", -100.0, 100.0, 0.0,
+                        "%", "L  C  R", 1.0,
+                    ),
+                    ControlSlot::Detune => float_knob(
+                        cell_ui, detune, setter, state, base + 2,
+                        "DETUNE", -100.0, 100.0, 0.0,
+                        "ct", "-100  0  +100", 1.0,
+                    ),
+                    ControlSlot::Phase => float_knob(
+                        cell_ui, phase, setter, state, base + 3,
+                        "PHASE", 0.0, 360.0, 0.0,
+                        "°", "0  180  360", 1.0,
+                    ),
+                    ControlSlot::Octave => float_knob(                        cell_ui, octave, setter, state, 34 + index,
+                        "OCT", -4.0, 4.0, 0.0,                        " oct", "-4  0  +4", 1.0,
+                    ),
+                    ControlSlot::ModSource => float_knob(
+                        cell_ui, mod_source, setter, state, 38 + index * 3,
+                        "SOURCE", 0.0, 1.0, 0.0,
+                        "", "0  .5  1", 1.0,
+                    ),
+                    ControlSlot::ModRate => float_knob(
+                        cell_ui, mod_rate, setter, state, 39 + index * 3,
+                        "RATE", 0.05, 20.0, 1.0,
+                        " Hz", ".05  1  20", 1.0,
+                    ),
+                    ControlSlot::ModAmount => float_knob(
+                        cell_ui, mod_amount, setter, state, 40 + index * 3,
+                        "AMOUNT", 0.0, 1.0, 0.0,
+                        "%", "0  50  100", 100.0,
+                    ),
+                    ControlSlot::ModDestination => destination_knob(
+                        cell_ui, mod_destination, setter, state, index,
+                    ),
+                    _ => {}
+                }
+            });
+        }
+    }
+
+    // The lower bays are reserved now. Their functional ADSR/EQ widgets will
+    // be installed later without changing these three bay coordinates.
+    for zone in 0..3 {
+        if let Some(rect) = geometry.lower_zone(zone) {
+            ui.painter().rect_filled(
+                rect,
+                s(1.5),
+                ui.visuals().faint_bg_color,
+            );
+            ui.painter().rect_stroke(
+                rect,
+                s(1.5),
+                egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+            );
+
+            let label = match blueprint.lower_at(zone) {
+                Some(LowerBay::EnvelopeOne) => "ADSR 1",
+                Some(LowerBay::EnvelopeTwo) => "ADSR 2",
+                Some(LowerBay::FourBandEq) => "4-BAND EQ",
+                Some(LowerBay::VerticalControls) => "CONTROLS",
+                Some(LowerBay::Reserved) | None => "RESERVED",
+            };
+
+            if zone == 2 {
+                let eq = match index {
+                    0 => EqBay { enabled: &params.osc1_eq_enabled, bands: [&params.osc1_eq_low, &params.osc1_eq_low_mid, &params.osc1_eq_high_mid, &params.osc1_eq_high], id: "osc1" },
+                    1 => EqBay { enabled: &params.osc2_eq_enabled, bands: [&params.osc2_eq_low, &params.osc2_eq_low_mid, &params.osc2_eq_high_mid, &params.osc2_eq_high], id: "osc2" },
+                    2 => EqBay { enabled: &params.osc3_eq_enabled, bands: [&params.osc3_eq_low, &params.osc3_eq_low_mid, &params.osc3_eq_high_mid, &params.osc3_eq_high], id: "osc3" },
+                    _ => EqBay { enabled: &params.osc4_eq_enabled, bands: [&params.osc4_eq_low, &params.osc4_eq_low_mid, &params.osc4_eq_high_mid, &params.osc4_eq_high], id: "osc4" },
+                };
+                four_band_eq_bay(ui, rect, eq, setter);
+            } else {
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    label,
+                    egui::FontId::proportional(s(8.0)),
+                    ui.visuals().text_color(),
+                );
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct EqBay<'a> {
+    enabled: &'a BoolParam,
+    bands: [&'a FloatParam; 4],
+    id: &'static str,
+}
+
+fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: &ParamSetter) {
+    let enabled = eq.enabled.value();
+    let top = egui::Rect::from_min_size(
+        rect.min + egui::vec2(s(3.0), s(2.0)),
+        egui::vec2((rect.width() - s(6.0)).max(0.0), s(13.0)),
+    );
+    ui.painter().text(top.left_center(), egui::Align2::LEFT_CENTER, "4-BAND EQ",
+        egui::FontId::proportional(s(7.0)), ui.visuals().text_color());
+    let hit_size = egui::vec2(s(19.0), s(12.0));
+    let hit_rect = egui::Rect::from_min_size(
+        egui::pos2(top.right() - hit_size.x, top.center().y - hit_size.y * 0.5), hit_size);
+    let toggle = ui.interact(hit_rect, ui.id().with(("eq-bypass", eq.id)), egui::Sense::click());
+    let switch_size = egui::vec2(s(15.0), s(8.0));
+    let switch_rect = egui::Rect::from_center_size(hit_rect.center(), switch_size);
+    let switch_fill = if enabled { ui.visuals().selection.bg_fill } else { ui.visuals().faint_bg_color };
+    ui.painter().rect_filled(switch_rect, s(2.0), switch_fill);
+    ui.painter().rect_stroke(switch_rect, s(2.0),
+        egui::Stroke::new(s(0.7), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside);
+    ui.painter().text(switch_rect.center(), egui::Align2::CENTER_CENTER,
+        if enabled { "ON" } else { "OFF" }, egui::FontId::proportional(s(5.0)),
+        ui.visuals().text_color());
+    if toggle.clicked() {
+        setter.begin_set_parameter(eq.enabled);
+        setter.set_parameter(eq.enabled, !enabled);
+        setter.end_set_parameter(eq.enabled);
+    }
+    toggle.on_hover_text("Enable or bypass this four-band EQ.");
+
+    let bands = [(eq.bands[0], "100", "LS"), (eq.bands[1], "500", "LM"),
+        (eq.bands[2], "2k", "HM"), (eq.bands[3], "8k", "HS")];
+    let content_top = rect.top() + s(16.0);
+    let content_height = (rect.bottom() - content_top - s(1.0)).max(s(12.0));
+    let band_width = (rect.width() - s(8.0)) / 4.0;
+    for (index, (param, frequency, label)) in bands.iter().enumerate() {
+        let param = *param;
+        let band_rect = egui::Rect::from_min_size(
+            egui::pos2(rect.left() + s(4.0) + index as f32 * band_width, content_top),
+            egui::vec2(band_width, content_height));
+        ui.allocate_ui_at_rect(band_rect, |band_ui| {
+            band_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+            let width = band_rect.width();
+            let frequency_y = band_rect.top() + s(3.0);
+            let rail_top = band_rect.top() + s(10.0);
+            let rail_bottom = band_rect.bottom() - s(10.0);
+            let rail_height = (rail_bottom - rail_top).max(s(8.0));
+            let center_x = band_rect.center().x;
+            let rail_rect = egui::Rect::from_min_max(
+                egui::pos2(center_x - s(1.0), rail_top), egui::pos2(center_x + s(1.0), rail_bottom));
+            let painter = band_ui.painter();
+            let text_color = band_ui.visuals().text_color();
+            let face = band_ui.visuals().widgets.inactive.bg_fill;
+            let edge = band_ui.visuals().widgets.noninteractive.bg_stroke.color;
+            let accent = band_ui.visuals().selection.bg_fill;
+            painter.text(egui::pos2(center_x, frequency_y), egui::Align2::CENTER_CENTER,
+                *frequency, egui::FontId::proportional(s(5.5)), text_color);
+            painter.rect_filled(rail_rect, s(1.0), band_ui.visuals().faint_bg_color);
+            painter.rect_stroke(rail_rect, s(1.0), egui::Stroke::new(s(0.6), edge),
+                egui::StrokeKind::Inside);
+            for tick in 0..=8 {
+                let y = rail_top + tick as f32 / 8.0 * rail_height;
+                let half_width = if tick == 4 { s(4.0) } else if tick % 2 == 0 { s(3.0) } else { s(1.8) };
+                let color = if tick == 4 { accent } else { text_color };
+                painter.line_segment([egui::pos2(center_x - half_width, y), egui::pos2(center_x + half_width, y)],
+                    egui::Stroke::new(s(if tick == 4 { 1.0 } else { 0.6 }), color));
+            }
+            let normalized = ((12.0 - param.value()) / 24.0).clamp(0.0, 1.0);
+            let handle_center = egui::pos2(center_x, rail_top + normalized * rail_height);
+            let handle_size = egui::vec2((width - s(3.0)).max(s(6.0)), s(5.5));
+            let handle = egui::Rect::from_center_size(handle_center, handle_size);
+            painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.2))), s(1.0), egui::Color32::from_gray(95));
+            painter.rect_filled(handle, s(1.0), face);
+            painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
+            painter.line_segment(
+                [handle.left_top() + egui::vec2(s(1.0), s(0.8)), handle.right_top() - egui::vec2(s(1.0), -s(0.8))],
+                egui::Stroke::new(s(0.6), egui::Color32::from_rgb(245, 245, 238)));
+            let value_y = band_rect.bottom() - s(6.5);
+            painter.text(egui::pos2(center_x, value_y - s(3.5)), egui::Align2::CENTER_CENTER,
+                format!("{:+.0}", param.value()), egui::FontId::proportional(s(5.8)), text_color);
+            painter.text(egui::pos2(center_x, band_rect.bottom() - s(0.5)), egui::Align2::CENTER_BOTTOM,
+                *label, egui::FontId::proportional(s(5.5)), text_color);
+            let fader_hit_rect = egui::Rect::from_min_max(
+                egui::pos2(center_x - width * 0.5, rail_top), egui::pos2(center_x + width * 0.5, rail_bottom));
+            let response = band_ui.interact(fader_hit_rect, band_ui.id().with(("eq-fader", eq.id, index)),
+                egui::Sense::click_and_drag());
+            let set_from_pointer = |pointer_y: f32| {
+                12.0 - ((pointer_y - rail_top) / rail_height).clamp(0.0, 1.0) * 24.0
+            };
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    setter.begin_set_parameter(param);
+                    setter.set_parameter(param, set_from_pointer(pointer.y));
+                }
+            }
+            if response.dragged_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    setter.set_parameter(param, set_from_pointer(pointer.y));
+                }
+            }
+            if response.drag_stopped_by(egui::PointerButton::Primary) { setter.end_set_parameter(param); }
+            response.on_hover_text(format!("{} band: -12 dB to +12 dB", label));
+        });
+    }
+}
+
+fn destination_knob(
+    ui: &mut egui::Ui,
+    param: &EnumParam<ModDestination>,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+    oscillator_index: usize,
+) {
+    let destinations = [
+        ModDestination::Amplitude,
+        ModDestination::Frequency,
+        ModDestination::Phase,
+        ModDestination::WaveShape,
+    ];
+    let current = param.value();
+    let current_index = destinations.iter().position(|item| *item == current).unwrap_or(0);
+
+    ui.vertical_centered(|ui| {
+        ui.label(
+            egui::RichText::new("DEST")
+                .strong()
+                .size(s(7.5))
+                .color(ui.visuals().text_color()),
+        );
+
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(s(44.0), s(39.0)),
+            egui::Sense::click_and_drag(),
+        );
+        let center = rect.center();
+        let painter = ui.painter();
+
+        for tick in 0..4 {
+            let angle = (-135.0 + tick as f32 * 90.0).to_radians();
+            let direction = egui::vec2(angle.cos(), angle.sin());
+            painter.line_segment(
+                [center + direction * s(16.0), center + direction * s(19.0)],
+                egui::Stroke::new(s(1.2), if tick == current_index { ui.visuals().selection.bg_fill } else { ui.visuals().text_color() }),
+            );
+        }
+
+        painter.circle_filled(center + egui::vec2(s(1.0), s(1.5)), s(12.5), egui::Color32::from_gray(95));
+        painter.circle_filled(center, s(12.5), ui.visuals().widgets.inactive.bg_fill);
+        painter.circle_stroke(center, s(12.5), egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color));
+
+        let angle = (-135.0 + current_index as f32 * 90.0).to_radians();
+        let direction = egui::vec2(angle.cos(), angle.sin());
+        painter.line_segment([center, center + direction * s(9.0)], egui::Stroke::new(s(1.5), ui.visuals().text_color()));
+        painter.circle_filled(center, s(1.5), ui.visuals().text_color());
+
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                state.drag_start_index[oscillator_index] = current_index;
+                state.drag_start_pointer[oscillator_index] = pointer;
+                state.drag_active[oscillator_index] = true;
+                setter.begin_set_parameter(param);
+            }
+        }
+
+        if response.dragged_by(egui::PointerButton::Primary) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                let delta = state.drag_start_pointer[oscillator_index].y - pointer.y;
+                let steps = (delta / s(18.0)).round() as i32;
+                let next = (state.drag_start_index[oscillator_index] as i32 + steps).rem_euclid(4) as usize;
+                setter.set_parameter(param, destinations[next]);
+            }
+        }
+
+        if response.drag_stopped_by(egui::PointerButton::Primary)
+            && state.drag_active[oscillator_index]
+        {
+            setter.end_set_parameter(param);
+            state.drag_active[oscillator_index] = false;
+        }
+
+        if response.clicked() {
+            let next = (current_index + 1) % destinations.len();
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, destinations[next]);
+            setter.end_set_parameter(param);
+        }
+
+        response.on_hover_text("Drag vertically or click to change modulation destination.");
+        ui.label(
+            egui::RichText::new(current.label())
+                .size(s(6.0))
+                .color(ui.visuals().text_color()),
+        );
+    });
+}
+
+fn global_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    // Global uses the same five-cell control row and three lower bays as
+    // an oscillator, but only one upper row is needed here.
+    ui.painter().rect_filled(bounds, s(3.0), ui.visuals().widgets.noninteractive.bg_fill);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_height = s(MODULE_HEADER_HEIGHT);
+    let cell_gap = s(1.0);
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+    ui.painter().text(
+        header_rect.left_center(),
+        egui::Align2::LEFT_CENTER,
+        "GLOBAL — PRE-FX",
+        egui::FontId::proportional(s(11.0)),
+        ui.visuals().text_color(),
+    );
+
+    // Five equal cells with the same width, gap, and height as an OSC row.
+    // The final two cells remain reserved and intentionally empty.
+    let row_top = inner.top() + header_height;
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), row_top),
+        egui::vec2(inner.width(), row_height),
+    );
+    let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
+    let controls = [
+        Some((&params.gain, 16, "SIGNAL LEVEL", -36.0, 6.0, -12.0, " dB", "-36  0  +6")),
+        Some((&params.attack, 17, "ATTACK", 1.0, 1000.0, 5.0, " ms", "1  500  1000")),
+        Some((&params.release, 18, "RELEASE", 5.0, 3000.0, 120.0, " ms", "5  1500  3000")),
+        None,
+        None,
+    ];
+
+    for (index, control) in controls.into_iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                row_rect.left() + index as f32 * (cell_width + cell_gap),
+                row_rect.top(),
+            ),
+            egui::vec2(cell_width, row_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            ui.visuals().faint_bg_color,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+
+        if let Some((param, knob_index, label, min, max, default, suffix, hint)) = control {
+            ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                float_knob(
+                    cell_ui, param, setter, state, knob_index, label,
+                    min, max, default, suffix, hint, 1.0,
+                );
+            });
+        }
+    }
+
+    // Match the oscillator module's vertical gap and lower-bay height.
+    // The Global panel has only one upper row, so its overall footprint is
+    // shorter, but the ADSR/EQ bays retain the same proportions as the OSC bays.
+    let lower_top = row_rect.bottom() + s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
+    let labels = ["ADSR 1", "ADSR 2", "4-BAND EQ"];
+
+    for (index, label) in labels.iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower_rect.left() + index as f32 * (bay_width + cell_gap),
+                lower_rect.top(),
+            ),
+            egui::vec2(bay_width, lower_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            ui.visuals().faint_bg_color,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+        if index == 2 {
+            four_band_eq_bay(ui, rect, EqBay {
+                enabled: &params.pre_fx_eq_enabled,
+                bands: [&params.pre_fx_eq_low, &params.pre_fx_eq_low_mid, &params.pre_fx_eq_high_mid, &params.pre_fx_eq_high],
+                id: "pre-fx",
+            }, setter);
+        } else {
+            ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        *label,
+                        egui::FontId::proportional(s(8.0)),
+                        ui.visuals().text_color(),
+                    );
+        }
+    }
+}
+
+
+fn saturation_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    // Saturation shares Global's compact five-cell row and three lower bays.
+    // Only the Drive and Mix parameters exist today; all other cells remain
+    // reserved for later saturation and multiband features.
+    ui.painter().rect_filled(bounds, s(3.0), ui.visuals().widgets.noninteractive.bg_fill);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_height = s(MODULE_HEADER_HEIGHT);
+    let cell_gap = s(1.0);
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+
+    let enabled = params.drive_enabled.value();
+    let button_text = if enabled { "ON" } else { "OFF" };
+    let button_color = if enabled { ui.visuals().selection.bg_fill } else { egui::Color32::from_gray(115) };
+
+    ui.allocate_ui_at_rect(header_rect, |header_ui| {
+        header_ui.horizontal(|header_ui| {
+            header_ui.label(
+                egui::RichText::new("SATURATION")
+                    .strong()
+                    .size(s(11.0))
+                    .color(header_ui.visuals().text_color()),
+            );
+
+            header_ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |header_ui| {
+                    if header_ui.add(
+                        egui::Button::new(
+                            egui::RichText::new(button_text)
+                                .strong()
+                                .size(s(8.0))
+                                .color(egui::Color32::WHITE),
+                        )
+                        .fill(button_color),
+                    ).clicked() {
+                        setter.begin_set_parameter(&params.drive_enabled);
+                        setter.set_parameter(&params.drive_enabled, !enabled);
+                        setter.end_set_parameter(&params.drive_enabled);
+                    }
+                },
+            );
+        });
+    });
+
+    // Five equal cells, matching the Global and oscillator module geometry.
+    let row_top = inner.top() + header_height;
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), row_top),
+        egui::vec2(inner.width(), row_height),
+    );
+    let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
+    let controls = [
+        Some((&params.drive_amount, 26, "DRIVE", 0.0, 24.0, 6.0, " dB", "0  12  24")),
+        Some((&params.drive_mix, 27, "MIX", 0.0, 100.0, 100.0, "%", "0  50  100")),
+        None,
+        None,
+        None,
+    ];
+
+    for (index, control) in controls.into_iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                row_rect.left() + index as f32 * (cell_width + cell_gap),
+                row_rect.top(),
+            ),
+            egui::vec2(cell_width, row_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            ui.visuals().faint_bg_color,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+
+        if let Some((param, knob_index, label, min, max, default, suffix, hint)) = control {
+            ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                float_knob(
+                    cell_ui, param, setter, state, knob_index, label,
+                    min, max, default, suffix, hint, 1.0,
+                );
+            });
+        }
+    }
+
+    // Preserve the same three lower-bay proportions as Global. These are
+    // visual placeholders only: no ADSR or multiband DSP is added here.
+    let lower_top = row_rect.bottom() + s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
+    let labels = ["ADSR 1", "ADSR 2", "MULTIBAND"];
+
+    for (index, label) in labels.iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower_rect.left() + index as f32 * (bay_width + cell_gap),
+                lower_rect.top(),
+            ),
+            egui::vec2(bay_width, lower_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            ui.visuals().faint_bg_color,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(s(8.0)),
+            ui.visuals().text_color(),
+        );
+    }
+}
+
+
+fn compact_effect_module<F>(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    title: &str,
+    enabled: bool,
+    enabled_param: &BoolParam,
+    setter: &ParamSetter,
+    eq_bay: Option<EqBay<'_>>,
+    mut draw_control: F,
+)
+where
+    F: FnMut(&mut egui::Ui, usize),
+{
+    // Shared five-cell / three-bay shell used by the compact effects modules.
+    ui.painter().rect_filled(bounds, s(3.0), ui.visuals().widgets.noninteractive.bg_fill);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_height = s(MODULE_HEADER_HEIGHT);
+    let cell_gap = s(1.0);
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+    let button_text = if enabled { "ON" } else { "OFF" };
+    let button_color = if enabled { ui.visuals().selection.bg_fill } else { egui::Color32::from_gray(115) };
+
+    ui.allocate_ui_at_rect(header_rect, |header_ui| {
+        header_ui.horizontal(|header_ui| {
+            header_ui.label(
+                egui::RichText::new(title)
+                    .strong()
+                    .size(s(11.0))
+                    .color(header_ui.visuals().text_color()),
+            );
+            header_ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |header_ui| {
+                    if header_ui.add(
+                        egui::Button::new(
+                            egui::RichText::new(button_text)
+                                .strong()
+                                .size(s(8.0))
+                                .color(egui::Color32::WHITE),
+                        )
+                        .fill(button_color),
+                    ).clicked() {
+                        setter.begin_set_parameter(enabled_param);
+                        setter.set_parameter(enabled_param, !enabled);
+                        setter.end_set_parameter(enabled_param);
+                    }
+                },
+            );
+        });
+    });
+
+    let row_top = inner.top() + header_height;
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), row_top),
+        egui::vec2(inner.width(), row_height),
+    );
+    let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
+
+    for index in 0..5 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                row_rect.left() + index as f32 * (cell_width + cell_gap),
+                row_rect.top(),
+            ),
+            egui::vec2(cell_width, row_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            ui.visuals().faint_bg_color,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+        ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+            cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+            draw_control(cell_ui, index);
+        });
+    }
+
+    let lower_top = row_rect.bottom() + s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
+
+    for (index, label) in ["ADSR 1", "ADSR 2", "RESERVED"].iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower_rect.left() + index as f32 * (bay_width + cell_gap),
+                lower_rect.top(),
+            ),
+            egui::vec2(bay_width, lower_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            ui.visuals().faint_bg_color,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+        if index == 2 {
+            if let Some(eq) = eq_bay {
+                four_band_eq_bay(ui, rect, eq, setter);
+            } else {
+                ui.painter().text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            *label,
+                            egui::FontId::proportional(s(8.0)),
+                            ui.visuals().text_color(),
+                        );
+            }
+        } else {
+            ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        *label,
+                        egui::FontId::proportional(s(8.0)),
+                        ui.visuals().text_color(),
+                    );
+        }
+    }
+}
+
+fn compressor_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    compact_effect_module(
+        ui, bounds, "COMPRESSOR", params.compressor_enabled.value(),
+        &params.compressor_enabled, setter, None,
+        |cell_ui, index| match index {
+            0 => float_knob(cell_ui, &params.compressor_amount, setter, state, 28,
+                "AMOUNT", 0.0, 100.0, 35.0, "%", "0  50  100", 1.0),
+            1 => float_knob(cell_ui, &params.compressor_mix, setter, state, 29,
+                "MIX", 0.0, 100.0, 100.0, "%", "0  50  100", 1.0),
+            _ => {}
+        },
+    );
+}
+
+fn reverb_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    compact_effect_module(
+        ui, bounds, "REVERB", params.reverb_enabled.value(),
+        &params.reverb_enabled, setter,
+        Some(EqBay { enabled: &params.reverb_wet_eq_enabled, bands: [&params.reverb_wet_eq_low, &params.reverb_wet_eq_low_mid, &params.reverb_wet_eq_high_mid, &params.reverb_wet_eq_high], id: "reverb-wet" }),
+        |cell_ui, index| match index {
+            0 => float_knob(cell_ui, &params.reverb_size, setter, state, 19,
+                "SIZE", 0.0, 100.0, 50.0, "%", "0  50  100", 1.0),
+            1 => float_knob(cell_ui, &params.reverb_decay, setter, state, 20,
+                "DECAY", 0.1, 10.0, 2.5, "s", "0.1  5  10", 1.0),
+            2 => float_knob(cell_ui, &params.reverb_damping, setter, state, 21,
+                "DAMP", 0.0, 100.0, 50.0, "%", "0  50  100", 1.0),
+            3 => float_knob(cell_ui, &params.reverb_mix, setter, state, 22,
+                "MIX", 0.0, 100.0, 25.0, "%", "0  50  100", 1.0),
+            _ => {}
+        },
+    );
+}
+
+fn delay_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    compact_effect_module(
+        ui, bounds, "DELAY", params.delay_enabled.value(),
+        &params.delay_enabled, setter,
+        Some(EqBay { enabled: &params.delay_wet_eq_enabled, bands: [&params.delay_wet_eq_low, &params.delay_wet_eq_low_mid, &params.delay_wet_eq_high_mid, &params.delay_wet_eq_high], id: "delay-wet" }),
+        |cell_ui, index| match index {
+            0 => delay_time_control(cell_ui, &params.delay_time, setter),
+            1 => float_knob(cell_ui, &params.delay_feedback, setter, state, 23,
+                "FEEDBACK", 0.0, 95.0, 35.0, "%", "0  50  95", 1.0),
+            2 => float_knob(cell_ui, &params.delay_stereo, setter, state, 24,
+                "STEREO", 0.0, 100.0, 50.0, "%", "0  50  100", 1.0),
+            3 => float_knob(cell_ui, &params.delay_mix, setter, state, 25,
+                "MIX", 0.0, 100.0, 20.0, "%", "0  50  100", 1.0),
+            _ => {}
+        },
+    );
+}
+
+
+fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, params: &HybridSynthParams, setter: &ParamSetter, state: &mut EditorState) {
+    // Empty module scaffold for future master output, expander and EQ work.
+    // It intentionally has no live parameters or DSP connections yet.
+    ui.painter().rect_filled(bounds, s(3.0), ui.visuals().widgets.noninteractive.bg_fill);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+    ui.allocate_ui_at_rect(header_rect, |header_ui| {
+        header_ui.label(
+            egui::RichText::new("MASTER OUT")
+                .strong()
+                .size(s(11.0))
+                .color(header_ui.visuals().text_color()),
+        );
+    });
+
+    let cell_gap = s(1.0);
+    let row_top = inner.top() + s(MODULE_HEADER_HEIGHT);
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), row_top),
+        egui::vec2(inner.width(), row_height),
+    );
+    let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
+
+    // Five deliberately empty upper cells, matching the other compact modules.
+    for index in 0..5 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                row_rect.left() + index as f32 * (cell_width + cell_gap),
+                row_rect.top(),
+            ),
+            egui::vec2(cell_width, row_rect.height()),
+        );
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+    }
+
+    let lower_top = row_rect.bottom() + s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
+
+    for (index, label) in ["OUTPUT", "EXPANDER", "EQ"].iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower_rect.left() + index as f32 * (bay_width + cell_gap),
+                lower_rect.top(),
+            ),
+            egui::vec2(bay_width, lower_rect.height()),
+        );
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+        if index == 2 {
+            four_band_eq_bay(ui, rect, EqBay {
+                enabled: &params.master_out_eq_enabled,
+                bands: [&params.master_out_eq_low, &params.master_out_eq_low_mid, &params.master_out_eq_high_mid, &params.master_out_eq_high],
+                id: "master-out",
+            }, setter);
+        } else {
+            ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        *label,
+                        egui::FontId::proportional(s(8.0)),
+                        ui.visuals().text_color(),
+                    );
+        }
+    }
+}
+
+
+fn explorer_module(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    skin: &crate::ui_theme::SkinPalette,
+) {
+    // Explorer is a visual scaffold only. Its future browser, folder library,
+    // preview engine and file operations are intentionally not implemented.
+    ui.painter().rect_filled(
+        bounds,
+        s(3.0),
+        ui.visuals().widgets.noninteractive.bg_fill,
+    );
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+    ui.painter().text(
+        header_rect.left_center(),
+        egui::Align2::LEFT_CENTER,
+        "XPLORER",
+        egui::FontId::proportional(s(11.0)),
+        ui.visuals().text_color(),
+    );
+
+    let cell_gap = s(1.0);
+    let row_gap = s(2.0);
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_width = (inner.width() - cell_gap * 4.0) / 5.0;
+    let first_row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), inner.top() + s(MODULE_HEADER_HEIGHT)),
+        egui::vec2(inner.width(), row_height),
+    );
+    let second_row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), first_row.bottom() + row_gap),
+        egui::vec2(inner.width(), row_height),
+    );
+
+    let draw_cell = |ui: &mut egui::Ui, rect: egui::Rect| {
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+    };
+
+    for row in [first_row, second_row] {
+        for column in 0..5 {
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(
+                    row.left() + column as f32 * (row_width + cell_gap),
+                    row.top(),
+                ),
+                egui::vec2(row_width, row.height()),
+            );
+            draw_cell(ui, rect);
+        }
+    }
+
+    // Same recessed, skin-adaptive display footprint as the Sampler.
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let screen_top = second_row.bottom() + s(6.0);
+    let lower_gap = s(6.0);
+    let screen_height = (inner.bottom() - screen_top - lower_gap - lower_height).max(0.0);
+    let screen_bounds = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), screen_top),
+        egui::vec2(inner.width(), screen_height),
+    );
+    let painter = ui.painter();
+    painter.rect_filled(screen_bounds, s(3.0), skin.screen_bezel);
+    painter.rect_stroke(
+        screen_bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), skin.knob_edge),
+        egui::StrokeKind::Inside,
+    );
+    let screen = screen_bounds.shrink(s(4.0));
+    painter.rect_filled(screen, s(1.5), skin.screen);
+    painter.rect_stroke(
+        screen,
+        s(1.5),
+        egui::Stroke::new(s(0.8), skin.screen_ink),
+        egui::StrokeKind::Inside,
+    );
+    painter.line_segment(
+        [screen.left_top(), screen.right_top()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.line_segment(
+        [screen.left_top(), screen.left_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.line_segment(
+        [screen.left_bottom(), screen.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+    painter.line_segment(
+        [screen.right_top(), screen.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+
+    // Three lower bays remain empty until Explorer functions are designed.
+    let lower = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), screen_bounds.bottom() + lower_gap),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower.width() - cell_gap * 2.0) / 3.0;
+    for index in 0..3 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower.left() + index as f32 * (bay_width + cell_gap),
+                lower.top(),
+            ),
+            egui::vec2(bay_width, lower.height()),
+        );
+        draw_cell(ui, rect);
+    }
+}
+
+fn monitoring_module(ui: &mut egui::Ui, bounds: egui::Rect, title: &str) {
+    // Monitoring scaffolds mirror the Master Out geometry, with every slot
+    // reserved and empty until their meters/displays are designed.
+    ui.painter().rect_filled(bounds, s(3.0), ui.visuals().widgets.noninteractive.bg_fill);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+    ui.painter().text(
+        header.left_center(),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(s(11.0)),
+        ui.visuals().text_color(),
+    );
+
+    let cell_gap = s(1.0);
+    let row_top = inner.top() + s(MODULE_HEADER_HEIGHT);
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), row_top),
+        egui::vec2(inner.width(), row_height),
+    );
+    let cell_width = (row.width() - cell_gap * 4.0) / 5.0;
+    for index in 0..5 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(row.left() + index as f32 * (cell_width + cell_gap), row.top()),
+            egui::vec2(cell_width, row.height()),
+        );
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+    }
+
+    let lower_top = row.bottom() + s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower.width() - cell_gap * 2.0) / 3.0;
+    for index in 0..3 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(lower.left() + index as f32 * (bay_width + cell_gap), lower.top()),
+            egui::vec2(bay_width, lower.height()),
+        );
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+fn effect_frame<R>(
+    ui: &mut egui::Ui,    title: &str,
+    enabled: bool,
+    setter: &ParamSetter,
+    enabled_param: &BoolParam,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) {
+    egui::Frame::group(ui.style())
+        .fill(egui::Color32::from_rgb(165, 170, 169))
+        .stroke(egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color))
+        .inner_margin(egui::Margin::same(sm(4)))
+        .show(ui, |ui| {
+            ui.set_width(s(170.0));
+
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(title)
+                        .strong()
+                        .size(s(8.0))
+                        .color(ui.visuals().text_color()),
+                );
+
+                let button_text = if enabled { "ON" } else { "OFF" };
+                let button_color = if enabled {
+                    ui.visuals().selection.bg_fill
+                } else {
+                    egui::Color32::from_gray(115)
+                };
+
+                if ui.add(
+                    egui::Button::new(
+                        egui::RichText::new(button_text)
+                            .strong()
+                            .size(s(8.0))
+                            .color(egui::Color32::WHITE),
+                    )
+                    .fill(button_color),
+                ).clicked() {
+                    setter.begin_set_parameter(enabled_param);
+                    setter.set_parameter(enabled_param, !enabled);
+                    setter.end_set_parameter(enabled_param);
+                }
+            });
+
+            ui.add_space(s(2.0));
+            content(ui);
+        });
+}
+
+fn reverb_panel(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    effect_frame(
+        ui,
+        "REVERB",
+        params.reverb_enabled.value(),
+        setter,
+        &params.reverb_enabled,
+        |ui| {
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.reverb_size, setter, state,
+                    19, "SIZE", 0.0, 100.0, 50.0,
+                    "%", "0  50  100", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.reverb_decay, setter, state,
+                    20, "DECAY", 0.1, 10.0, 2.5,
+                    "s", "0.1  5  10", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[0], &params.reverb_damping, setter, state,
+                    21, "DAMP", 0.0, 100.0, 50.0,
+                    "%", "0  50  100", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.reverb_mix, setter, state,
+                    22, "MIX", 0.0, 100.0, 25.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+        },
+    );
+}
+
+fn delay_panel(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    effect_frame(
+        ui,
+        "DELAY",
+        params.delay_enabled.value(),
+        setter,
+        &params.delay_enabled,
+        |ui| {
+            delay_time_control(ui, &params.delay_time, setter);
+
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.delay_feedback, setter, state,
+                    23, "FEEDBACK", 0.0, 95.0, 35.0,
+                    "%", "0  50  95", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.delay_stereo, setter, state,
+                    24, "STEREO", 0.0, 100.0, 50.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.delay_mix, setter, state,
+                    25, "MIX", 0.0, 100.0, 20.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+        },
+    );
+}
+
+fn drive_panel(
+    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    effect_frame(
+        ui,
+        "DRIVE",
+        params.drive_enabled.value(),
+        setter,
+        &params.drive_enabled,
+        |ui| {
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.drive_amount, setter, state,
+                    26, "DRIVE", 0.0, 24.0, 6.0,
+                    "dB", "0  12  24", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.drive_mix, setter, state,
+                    27, "MIX", 0.0, 100.0, 100.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+        },    );
+}
+
+fn compressor_panel(    ui: &mut egui::Ui,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    effect_frame(
+        ui,
+        "COMPRESSOR",
+        params.compressor_enabled.value(),
+        setter,
+        &params.compressor_enabled,
+        |ui| {
+            ui.columns(2, |columns| {
+                float_knob(
+                    &mut columns[0], &params.compressor_amount, setter, state,
+                    28, "AMOUNT", 0.0, 100.0, 35.0,
+                    "%", "0  50  100", 1.0,
+                );
+
+                float_knob(
+                    &mut columns[1], &params.compressor_mix, setter, state,
+                    29, "MIX", 0.0, 100.0, 100.0,
+                    "%", "0  50  100", 1.0,
+                );
+            });
+        },
+    );
+}
+
+fn delay_time_control(
+    ui: &mut egui::Ui,
+    param: &FloatParam,
+    setter: &ParamSetter,
+) {
+    const DIVISIONS: [&str; 8] = [
+        "1/1",
+        "1/2",
+        "1/4",
+        "1/8",
+        "1/16",
+        "1/8 D",
+        "1/4 D",
+        "1/8 T",
+    ];
+
+    let index = (param.value().round() as usize).min(7);
+
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new("TIME")
+                .strong()
+                .size(s(7.5))
+                .color(ui.visuals().text_color()),
+        );
+
+        if ui.button(
+            egui::RichText::new(DIVISIONS[index])
+                .strong()
+                .size(s(9.0)),
+        ).clicked() {
+            let next_index = (index + 1) % DIVISIONS.len();
+
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, next_index as f32);
+            setter.end_set_parameter(param);
+        }
+    });
+
+    ui.add_space(s(2.0));
+}
+
+
+/// Draws a centered two-state hardware switch inside its fixed sampler cell.
+/// Returns true only for a user click; parameter changes remain the caller's job.
+fn sampler_switch(ui: &mut egui::Ui, rect: egui::Rect, label: &str, enabled: bool) -> bool {
+    let response = ui.interact(rect, ui.make_persistent_id(("sampler-switch", label)), egui::Sense::click());
+    let painter = ui.painter();
+
+    painter.text(
+        egui::pos2(rect.center().x, rect.top() + s(8.0)),
+        egui::Align2::CENTER_CENTER,
+        label,
+        egui::FontId::proportional(s(7.0)),
+        ui.visuals().text_color(),
+    );
+
+    let switch_size = egui::vec2(s(39.0).min(rect.width() - s(8.0)), s(15.0));
+    let switch_rect = egui::Rect::from_center_size(
+        egui::pos2(rect.center().x, rect.center().y + s(6.0)),
+        switch_size,
+    );
+    let fill = if enabled { ui.visuals().selection.bg_fill } else { ui.visuals().widgets.inactive.bg_fill };
+    painter.rect_filled(
+        switch_rect.translate(egui::vec2(0.0, s(1.0))),
+        s(3.0),
+        egui::Color32::from_black_alpha(75),
+    );
+    painter.rect_filled(switch_rect, s(3.0), fill);
+    painter.rect_stroke(
+        switch_rect,
+        s(3.0),
+        egui::Stroke::new(s(0.8), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        switch_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        if enabled { "ON" } else { "OFF" },
+        egui::FontId::monospace(s(7.0)),
+        if enabled { ui.visuals().widgets.active.fg_stroke.color } else { ui.visuals().text_color() },
+    );
+
+    response.clicked()
+}
+
+fn sampler_module(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+    async_executor: &AsyncExecutor<crate::HybridSynth>,
+    sample: &Arc<ArcSwapOption<crate::sampler::SampleData>>,
+    skin: &crate::ui_theme::SkinPalette,
+) {
+    // The sampler now has the same outer footprint as an oscillator module.
+    // Its two five-cell control rows, reserved waveform display and three
+    // lower bays are fixed geometry; the Explorer will own sample browsing
+    // and audition information later.
+    ui.painter().rect_filled(
+        bounds,
+        s(3.0),
+        ui.visuals().widgets.noninteractive.bg_fill,
+    );
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(
+            s(1.0),
+            ui.visuals().widgets.noninteractive.bg_stroke.color,
+        ),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_height = s(MODULE_HEADER_HEIGHT);
+    let cell_gap = s(1.0);
+    let row_gap = s(2.0);
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+
+    // Keep the existing file picker and remove action available until the
+    // dedicated Explorer view takes over those responsibilities.
+    let sample_loaded = sample.load().is_some();
+    ui.allocate_ui_at_rect(header_rect, |header_ui| {
+        header_ui.horizontal(|header_ui| {
+            header_ui.label(
+                egui::RichText::new("SAMPLER")
+                    .strong()
+                    .size(s(11.0))
+                    .color(header_ui.visuals().text_color()),
+            );
+
+            header_ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |header_ui| {
+                    let button_fill = header_ui.visuals().faint_bg_color;
+                    let button_text = header_ui.visuals().text_color();
+                    let button_stroke =
+                        header_ui.visuals().widgets.noninteractive.bg_stroke;
+
+                    if header_ui.add_enabled(
+                        sample_loaded,
+                        egui::Button::new(
+                            egui::RichText::new("REMOVE")
+                                .strong()
+                                .size(s(7.0))
+                                .color(button_text),
+                        )
+                        .fill(button_fill)
+                        .stroke(button_stroke),
+                    ).clicked() {
+                        sample.store(None);
+                    }
+
+                    if header_ui.add(
+                        egui::Button::new(
+                            egui::RichText::new("LOAD")
+                                .strong()
+                                .size(s(7.0))
+                                .color(button_text),
+                        )
+                        .fill(button_fill)
+                        .stroke(button_stroke),
+                    ).clicked() {
+                        let executor = async_executor.clone();
+
+                        std::thread::spawn(move || {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .add_filter("WAV audio", &["wav"])
+                                .pick_file()
+                            {
+                                match SamplerTask::load_wav(&path) {
+                                    Ok(task) => executor.execute_background(task),
+                                    Err(error) => eprintln!("Dombre: {error}"),
+                                }
+                            }
+                        });
+                    }
+                },
+            );
+        });
+    });
+
+    // Match the height of one oscillator grid cell. The sampler uses two
+    // five-cell rows instead of the oscillator's four rows.
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_width = (inner.width() - cell_gap * 4.0) / 5.0;
+    let first_row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), inner.top() + header_height),
+        egui::vec2(inner.width(), row_height),
+    );
+    let second_row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), first_row.bottom() + row_gap),
+        egui::vec2(inner.width(), row_height),
+    );
+
+    let draw_cell = |ui: &mut egui::Ui, rect: egui::Rect| {
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            ui.visuals().faint_bg_color,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(
+                s(0.5),
+                ui.visuals().widgets.noninteractive.bg_stroke.color,
+            ),
+            egui::StrokeKind::Inside,
+        );
+    };
+
+    for column in 0..5 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                first_row.left() + column as f32 * (row_width + cell_gap),
+                first_row.top(),
+            ),
+            egui::vec2(row_width, first_row.height()),
+        );
+        draw_cell(ui, rect);
+
+        match column {
+            0 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    float_knob(
+                        cell_ui, &params.sampler_level, setter, state, 30,
+                        "LEVEL", 0.0, 100.0, 100.0, "%",
+                        "0  50  100", 1.0,
+                    );
+                });
+            }
+            1 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    float_knob(
+                        cell_ui, &params.sampler_start_offset, setter, state, 31,
+                        "START", 0.0, 100.0, 0.0, "%",
+                        "0  50  100", 1.0,
+                    );
+                });
+            }
+            2 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    float_knob(
+                        cell_ui, &params.sampler_transpose, setter, state, 32,
+                        "TRANSPOSE", -12.0, 12.0, 0.0, " st",
+                        "-12  0  +12", 1.0,
+                    );
+                });
+            }
+            3 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    float_knob(
+                        cell_ui, &params.sampler_octave, setter, state, 33,
+                        "OCTAVE", -4.0, 4.0, 0.0, " oct",
+                        "-4  0  +4", 1.0,
+                    );
+                });
+            }
+            4 => {
+                if sampler_switch(ui, rect, "REVERSE", params.sampler_reverse.value()) {
+                    let enabled = !params.sampler_reverse.value();
+                    setter.begin_set_parameter(&params.sampler_reverse);
+                    setter.set_parameter(&params.sampler_reverse, enabled);
+                    setter.end_set_parameter(&params.sampler_reverse);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    for column in 0..5 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                second_row.left() + column as f32 * (row_width + cell_gap),
+                second_row.top(),
+            ),
+            egui::vec2(row_width, second_row.height()),
+        );
+        draw_cell(ui, rect);
+
+        if column == 0 {
+            if sampler_switch(ui, rect, "PHASE INVERT", params.sampler_phase_invert.value()) {
+                let enabled = !params.sampler_phase_invert.value();
+                setter.begin_set_parameter(&params.sampler_phase_invert);
+                setter.set_parameter(&params.sampler_phase_invert, enabled);
+                setter.end_set_parameter(&params.sampler_phase_invert);
+            }
+        }
+        // Remaining four cells are deliberately reserved for future controls.
+    }
+
+    // Fixed-size waveform placeholder. No waveform decoding or drawing is
+    // introduced here; the future Explorer will provide sample details.
+    let waveform_gap = s(6.0);
+    let waveform_top = second_row.bottom() + waveform_gap;
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_gap = s(6.0);
+    let waveform_height = (
+        inner.bottom() - waveform_top - lower_gap - lower_height
+    ).max(0.0);
+    let waveform_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), waveform_top),
+        egui::vec2(inner.width(), waveform_height),
+    );
+    // A recessed, hardware-style screen. Its colors are explicit skin
+    // properties so each palette can give the display its own character.
+    let painter = ui.painter();
+    // Keep the bezel flush with the module: a cast shadow below/right
+    // made the display read as a raised panel instead of a recessed screen.
+    painter.rect_filled(waveform_rect, s(3.0), skin.screen_bezel);
+    painter.rect_stroke(
+        waveform_rect,
+        s(3.0),
+        egui::Stroke::new(s(1.0), skin.knob_edge),
+        egui::StrokeKind::Inside,
+    );
+
+    let screen_rect = waveform_rect.shrink(s(4.0));
+    painter.rect_filled(screen_rect, s(1.5), skin.screen);
+    painter.rect_stroke(
+        screen_rect,
+        s(1.5),
+        egui::Stroke::new(s(0.8), skin.screen_ink),
+        egui::StrokeKind::Inside,
+    );
+    // Recessed-screen bevel: dark top/left inner edges, light bottom/right
+    // edges. This reverses the lighting cue that made the screen look raised.
+    painter.line_segment(
+        [screen_rect.left_top(), screen_rect.right_top()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.line_segment(
+        [screen_rect.left_top(), screen_rect.left_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.line_segment(
+        [screen_rect.left_bottom(), screen_rect.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+    painter.line_segment(
+        [screen_rect.right_top(), screen_rect.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+    painter.text(
+        screen_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "WAVEFORM DISPLAY",
+        egui::FontId::monospace(s(9.0)),
+        skin.screen_ink,
+    );
+
+    // Lower bays keep the same height and proportions as the oscillator,
+    // Global and compact effect modules.
+    let lower_top = waveform_rect.bottom() + lower_gap;
+    let lower_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
+    for (index, label) in ["ADSR 1", "ADSR 2", "4-BAND EQ"].iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower_rect.left() + index as f32 * (bay_width + cell_gap),
+                lower_rect.top(),
+            ),
+            egui::vec2(bay_width, lower_rect.height()),
+        );
+        draw_cell(ui, rect);
+        if index == 2 {
+            four_band_eq_bay(ui, rect, EqBay {
+                enabled: &params.sampler_eq_enabled,
+                bands: [&params.sampler_eq_low, &params.sampler_eq_low_mid, &params.sampler_eq_high_mid, &params.sampler_eq_high],
+                id: "sampler",
+            }, setter);
+        } else {
+            ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        *label,
+                        egui::FontId::proportional(s(8.0)),
+                        ui.visuals().text_color(),
+                    );
+        }
+    }
+}
+
+
+fn float_knob(
+    ui: &mut egui::Ui,
+    param: &FloatParam,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+    knob_index: usize,
+    label: &str,
+    min: f32,
+    max: f32,
+    default: f32,
+    suffix: &str,
+    scale_hint: &str,
+    display_multiplier: f32,
+) {
+    let current = param.value();
+
+    ui.vertical_centered(|ui| {
+        ui.label(
+            egui::RichText::new(label)
+                .strong()
+                .size(s(7.5))
+                .color(ui.visuals().text_color()),
+        );
+
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(s(44.0), s(39.0)),
+            egui::Sense::click_and_drag(),
+        );
+
+        let center = rect.center();
+        let painter = ui.painter();
+
+        let normalized =
+            ((current - min) / (max - min)).clamp(0.0, 1.0);
+
+        // Rotate the same 270-degree sweep so the midpoint points straight up.
+        let start_angle = -225.0_f32.to_radians();
+        let end_angle = 45.0_f32.to_radians();
+
+        for tick in 0..=10 {
+            let fraction = tick as f32 / 10.0;
+            let angle =
+                start_angle + fraction * (end_angle - start_angle);
+
+            let direction = egui::vec2(angle.cos(), angle.sin());
+
+            let outer = center + direction * s(18.0);
+            let inner = center + direction
+                * s(if tick % 5 == 0 { 14.0 } else { 16.0 });
+
+            painter.line_segment(
+                [inner, outer],
+                egui::Stroke::new(
+                    s(if tick % 5 == 0 { 1.5 } else { 0.8 }),
+                    ui.visuals().text_color(),
+                ),
+            );
+        }
+
+        painter.circle_filled(
+            center + egui::vec2(s(1.0), s(1.5)),
+            s(12.5),            egui::Color32::from_gray(95),
+        );
+
+        painter.circle_filled(center, s(12.5), ui.visuals().widgets.inactive.bg_fill);
+
+        painter.circle_stroke(            center,
+            s(12.5),
+            egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        );
+
+        painter.circle_stroke(
+            center - egui::vec2(0.0, s(0.5)),
+            s(10.0),
+            egui::Stroke::new(
+                s(0.7),
+                egui::Color32::from_rgb(245, 245, 238),
+            ),
+        );
+
+        let angle =
+            start_angle + normalized * (end_angle - start_angle);
+
+        let direction = egui::vec2(angle.cos(), angle.sin());
+
+        painter.line_segment(
+            [
+                center,
+                center + direction * s(9.0),
+            ],
+            egui::Stroke::new(s(1.5), ui.visuals().text_color()),
+        );
+
+        painter.circle_filled(center, s(1.5), ui.visuals().text_color());
+
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                state.knob_start_value[knob_index] = current;
+                state.knob_start_pointer[knob_index] = pointer;
+                state.knob_active[knob_index] = true;
+
+                setter.begin_set_parameter(param);
+            }
+        }
+
+        if response.dragged_by(egui::PointerButton::Primary) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                if state.knob_active[knob_index] {
+                    let delta_y =
+                        state.knob_start_pointer[knob_index].y - pointer.y;
+
+                    let sensitivity = (max - min) / s(150.0);
+
+                    let new_value = (
+                        state.knob_start_value[knob_index]
+                        + delta_y * sensitivity
+                    )
+                    .clamp(min, max);
+
+                    setter.set_parameter(param, new_value);
+                }
+            }
+        }
+
+        if response.drag_stopped_by(egui::PointerButton::Primary) {
+            if state.knob_active[knob_index] {
+                setter.end_set_parameter(param);
+                state.knob_active[knob_index] = false;
+            }
+        }
+
+        if response.double_clicked_by(egui::PointerButton::Primary) {
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, default);
+            setter.end_set_parameter(param);
+        }
+
+        response.on_hover_text(
+            "Drag vertically to adjust. Double-click to reset.",
+        );
+
+        let value_text = if suffix == "s" {
+            format!("{:.1}{}", current * display_multiplier, suffix)
+        } else {
+            format!("{:.0}{}", current * display_multiplier, suffix)
+        };
+
+        ui.label(
+            egui::RichText::new(value_text)
+                .strong()
+                .size(s(8.0))
+                .color(ui.visuals().text_color()),
+        );
+
+        ui.label(
+            egui::RichText::new(scale_hint)
+                .size(s(6.0))
+                .color(ui.visuals().text_color()),
+        );
+    });
+}
+
+fn waveform_knob(
+    ui: &mut egui::Ui,
+    param: &EnumParam<Waveform>,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+    oscillator_index: usize,
+) {
+    let current = param.value();
+    let current_index = current.to_index();
+
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(s(36.0), s(36.0)),
+        egui::Sense::click_and_drag(),
+    );
+
+    let center = rect.center();
+    let radius = s(10.5);
+    let painter = ui.painter();
+
+    for index in 0..4 {
+        let angle =
+            (-135.0 + index as f32 * 90.0).to_radians();
+
+        let direction = egui::vec2(angle.cos(), angle.sin());
+
+        painter.line_segment(
+            [
+                center + direction * s(13.0),
+                center + direction * s(16.0),
+            ],
+            egui::Stroke::new(
+                s(1.3),
+                if index == current_index { ui.visuals().selection.bg_fill } else { ui.visuals().text_color() },
+            ),
+        );
+    }
+
+    painter.circle_filled(
+        center + egui::vec2(s(1.0), s(1.0)),
+        radius,
+        egui::Color32::from_gray(95),
+    );
+
+    painter.circle_filled(center, radius, ui.visuals().widgets.inactive.bg_fill);
+
+    painter.circle_stroke(
+        center,
+        radius,
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+    );
+
+    let angle =
+        (-135.0 + current_index as f32 * 90.0).to_radians();
+
+    let direction = egui::vec2(angle.cos(), angle.sin());
+
+    painter.line_segment(
+        [
+            center,
+            center + direction * s(8.0),
+        ],
+        egui::Stroke::new(s(1.5), ui.visuals().text_color()),
+    );
+
+    if response.drag_started_by(egui::PointerButton::Primary) {
+        if let Some(pointer) = response.interact_pointer_pos() {
+            let offset = pointer - center;
+
+            state.drag_start_index[oscillator_index] = current_index;
+            state.drag_start_pointer[oscillator_index] = pointer;
+            state.drag_start_angle[oscillator_index] =
+                offset.y.atan2(offset.x);
+
+            state.drag_mode[oscillator_index] =
+                if offset.length() >= s(12.0) { 1 } else { 0 };
+
+            state.drag_active[oscillator_index] = true;
+
+            setter.begin_set_parameter(param);
+        }
+    }
+
+    if response.dragged_by(egui::PointerButton::Primary) {
+        if let Some(pointer) = response.interact_pointer_pos() {
+            let start_index =
+                state.drag_start_index[oscillator_index];
+
+            let start_pointer =
+                state.drag_start_pointer[oscillator_index];
+
+            let delta = pointer - start_pointer;
+
+            if state.drag_mode[oscillator_index] == 0
+                && delta.length() >= s(2.0)
+            {
+                state.drag_mode[oscillator_index] =
+                    if delta.x.abs() > delta.y.abs() { 2 } else { 3 };
+            }
+
+            let steps = match state.drag_mode[oscillator_index] {
+                1 => {
+                    let offset = pointer - center;
+                    let current_angle = offset.y.atan2(offset.x);
+
+                    let mut angle_delta =
+                        current_angle
+                        - state.drag_start_angle[oscillator_index];
+
+                    while angle_delta > std::f32::consts::PI {
+                        angle_delta -= std::f32::consts::TAU;
+                    }
+
+                    while angle_delta < -std::f32::consts::PI {
+                        angle_delta += std::f32::consts::TAU;
+                    }
+
+                    (angle_delta / std::f32::consts::FRAC_PI_2).round()
+                        as i32
+                }
+                2 => (delta.x / s(15.0)).round() as i32,
+                3 => (-delta.y / s(15.0)).round() as i32,
+                _ => 0,
+            };
+
+            let index =
+                (start_index as i32 + steps).rem_euclid(4) as usize;
+
+            let new_waveform = Waveform::from_index(index);
+
+            if param.value() != new_waveform {
+                setter.set_parameter(param, new_waveform);
+            }
+        }
+    }
+
+    if response.drag_stopped_by(egui::PointerButton::Primary) {
+        if state.drag_active[oscillator_index] {
+            setter.end_set_parameter(param);
+            state.drag_active[oscillator_index] = false;
+            state.drag_mode[oscillator_index] = 0;
+        }
+    }
+
+    if response.hovered() {
+        let scroll = ui.input(|input| input.raw_scroll_delta.y);
+
+        if scroll.abs() > 0.0 {
+            let next_index = if scroll > 0.0 {
+                (current_index + 1) % 4
+            } else {
+                (current_index + 3) % 4
+            };
+
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, Waveform::from_index(next_index));
+            setter.end_set_parameter(param);
+        }
+    }
+
+    if response.double_clicked_by(egui::PointerButton::Primary) {
+        setter.begin_set_parameter(param);
+        setter.set_parameter(param, Waveform::Saw);
+        setter.end_set_parameter(param);
+    }
+
+    response.on_hover_text(
+        "Drag or use the wheel to change waveform. Double-click resets to Saw.",
+    );
+
+    ui.label(
+        egui::RichText::new(current.label())
+            .strong()
+            .size(s(8.0))
+            .color(ui.visuals().text_color()),
+    );
+}
