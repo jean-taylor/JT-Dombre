@@ -26,7 +26,7 @@ Dombré is not intended to imitate one specific commercial synthesizer. It is a 
 
 ## Current features
 
-The current A15 development branch builds on the A14 sound engine and includes:
+The A17 development branch builds on the A14 sound engine and the A15/A16 editor work. Current implemented features include:
 
 - Four independently configurable oscillators.
 - Sine, triangle, saw, and square waveforms.
@@ -40,13 +40,16 @@ The current A15 development branch builds on the A14 sound engine and includes:
 - Global output control.
 - Reverb, delay, drive/saturation, and compressor effects, each with its own enable/bypass control.
 - A custom editor built with egui through NIH-plug.
-- The beginnings of a fixed-layout module system: a five-column by four-row control grid, reserved empty cells, and three permanent lower bays. The oscillator modules share a consistent footprint, with the sampler and global controls arranged as utility panels.
+- Fourteen session-selectable editor colour skins.
+- A fixed two-column rack layout with four oscillator modules, an Explorer module, a Sampler module, Pre-FX, Pre-FX Monitoring, Saturation, Compressor, Delay, Reverb, Master Out, and Master Out Monitoring.
+
+The A17 rack establishes consistent module footprints and reserved spaces for future controls. The Explorer and monitoring modules are currently layout scaffolds; their browser and monitoring functions are not implemented. The Sampler includes a fixed-size screen placeholder, not a live waveform display. The EQ bays are reserved visual areas: the four-band EQ described as a future direction has not yet been implemented.
 
 The sampler currently plays one-shot samples; it does not have loop mode. Individual oscillator filters and dual ADSR envelopes are not implemented yet.
 
 ## Editor skins
 
-The A16 editor includes fourteen built-in colour skins:
+The editor includes fourteen built-in colour skins:
 
 1. **Default** — neutral light hardware panel.
 2. **Jungle** — deep foliage green with muted lime accents.
@@ -114,7 +117,7 @@ GitHub Actions is also configured to build the Windows target for the developmen
 
 ## Project status
 
-Dombré is an experimental work in progress, not a finished commercial product. The A15 editor is still a development interface: its fixed module layout is being established, and the overall navigation and presentation are not final. Audio features may be revised as they are tested in a DAW.
+Dombré is an experimental work in progress, not a finished commercial product. The A17 branch establishes the current two-column rack arrangement and several reserved module areas. Explorer browsing, live waveform display, monitoring functions, EQ processing, and the final navigation/presentation remain future work.
 
 There is no promise of ongoing support, compatibility guarantees, or a fixed release schedule. You're welcome to explore the code and make your own version.
 
