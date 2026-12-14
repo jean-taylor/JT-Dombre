@@ -1,5 +1,13 @@
 # Changelog
 
+## A16 — Editor skin system
+
+- Added a session-only skin selector to the editor.
+- Introduced fourteen built-in palettes: Default, Jungle, Copper, Vintage, Graphite, Cyberpunk, Cyan & Anthracite, Biscuit & Chocolate, Nebula, Signal Pop, Studio Hardware, Arctic Glass, Royal Plum, and Desert Dusk.
+- Added skin-dependent use of egui's built-in proportional and monospace font families.
+- Kept skin selection appearance-only; no audio processing or parameter behaviour is changed by the selected palette.
+- Documented the available skins and current limitations. Persistent preferences, preset-linked palettes, custom font files, and user-provided texture packs remain future work.
+
 ## A15 — Module layout foundation
 
 - Began rebuilding the editor around reusable, fixed-footprint module layouts.
