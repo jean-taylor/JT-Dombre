@@ -4,6 +4,7 @@ use std::sync::Arc;
 use arc_swap::ArcSwapOption;
 
 mod audio;
+mod eq;
 mod fx;
 mod oscillator;
 mod modulator;
