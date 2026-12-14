@@ -14,7 +14,7 @@ pub(crate) struct SkinPalette {
     pub accent: Color32,
 }
 
-pub(crate) const SKIN_NAMES: [&str; 7] = [
+pub(crate) const SKIN_NAMES: [&str; 14] = [
     "Default",
     "Jungle",
     "Copper",
@@ -22,9 +22,17 @@ pub(crate) const SKIN_NAMES: [&str; 7] = [
     "Graphite",
     "Cyberpunk",
     "Cyan & Anthracite",
+    "Biscuit & Chocolate",
+    "Nebula",
+    "Signal Pop",
+    "Studio Hardware",
+    "Arctic Glass",
+    "Royal Plum",
+    "Desert Dusk",
 ];
 
-pub(crate) const SKINS: [SkinPalette; 7] = [
+pub(crate) const SKINS: [SkinPalette; 14] = [
+    // 0 — Default: neutral light hardware panel.
     SkinPalette {
         panel: Color32::from_rgb(145, 151, 153),
         module: Color32::from_rgb(185, 189, 188),
@@ -35,6 +43,7 @@ pub(crate) const SKINS: [SkinPalette; 7] = [
         ink: Color32::from_rgb(35, 38, 38),
         accent: Color32::from_rgb(45, 105, 100),
     },
+    // 1 — Jungle: deep foliage and muted lime.
     SkinPalette {
         panel: Color32::from_rgb(39, 61, 48),
         module: Color32::from_rgb(65, 91, 67),
@@ -45,6 +54,7 @@ pub(crate) const SKINS: [SkinPalette; 7] = [
         ink: Color32::from_rgb(232, 237, 215),
         accent: Color32::from_rgb(153, 183, 91),
     },
+    // 2 — Copper: warm metal, dark umber and copper accent.
     SkinPalette {
         panel: Color32::from_rgb(65, 48, 40),
         module: Color32::from_rgb(104, 73, 55),
@@ -55,6 +65,7 @@ pub(crate) const SKINS: [SkinPalette; 7] = [
         ink: Color32::from_rgb(245, 229, 207),
         accent: Color32::from_rgb(205, 119, 65),
     },
+    // 3 — Vintage: olive-grey and aged brass.
     SkinPalette {
         panel: Color32::from_rgb(69, 65, 57),
         module: Color32::from_rgb(112, 103, 85),
@@ -65,6 +76,7 @@ pub(crate) const SKINS: [SkinPalette; 7] = [
         ink: Color32::from_rgb(245, 235, 211),
         accent: Color32::from_rgb(174, 143, 88),
     },
+    // 4 — Graphite: industrial charcoal with cool steel.
     SkinPalette {
         panel: Color32::from_rgb(35, 38, 44),
         module: Color32::from_rgb(58, 63, 72),
@@ -75,7 +87,7 @@ pub(crate) const SKINS: [SkinPalette; 7] = [
         ink: Color32::from_rgb(226, 231, 238),
         accent: Color32::from_rgb(105, 155, 194),
     },
-    // Cyberpunk: near-black surfaces with neon magenta and electric violet.
+    // 5 — Cyberpunk: near-black surfaces with neon magenta and violet.
     SkinPalette {
         panel: Color32::from_rgb(19, 17, 31),
         module: Color32::from_rgb(38, 31, 57),
@@ -86,7 +98,7 @@ pub(crate) const SKINS: [SkinPalette; 7] = [
         ink: Color32::from_rgb(244, 235, 255),
         accent: Color32::from_rgb(239, 63, 190),
     },
-    // Cyan & Anthracite: restrained charcoal with a bright cyan accent.
+    // 6 — Cyan & Anthracite: charcoal with a bright cyan accent.
     SkinPalette {
         panel: Color32::from_rgb(36, 43, 48),
         module: Color32::from_rgb(57, 68, 74),
@@ -96,6 +108,83 @@ pub(crate) const SKINS: [SkinPalette; 7] = [
         cell_edge: Color32::from_rgb(22, 29, 33),
         ink: Color32::from_rgb(230, 242, 243),
         accent: Color32::from_rgb(44, 205, 220),
+    },
+    // 7 — Biscuit & Chocolate: warm beige surfaces and deep brown lettering.
+    SkinPalette {
+        panel: Color32::from_rgb(207, 190, 163),
+        module: Color32::from_rgb(232, 218, 193),
+        knob: Color32::from_rgb(246, 237, 218),
+        knob_edge: Color32::from_rgb(91, 61, 43),
+        cell: Color32::from_rgb(216, 198, 169),
+        cell_edge: Color32::from_rgb(153, 125, 94),
+        ink: Color32::from_rgb(66, 43, 31),
+        accent: Color32::from_rgb(133, 78, 49),
+    },
+    // 8 — Nebula: deep space blue, lavender controls and plasma violet.
+    SkinPalette {
+        panel: Color32::from_rgb(18, 27, 54),
+        module: Color32::from_rgb(35, 47, 82),
+        knob: Color32::from_rgb(195, 190, 232),
+        knob_edge: Color32::from_rgb(9, 15, 35),
+        cell: Color32::from_rgb(25, 36, 69),
+        cell_edge: Color32::from_rgb(9, 15, 35),
+        ink: Color32::from_rgb(235, 234, 255),
+        accent: Color32::from_rgb(133, 104, 238),
+    },
+    // 9 — Signal Pop: deliberately high-contrast navy, white and hot pink.
+    SkinPalette {
+        panel: Color32::from_rgb(13, 23, 48),
+        module: Color32::from_rgb(27, 42, 75),
+        knob: Color32::from_rgb(250, 244, 250),
+        knob_edge: Color32::from_rgb(5, 10, 25),
+        cell: Color32::from_rgb(18, 32, 62),
+        cell_edge: Color32::from_rgb(5, 10, 25),
+        ink: Color32::from_rgb(255, 255, 255),
+        accent: Color32::from_rgb(255, 54, 137),
+    },
+    // 10 — Studio Hardware: generic rack gear, dark steel and amber LEDs.
+    SkinPalette {
+        panel: Color32::from_rgb(47, 51, 54),
+        module: Color32::from_rgb(79, 84, 87),
+        knob: Color32::from_rgb(190, 194, 190),
+        knob_edge: Color32::from_rgb(27, 30, 32),
+        cell: Color32::from_rgb(57, 62, 65),
+        cell_edge: Color32::from_rgb(27, 30, 32),
+        ink: Color32::from_rgb(244, 241, 229),
+        accent: Color32::from_rgb(238, 164, 54),
+    },
+    // 11 — Arctic Glass: pale blue-grey surfaces and deep navy text.
+    SkinPalette {
+        panel: Color32::from_rgb(166, 190, 205),
+        module: Color32::from_rgb(211, 226, 234),
+        knob: Color32::from_rgb(242, 249, 250),
+        knob_edge: Color32::from_rgb(67, 94, 112),
+        cell: Color32::from_rgb(187, 207, 218),
+        cell_edge: Color32::from_rgb(112, 143, 160),
+        ink: Color32::from_rgb(27, 48, 63),
+        accent: Color32::from_rgb(49, 133, 171),
+    },
+    // 12 — Royal Plum: aubergine and soft rose-gold.
+    SkinPalette {
+        panel: Color32::from_rgb(54, 32, 56),
+        module: Color32::from_rgb(83, 52, 83),
+        knob: Color32::from_rgb(224, 194, 207),
+        knob_edge: Color32::from_rgb(31, 17, 34),
+        cell: Color32::from_rgb(65, 40, 68),
+        cell_edge: Color32::from_rgb(31, 17, 34),
+        ink: Color32::from_rgb(249, 231, 240),
+        accent: Color32::from_rgb(204, 119, 160),
+    },
+    // 13 — Desert Dusk: sand, terracotta and deep blue-grey.
+    SkinPalette {
+        panel: Color32::from_rgb(93, 75, 67),
+        module: Color32::from_rgb(133, 104, 86),
+        knob: Color32::from_rgb(225, 203, 169),
+        knob_edge: Color32::from_rgb(56, 45, 42),
+        cell: Color32::from_rgb(107, 83, 72),
+        cell_edge: Color32::from_rgb(56, 45, 42),
+        ink: Color32::from_rgb(250, 237, 213),
+        accent: Color32::from_rgb(213, 126, 85),
     },
 ];
 
@@ -108,7 +197,7 @@ pub(crate) fn palette(index: usize) -> &'static SkinPalette {
 /// monospace; the other skins keep the proportional family.
 pub(crate) fn font_family(index: usize) -> nih_plug_egui::egui::FontFamily {
     match index % SKINS.len() {
-        4 | 5 | 6 => nih_plug_egui::egui::FontFamily::Monospace,
+        4 | 5 | 6 | 8 | 9 | 10 => nih_plug_egui::egui::FontFamily::Monospace,
         _ => nih_plug_egui::egui::FontFamily::Proportional,
     }
 }
