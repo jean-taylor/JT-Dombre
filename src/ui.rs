@@ -44,17 +44,17 @@ impl SkinPalette {
             0 => Self {
                 panel: egui::Color32::from_rgb(145, 151, 153),
                 module: egui::Color32::from_rgb(185, 189, 188),
-                cell: theme(ui).cell,
-                cell_border: theme(ui).cell_border,
-                cell_text: theme(ui).cell_text,
+                cell: egui::Color32::from_rgb(170, 175, 174),
+                cell_border: egui::Color32::from_rgb(125, 131, 130),
+                cell_text: egui::Color32::from_rgb(75, 80, 80),
                 knob: egui::Color32::from_rgb(218, 219, 213),
                 knob_edge: egui::Color32::from_rgb(95, 99, 99),
-                knob_shadow: theme(ui).knob_shadow,
-                knob_highlight: theme(ui).knob_highlight,
+                knob_shadow: egui::Color32::from_gray(95),
+                knob_highlight: egui::Color32::from_rgb(245, 245, 238),
                 ink: egui::Color32::from_rgb(35, 38, 38),
                 accent: egui::Color32::from_rgb(45, 105, 100),
-                disabled: theme(ui).disabled,
-                button_text: theme(ui).button_text,
+                disabled: egui::Color32::from_gray(115),
+                button_text: egui::Color32::WHITE,
             },
             // Jungle: deep green with a cool turquoise accent.
             1 => Self {
@@ -228,6 +228,7 @@ pub fn create_editor(
         |_, _| {},
         move |egui_ctx, setter, state| {
             let skin_index = current_skin_index();
+            let palette = current_palette();
             let visuals = if matches!(skin_index, 1 | 2 | 4) {
                 egui::Visuals::dark()
             } else {
