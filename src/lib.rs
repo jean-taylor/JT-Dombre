@@ -10,6 +10,7 @@ mod modulator;
 mod parameters;
 mod sampler;
 mod ui;
+mod ui_layout;
 mod voice;
 
 use fx::Effects;
