@@ -1574,54 +1574,64 @@ fn sampler_module(
         draw_cell(ui, rect);
 
         match column {
-            0 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                float_knob(
-                    cell_ui, &params.sampler_level, setter, state, 30,
-                    "LEVEL", 0.0, 100.0, 100.0, "%",
-                    "0  50  100", 1.0,
-                );
-            }),
-            1 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                float_knob(
-                    cell_ui, &params.sampler_start_offset, setter, state, 31,
-                    "START", 0.0, 100.0, 0.0, "%",
-                    "0  50  100", 1.0,
-                );
-            }),
-            2 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                float_knob(
-                    cell_ui, &params.sampler_transpose, setter, state, 32,
-                    "TRANSPOSE", -12.0, 12.0, 0.0, " st",
-                    "-12  0  +12", 1.0,
-                );
-            }),
-            3 => ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                float_knob(
-                    cell_ui, &params.sampler_octave, setter, state, 33,
-                    "OCTAVE", -4.0, 4.0, 0.0, " oct",
-                    "-4  0  +4", 1.0,
-                );
-            }),
-            4 => ui.allocate_ui_at_rect(rect.shrink(s(2.0)), |cell_ui| {
-                cell_ui.vertical_centered(|cell_ui| {
-                    cell_ui.label(
-                        egui::RichText::new("REVERSE")
-                            .strong()
-                            .size(s(7.0))
-                            .color(cell_ui.visuals().text_color()),
+            0 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    float_knob(
+                        cell_ui, &params.sampler_level, setter, state, 30,
+                        "LEVEL", 0.0, 100.0, 100.0, "%",
+                        "0  50  100", 1.0,
                     );
-                    let mut enabled = params.sampler_reverse.value();
-                    if cell_ui.checkbox(&mut enabled, "ON").changed() {
-                        setter.begin_set_parameter(&params.sampler_reverse);
-                        setter.set_parameter(&params.sampler_reverse, enabled);
-                        setter.end_set_parameter(&params.sampler_reverse);
-                    }
                 });
-            }),
+            }
+            1 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    float_knob(
+                        cell_ui, &params.sampler_start_offset, setter, state, 31,
+                        "START", 0.0, 100.0, 0.0, "%",
+                        "0  50  100", 1.0,
+                    );
+                });
+            }
+            2 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    float_knob(
+                        cell_ui, &params.sampler_transpose, setter, state, 32,
+                        "TRANSPOSE", -12.0, 12.0, 0.0, " st",
+                        "-12  0  +12", 1.0,
+                    );
+                });
+            }
+            3 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    float_knob(
+                        cell_ui, &params.sampler_octave, setter, state, 33,
+                        "OCTAVE", -4.0, 4.0, 0.0, " oct",
+                        "-4  0  +4", 1.0,
+                    );
+                });
+            }
+            4 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(2.0)), |cell_ui| {
+                    cell_ui.vertical_centered(|cell_ui| {
+                        cell_ui.label(
+                            egui::RichText::new("REVERSE")
+                                .strong()
+                                .size(s(7.0))
+                                .color(cell_ui.visuals().text_color()),
+                        );
+                        let mut enabled = params.sampler_reverse.value();
+                        if cell_ui.checkbox(&mut enabled, "ON").changed() {
+                            setter.begin_set_parameter(&params.sampler_reverse);
+                            setter.set_parameter(&params.sampler_reverse, enabled);
+                            setter.end_set_parameter(&params.sampler_reverse);
+                        }
+                    });
+                });
+            }
             _ => {}
         }
     }
