@@ -170,10 +170,15 @@ pub fn create_editor(
                                 module_height * 2.0 + module_gap,
                             );
                             let utility_gap = s(8.0);
+                            // The sampler keeps its existing footprint on the right.
                             let utility_height = s(480.0);
+                            // Five compact modules stack in the left column:
+                            // Global, Saturation, Compressor, Reverb and Delay.
+                            let effects_stack_height = s(5.0 * 172.0 + 4.0 * 8.0);
+                            let utility_content_height = utility_height.max(effects_stack_height);
                             let content_size = egui::vec2(
                                 rack_size.x,
-                                rack_size.y + utility_gap + utility_height,
+                                rack_size.y + utility_gap + utility_content_height,
                             );
 
                             ui.set_min_width(content_size.x);
@@ -218,6 +223,27 @@ pub fn create_editor(
                                 ),
                                 egui::vec2(module_width, s(172.0)),
                             );
+                            let compressor_rect = egui::Rect::from_min_size(
+                                egui::pos2(
+                                    utility_origin.x,
+                                    saturation_rect.bottom() + utility_gap,
+                                ),
+                                egui::vec2(module_width, s(172.0)),
+                            );
+                            let reverb_rect = egui::Rect::from_min_size(
+                                egui::pos2(
+                                    utility_origin.x,
+                                    compressor_rect.bottom() + utility_gap,
+                                ),
+                                egui::vec2(module_width, s(172.0)),
+                            );
+                            let delay_rect = egui::Rect::from_min_size(
+                                egui::pos2(
+                                    utility_origin.x,
+                                    reverb_rect.bottom() + utility_gap,
+                                ),
+                                egui::vec2(module_width, s(172.0)),
+                            );
                             let sampler_rect = egui::Rect::from_min_size(
                                 egui::pos2(
                                     utility_origin.x + module_width + module_gap,
@@ -236,6 +262,27 @@ pub fn create_editor(
                             saturation_section(
                                 ui,
                                 saturation_rect,
+                                params.as_ref(),
+                                setter,
+                                state,
+                            );
+                            compressor_section(
+                                ui,
+                                compressor_rect,
+                                params.as_ref(),
+                                setter,
+                                state,
+                            );
+                            reverb_section(
+                                ui,
+                                reverb_rect,
+                                params.as_ref(),
+                                setter,
+                                state,
+                            );
+                            delay_section(
+                                ui,
+                                delay_rect,
                                 params.as_ref(),
                                 setter,
                                 state,
@@ -824,6 +871,206 @@ fn saturation_section(
             egui::Color32::from_rgb(75, 80, 80),
         );
     }
+}
+
+
+fn compact_effect_module<F>(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    title: &str,
+    enabled: bool,
+    enabled_param: &BoolParam,
+    setter: &ParamSetter,
+    mut draw_control: F,
+)
+where
+    F: FnMut(&mut egui::Ui, usize),
+{
+    // Shared five-cell / three-bay shell used by the compact effects modules.
+    ui.painter().rect_filled(bounds, s(3.0), MODULE);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), KNOB_EDGE),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_height = s(MODULE_HEADER_HEIGHT);
+    let cell_gap = s(1.0);
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+    let button_text = if enabled { "ON" } else { "OFF" };
+    let button_color = if enabled { ACCENT } else { egui::Color32::from_gray(115) };
+
+    ui.allocate_ui_at_rect(header_rect, |header_ui| {
+        header_ui.horizontal(|header_ui| {
+            header_ui.label(
+                egui::RichText::new(title)
+                    .strong()
+                    .size(s(11.0))
+                    .color(INK),
+            );
+            header_ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |header_ui| {
+                    if header_ui.add(
+                        egui::Button::new(
+                            egui::RichText::new(button_text)
+                                .strong()
+                                .size(s(8.0))
+                                .color(egui::Color32::WHITE),
+                        )
+                        .fill(button_color),
+                    ).clicked() {
+                        setter.begin_set_parameter(enabled_param);
+                        setter.set_parameter(enabled_param, !enabled);
+                        setter.end_set_parameter(enabled_param);
+                    }
+                },
+            );
+        });
+    });
+
+    let row_top = inner.top() + header_height;
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), row_top),
+        egui::vec2(inner.width(), row_height),
+    );
+    let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
+
+    for index in 0..5 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                row_rect.left() + index as f32 * (cell_width + cell_gap),
+                row_rect.top(),
+            ),
+            egui::vec2(cell_width, row_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            egui::Color32::from_rgb(170, 175, 174),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::StrokeKind::Inside,
+        );
+        ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+            cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+            draw_control(cell_ui, index);
+        });
+    }
+
+    let lower_top = row_rect.bottom() + s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
+
+    for (index, label) in ["ADSR 1", "ADSR 2", "RESERVED"].iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower_rect.left() + index as f32 * (bay_width + cell_gap),
+                lower_rect.top(),
+            ),
+            egui::vec2(bay_width, lower_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            egui::Color32::from_rgb(160, 166, 165),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(s(8.0)),
+            egui::Color32::from_rgb(75, 80, 80),
+        );
+    }
+}
+
+fn compressor_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    compact_effect_module(
+        ui, bounds, "COMPRESSOR", params.compressor_enabled.value(),
+        &params.compressor_enabled, setter,
+        |cell_ui, index| match index {
+            0 => float_knob(cell_ui, &params.compressor_amount, setter, state, 28,
+                "AMOUNT", 0.0, 100.0, 35.0, "%", "0  50  100", 1.0),
+            1 => float_knob(cell_ui, &params.compressor_mix, setter, state, 29,
+                "MIX", 0.0, 100.0, 100.0, "%", "0  50  100", 1.0),
+            _ => {}
+        },
+    );
+}
+
+fn reverb_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    compact_effect_module(
+        ui, bounds, "REVERB", params.reverb_enabled.value(),
+        &params.reverb_enabled, setter,
+        |cell_ui, index| match index {
+            0 => float_knob(cell_ui, &params.reverb_size, setter, state, 19,
+                "SIZE", 0.0, 100.0, 50.0, "%", "0  50  100", 1.0),
+            1 => float_knob(cell_ui, &params.reverb_decay, setter, state, 20,
+                "DECAY", 0.1, 10.0, 2.5, "s", "0.1  5  10", 1.0),
+            2 => float_knob(cell_ui, &params.reverb_damping, setter, state, 21,
+                "DAMP", 0.0, 100.0, 50.0, "%", "0  50  100", 1.0),
+            3 => float_knob(cell_ui, &params.reverb_mix, setter, state, 22,
+                "MIX", 0.0, 100.0, 25.0, "%", "0  50  100", 1.0),
+            _ => {}
+        },
+    );
+}
+
+fn delay_section(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    params: &HybridSynthParams,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+) {
+    compact_effect_module(
+        ui, bounds, "DELAY", params.delay_enabled.value(),
+        &params.delay_enabled, setter,
+        |cell_ui, index| match index {
+            0 => delay_time_control(cell_ui, &params.delay_time, setter),
+            1 => float_knob(cell_ui, &params.delay_feedback, setter, state, 23,
+                "FEEDBACK", 0.0, 95.0, 35.0, "%", "0  50  95", 1.0),
+            2 => float_knob(cell_ui, &params.delay_stereo, setter, state, 24,
+                "STEREO", 0.0, 100.0, 50.0, "%", "0  50  100", 1.0),
+            3 => float_knob(cell_ui, &params.delay_mix, setter, state, 25,
+                "MIX", 0.0, 100.0, 20.0, "%", "0  50  100", 1.0),
+            _ => {}
+        },
+    );
 }
 
 fn effect_frame<R>(
