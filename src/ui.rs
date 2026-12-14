@@ -11,7 +11,7 @@ use crate::parameters::HybridSynthParams;
 use crate::sampler::{SampleData, SamplerTask};
 use crate::ui_layout::{
     ControlSlot, GridCell, LowerBay, ModuleBlueprint, ModuleGeometry,
-    theme(ui).module_GRID_HEIGHT, theme(ui).module_HEADER_HEIGHT, theme(ui).module_HEIGHT, theme(ui).module_WIDTH,
+    MODULE_GRID_HEIGHT, MODULE_HEADER_HEIGHT, MODULE_HEIGHT, MODULE_WIDTH,
     UPPER_CELL_COUNT,
 };
 use crate::OSCILLATOR_COUNT;
@@ -157,7 +157,7 @@ fn save_skin_preference(index: usize) {
             }
         }
         let skin = SKIN_NAMES[index % SKIN_NAMES.len()].to_ascii_lowercase();
-        if let Err(error) = fs::write(path, format!("skin = \\\"{skin}\\\"\\n")) {
+        if let Err(error) = fs::write(path, format!("skin = \"{skin}\"\n")) {
             eprintln!("Dombré could not save skin preference: {error}");
         }
     }
@@ -228,7 +228,6 @@ pub fn create_editor(
         |_, _| {},
         move |egui_ctx, setter, state| {
             let skin_index = current_skin_index();
-            let palette = SkinPalette::for_index(skin_index);
             let visuals = if matches!(skin_index, 1 | 2 | 4) {
                 egui::Visuals::dark()
             } else {
@@ -340,8 +339,8 @@ pub fn create_editor(
                             // This gives the oscillator rack and utility row a single
                             // shared coordinate system, preventing the utility panels
                             // from restarting at the OSC3 row.
-                            let module_width = theme(ui).module_WIDTH;
-                            let module_height = s(theme(ui).module_HEIGHT);
+                            let module_width = MODULE_WIDTH;
+                            let module_height = s(MODULE_HEIGHT);
                             let module_gap = s(8.0);
                             let rack_size = egui::vec2(
                                 module_width * 2.0 + module_gap,
@@ -558,8 +557,8 @@ fn oscillator_section(
 
     let geometry = ModuleGeometry {
         bounds,
-        header_height: s(theme(ui).module_HEADER_HEIGHT),
-        upper_height: s(theme(ui).module_GRID_HEIGHT),
+        header_height: s(MODULE_HEADER_HEIGHT),
+        upper_height: s(MODULE_GRID_HEIGHT),
         inner_gap: s(6.0),
         cell_gap: egui::vec2(s(1.0), s(1.0)),
     };
@@ -804,7 +803,7 @@ fn global_section(
     );
 
     let inner = bounds.shrink(s(6.0));
-    let header_height = s(theme(ui).module_HEADER_HEIGHT);
+    let header_height = s(MODULE_HEADER_HEIGHT);
     let cell_gap = s(1.0);
     let header_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
@@ -821,7 +820,7 @@ fn global_section(
     // Five equal cells with the same width, gap, and height as an OSC row.
     // The final two cells remain reserved and intentionally empty.
     let row_top = inner.top() + header_height;
-    let row_height = (s(theme(ui).module_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
     let row_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), row_top),
         egui::vec2(inner.width(), row_height),
@@ -871,7 +870,7 @@ fn global_section(
     // shorter, but the ADSR/EQ bays retain the same proportions as the OSC bays.
     let lower_top = row_rect.bottom() + s(6.0);
     let lower_height = s(
-        theme(ui).module_HEIGHT - 12.0 - theme(ui).module_HEADER_HEIGHT - theme(ui).module_GRID_HEIGHT - 6.0,
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
     );
     let lower_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), lower_top),
@@ -929,7 +928,7 @@ fn saturation_section(
     );
 
     let inner = bounds.shrink(s(6.0));
-    let header_height = s(theme(ui).module_HEADER_HEIGHT);
+    let header_height = s(MODULE_HEADER_HEIGHT);
     let cell_gap = s(1.0);
     let header_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
@@ -972,7 +971,7 @@ fn saturation_section(
 
     // Five equal cells, matching the Global and oscillator module geometry.
     let row_top = inner.top() + header_height;
-    let row_height = (s(theme(ui).module_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
     let row_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), row_top),
         egui::vec2(inner.width(), row_height),
@@ -1021,7 +1020,7 @@ fn saturation_section(
     // visual placeholders only: no ADSR or multiband DSP is added here.
     let lower_top = row_rect.bottom() + s(6.0);
     let lower_height = s(
-        theme(ui).module_HEIGHT - 12.0 - theme(ui).module_HEADER_HEIGHT - theme(ui).module_GRID_HEIGHT - 6.0,
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
     );
     let lower_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), lower_top),
@@ -1082,7 +1081,7 @@ where
     );
 
     let inner = bounds.shrink(s(6.0));
-    let header_height = s(theme(ui).module_HEADER_HEIGHT);
+    let header_height = s(MODULE_HEADER_HEIGHT);
     let cell_gap = s(1.0);
     let header_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
@@ -1121,7 +1120,7 @@ where
     });
 
     let row_top = inner.top() + header_height;
-    let row_height = (s(theme(ui).module_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
     let row_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), row_top),
         egui::vec2(inner.width(), row_height),
@@ -1155,7 +1154,7 @@ where
 
     let lower_top = row_rect.bottom() + s(6.0);
     let lower_height = s(
-        theme(ui).module_HEIGHT - 12.0 - theme(ui).module_HEADER_HEIGHT - theme(ui).module_GRID_HEIGHT - 6.0,
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
     );
     let lower_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), lower_top),
@@ -1286,8 +1285,8 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
     });
 
     let cell_gap = s(1.0);
-    let row_top = inner.top() + s(theme(ui).module_HEADER_HEIGHT);
-    let row_height = (s(theme(ui).module_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_top = inner.top() + s(MODULE_HEADER_HEIGHT);
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
     let row_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), row_top),
         egui::vec2(inner.width(), row_height),
@@ -1314,7 +1313,7 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect) {
 
     let lower_top = row_rect.bottom() + s(6.0);
     let lower_height = s(
-        theme(ui).module_HEIGHT - 12.0 - theme(ui).module_HEADER_HEIGHT - theme(ui).module_GRID_HEIGHT - 6.0,
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
     );
     let lower_rect = egui::Rect::from_min_size(
         egui::pos2(inner.left(), lower_top),
