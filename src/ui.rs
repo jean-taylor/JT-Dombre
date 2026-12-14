@@ -8,7 +8,11 @@ use crate::oscillator::Waveform;
 use crate::modulator::ModDestination;
 use crate::parameters::HybridSynthParams;
 use crate::sampler::{SampleData, SamplerTask};
-use crate::ui_layout::{ControlSlot, GridCell, LowerBay, ModuleBlueprint, ModuleGeometry, UPPER_CELL_COUNT};
+use crate::ui_layout::{
+    ControlSlot, GridCell, LowerBay, ModuleBlueprint, ModuleGeometry,
+    MODULE_GRID_HEIGHT, MODULE_HEADER_HEIGHT, MODULE_HEIGHT, MODULE_WIDTH,
+    UPPER_CELL_COUNT,
+};
 use crate::OSCILLATOR_COUNT;
 
 const PANEL: egui::Color32 = egui::Color32::from_rgb(145, 151, 153);
@@ -151,7 +155,13 @@ pub fn create_editor(
                         ),
                     ];
 
-                    ui.columns(2, |columns| {
+                    egui::ScrollArea::both()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            // Keep the two module columns at a known width. If the host
+                            // window is smaller, scroll instead of squeezing the modules.
+                            ui.set_min_width(MODULE_WIDTH * 2.0 + s(8.0));
+                            ui.columns(2, |columns| {
                         let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[0];
                         oscillator_section(
                             &mut columns[0], 0, w, l, p, d, ph, oct, src, rate, amount, dest, setter, state,
@@ -177,7 +187,8 @@ pub fn create_editor(
                             params.as_ref(),
                             setter,
                             state,
-                        );                        wav_sampler_panel(
+                        );
+                        wav_sampler_panel(
                             &mut columns[1],
                             params.as_ref(),
                             setter,
@@ -185,7 +196,8 @@ pub fn create_editor(
                             &async_executor,
                             &sample,
                         );
-                    });
+                            });
+                        });
                 });
         },
     )
@@ -246,7 +258,9 @@ fn oscillator_section(
         ],
     );
 
-    let module_size = egui::vec2(ui.available_width(), s(370.0));
+    // Allocate the exact same footprint for every oscillator. Never derive
+    // module dimensions from the remaining width/height of the parent UI.
+    let module_size = egui::vec2(MODULE_WIDTH, s(MODULE_HEIGHT));
     let (bounds, _) = ui.allocate_exact_size(module_size, egui::Sense::hover());
 
     ui.painter().rect_filled(bounds, s(3.0), MODULE);
@@ -259,8 +273,8 @@ fn oscillator_section(
 
     let geometry = ModuleGeometry {
         bounds,
-        header_height: s(22.0),
-        upper_height: s(260.0),
+        header_height: s(MODULE_HEADER_HEIGHT),
+        upper_height: s(MODULE_GRID_HEIGHT),
         inner_gap: s(6.0),
         cell_gap: egui::vec2(s(3.0), s(3.0)),
     };
@@ -406,7 +420,7 @@ fn destination_control(
     let mut selected = param.value();
     egui::ComboBox::from_id_source(("osc_mod_destination", index))
         .selected_text(format!("DEST: {}", selected.label()))
-        .width(s(105.0))
+        .width(s(82.0))
         .show_ui(ui, |ui| {
             for destination in [
                 ModDestination::Amplitude,
