@@ -4,7 +4,7 @@ name: Build Windows CLAP
 on:
   workflow_dispatch:
   push:
-    branches: [main, A13-sampler-more-functions]
+    branches: [main, A13-sampler-more-functions, A14-osc-upgrade-2]
 
 jobs:
   build:
