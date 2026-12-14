@@ -277,7 +277,7 @@ pub fn create_editor(
                             // Row 7: master output and its independent monitor.
                             let master_out_rect = compact_rect(left_x, row_y(6));
                             let master_monitor_rect = compact_rect(right_x, row_y(6));
-                            master_out_section(ui, master_out_rect, state);
+                            master_out_section(ui, master_out_rect, params.as_ref(), setter, state);
                             monitoring_module(ui, master_monitor_rect, "MASTER OUT MONITORING");
                         });
                 });
@@ -482,8 +482,14 @@ fn oscillator_section(
                 Some(LowerBay::Reserved) | None => "RESERVED",
             };
 
-            if zone == 2 && index == 0 {
-                osc1_eq_bay(ui, rect, params, setter);
+            if zone == 2 {
+                let eq = match index {
+                    0 => EqBay { enabled: &params.osc1_eq_enabled, bands: [&params.osc1_eq_low, &params.osc1_eq_low_mid, &params.osc1_eq_high_mid, &params.osc1_eq_high], id: "osc1" },
+                    1 => EqBay { enabled: &params.osc2_eq_enabled, bands: [&params.osc2_eq_low, &params.osc2_eq_low_mid, &params.osc2_eq_high_mid, &params.osc2_eq_high], id: "osc2" },
+                    2 => EqBay { enabled: &params.osc3_eq_enabled, bands: [&params.osc3_eq_low, &params.osc3_eq_low_mid, &params.osc3_eq_high_mid, &params.osc3_eq_high], id: "osc3" },
+                    _ => EqBay { enabled: &params.osc4_eq_enabled, bands: [&params.osc4_eq_low, &params.osc4_eq_low_mid, &params.osc4_eq_high_mid, &params.osc4_eq_high], id: "osc4" },
+                };
+                four_band_eq_bay(ui, rect, eq, setter);
             } else {
                 ui.painter().text(
                     rect.center(),
@@ -497,89 +503,53 @@ fn oscillator_section(
     }
 }
 
-fn osc1_eq_bay(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    params: &HybridSynthParams,
-    setter: &ParamSetter,
-) {
-    // OSC 1 remains the single live template until the fader design is tested.
-    let enabled = params.osc1_eq_enabled.value();
+#[derive(Clone, Copy)]
+struct EqBay<'a> {
+    enabled: &'a BoolParam,
+    bands: [&'a FloatParam; 4],
+    id: &'static str,
+}
+
+fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: &ParamSetter) {
+    let enabled = eq.enabled.value();
     let top = egui::Rect::from_min_size(
         rect.min + egui::vec2(s(3.0), s(2.0)),
         egui::vec2((rect.width() - s(6.0)).max(0.0), s(13.0)),
     );
-    // Keep the title on the left and use a compact hardware-style bypass
-    // switch in the bay's upper-right corner.
-    ui.painter().text(
-        top.left_center(),
-        egui::Align2::LEFT_CENTER,
-        "4-BAND EQ",
-        egui::FontId::proportional(s(7.0)),
-        ui.visuals().text_color(),
-    );
+    ui.painter().text(top.left_center(), egui::Align2::LEFT_CENTER, "4-BAND EQ",
+        egui::FontId::proportional(s(7.0)), ui.visuals().text_color());
     let hit_size = egui::vec2(s(19.0), s(12.0));
     let hit_rect = egui::Rect::from_min_size(
-        egui::pos2(top.right() - hit_size.x, top.center().y - hit_size.y * 0.5),
-        hit_size,
-    );
-    let toggle = ui.interact(
-        hit_rect,
-        ui.id().with("osc1-eq-bypass"),
-        egui::Sense::click(),
-    );
+        egui::pos2(top.right() - hit_size.x, top.center().y - hit_size.y * 0.5), hit_size);
+    let toggle = ui.interact(hit_rect, ui.id().with(("eq-bypass", eq.id)), egui::Sense::click());
     let switch_size = egui::vec2(s(15.0), s(8.0));
     let switch_rect = egui::Rect::from_center_size(hit_rect.center(), switch_size);
-    let switch_fill = if enabled {
-        ui.visuals().selection.bg_fill
-    } else {
-        ui.visuals().faint_bg_color
-    };
+    let switch_fill = if enabled { ui.visuals().selection.bg_fill } else { ui.visuals().faint_bg_color };
     ui.painter().rect_filled(switch_rect, s(2.0), switch_fill);
-    ui.painter().rect_stroke(
-        switch_rect,
-        s(2.0),
+    ui.painter().rect_stroke(switch_rect, s(2.0),
         egui::Stroke::new(s(0.7), ui.visuals().widgets.noninteractive.bg_stroke.color),
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().text(
-        switch_rect.center(),
-        egui::Align2::CENTER_CENTER,
-        if enabled { "ON" } else { "OFF" },
-        egui::FontId::proportional(s(5.0)),
-        ui.visuals().text_color(),
-    );
+        egui::StrokeKind::Inside);
+    ui.painter().text(switch_rect.center(), egui::Align2::CENTER_CENTER,
+        if enabled { "ON" } else { "OFF" }, egui::FontId::proportional(s(5.0)),
+        ui.visuals().text_color());
     if toggle.clicked() {
-        setter.begin_set_parameter(&params.osc1_eq_enabled);
-        setter.set_parameter(&params.osc1_eq_enabled, !enabled);
-        setter.end_set_parameter(&params.osc1_eq_enabled);
+        setter.begin_set_parameter(eq.enabled);
+        setter.set_parameter(eq.enabled, !enabled);
+        setter.end_set_parameter(eq.enabled);
     }
-    toggle.on_hover_text("Enable or bypass OSC 1 EQ.");
+    toggle.on_hover_text("Enable or bypass this four-band EQ.");
 
-    let bands = [
-        (&params.osc1_eq_low, "100", "LS"),
-        (&params.osc1_eq_low_mid, "500", "LM"),
-        (&params.osc1_eq_high_mid, "2k", "HM"),
-        (&params.osc1_eq_high, "8k", "HS"),
-    ];
-
+    let bands = [(eq.bands[0], "100", "LS"), (eq.bands[1], "500", "LM"),
+        (eq.bands[2], "2k", "HM"), (eq.bands[3], "8k", "HS")];
     let content_top = rect.top() + s(16.0);
     let content_height = (rect.bottom() - content_top - s(1.0)).max(s(12.0));
     let band_width = (rect.width() - s(8.0)) / 4.0;
-
     for (index, (param, frequency, label)) in bands.iter().enumerate() {
-        let param = *param;
         let band_rect = egui::Rect::from_min_size(
-            egui::pos2(
-                rect.left() + s(4.0) + index as f32 * band_width,
-                content_top,
-            ),
-            egui::vec2(band_width, content_height),
-        );
-
+            egui::pos2(rect.left() + s(4.0) + index as f32 * band_width, content_top),
+            egui::vec2(band_width, content_height));
         ui.allocate_ui_at_rect(band_rect, |band_ui| {
             band_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-
             let width = band_rect.width();
             let frequency_y = band_rect.top() + s(3.0);
             let rail_top = band_rect.top() + s(10.0);
@@ -587,97 +557,46 @@ fn osc1_eq_bay(
             let rail_height = (rail_bottom - rail_top).max(s(8.0));
             let center_x = band_rect.center().x;
             let rail_rect = egui::Rect::from_min_max(
-                egui::pos2(center_x - s(1.0), rail_top),
-                egui::pos2(center_x + s(1.0), rail_bottom),
-            );
-
+                egui::pos2(center_x - s(1.0), rail_top), egui::pos2(center_x + s(1.0), rail_bottom));
             let painter = band_ui.painter();
             let text_color = band_ui.visuals().text_color();
             let face = band_ui.visuals().widgets.inactive.bg_fill;
             let edge = band_ui.visuals().widgets.noninteractive.bg_stroke.color;
             let accent = band_ui.visuals().selection.bg_fill;
-
-            painter.text(
-                egui::pos2(center_x, frequency_y),
-                egui::Align2::CENTER_CENTER,
-                *frequency,
-                egui::FontId::proportional(s(5.5)),
-                text_color,
-            );
-
-            // Thin recessed rail with nine graduations. The centre mark is
-            // accented to make the neutral 0 dB position easy to find.
+            painter.text(egui::pos2(center_x, frequency_y), egui::Align2::CENTER_CENTER,
+                *frequency, egui::FontId::proportional(s(5.5)), text_color);
             painter.rect_filled(rail_rect, s(1.0), band_ui.visuals().faint_bg_color);
-            painter.rect_stroke(
-                rail_rect,
-                s(1.0),
-                egui::Stroke::new(s(0.6), edge),
-                egui::StrokeKind::Inside,
-            );
+            painter.rect_stroke(rail_rect, s(1.0), egui::Stroke::new(s(0.6), edge),
+                egui::StrokeKind::Inside);
             for tick in 0..=8 {
-                let fraction = tick as f32 / 8.0;
-                let y = rail_top + fraction * rail_height;
+                let y = rail_top + tick as f32 / 8.0 * rail_height;
                 let half_width = if tick == 4 { s(4.0) } else if tick % 2 == 0 { s(3.0) } else { s(1.8) };
                 let color = if tick == 4 { accent } else { text_color };
-                painter.line_segment(
-                    [egui::pos2(center_x - half_width, y), egui::pos2(center_x + half_width, y)],
-                    egui::Stroke::new(s(if tick == 4 { 1.0 } else { 0.6 }), color),
-                );
+                painter.line_segment([egui::pos2(center_x - half_width, y), egui::pos2(center_x + half_width, y)],
+                    egui::Stroke::new(s(if tick == 4 { 1.0 } else { 0.6 }), color));
             }
-
-            // The rectangular fader cap borrows the knob's face, outline,
-            // highlight and small cast shadow so both control types match.
             let normalized = ((12.0 - param.value()) / 24.0).clamp(0.0, 1.0);
             let handle_center = egui::pos2(center_x, rail_top + normalized * rail_height);
             let handle_size = egui::vec2((width - s(3.0)).max(s(6.0)), s(5.5));
             let handle = egui::Rect::from_center_size(handle_center, handle_size);
-            painter.rect_filled(
-                handle.translate(egui::vec2(s(1.0), s(1.2))),
-                s(1.0),
-                egui::Color32::from_gray(95),
-            );
+            painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.2))), s(1.0), egui::Color32::from_gray(95));
             painter.rect_filled(handle, s(1.0), face);
-            painter.rect_stroke(
-                handle,
-                s(1.0),
-                egui::Stroke::new(s(0.8), edge),
-                egui::StrokeKind::Inside,
-            );
+            painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
             painter.line_segment(
                 [handle.left_top() + egui::vec2(s(1.0), s(0.8)), handle.right_top() - egui::vec2(s(1.0), -s(0.8))],
-                egui::Stroke::new(s(0.6), egui::Color32::from_rgb(245, 245, 238)),
-            );
-
+                egui::Stroke::new(s(0.6), egui::Color32::from_rgb(245, 245, 238)));
             let value_y = band_rect.bottom() - s(6.5);
-            painter.text(
-                egui::pos2(center_x, value_y - s(3.5)),
-                egui::Align2::CENTER_CENTER,
-                format!("{:+.0}", param.value()),
-                egui::FontId::proportional(s(5.8)),
-                text_color,
-            );
-            painter.text(
-                egui::pos2(center_x, band_rect.bottom() - s(0.5)),
-                egui::Align2::CENTER_BOTTOM,
-                *label,
-                egui::FontId::proportional(s(5.5)),
-                text_color,
-            );
-
+            painter.text(egui::pos2(center_x, value_y - s(3.5)), egui::Align2::CENTER_CENTER,
+                format!("{:+.0}", param.value()), egui::FontId::proportional(s(5.8)), text_color);
+            painter.text(egui::pos2(center_x, band_rect.bottom() - s(0.5)), egui::Align2::CENTER_BOTTOM,
+                *label, egui::FontId::proportional(s(5.5)), text_color);
             let fader_hit_rect = egui::Rect::from_min_max(
-                egui::pos2(center_x - width * 0.5, rail_top),
-                egui::pos2(center_x + width * 0.5, rail_bottom),
-            );
-            let response = band_ui.interact(
-                fader_hit_rect,
-                band_ui.id().with(("osc1-eq-fader", index)),
-                egui::Sense::click_and_drag(),
-            );
+                egui::pos2(center_x - width * 0.5, rail_top), egui::pos2(center_x + width * 0.5, rail_bottom));
+            let response = band_ui.interact(fader_hit_rect, band_ui.id().with(("eq-fader", eq.id, index)),
+                egui::Sense::click_and_drag());
             let set_from_pointer = |pointer_y: f32| {
-                let fraction = ((pointer_y - rail_top) / rail_height).clamp(0.0, 1.0);
-                12.0 - fraction * 24.0
+                12.0 - ((pointer_y - rail_top) / rail_height).clamp(0.0, 1.0) * 24.0
             };
-
             if response.drag_started_by(egui::PointerButton::Primary) {
                 if let Some(pointer) = response.interact_pointer_pos() {
                     setter.begin_set_parameter(param);
@@ -689,10 +608,7 @@ fn osc1_eq_bay(
                     setter.set_parameter(param, set_from_pointer(pointer.y));
                 }
             }
-            if response.drag_stopped_by(egui::PointerButton::Primary) {
-                setter.end_set_parameter(param);
-            }
-
+            if response.drag_stopped_by(egui::PointerButton::Primary) { setter.end_set_parameter(param); }
             response.on_hover_text(format!("{} band: -12 dB to +12 dB", label));
         });
     }
@@ -901,13 +817,21 @@ fn global_section(
             egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            *label,
-            egui::FontId::proportional(s(8.0)),
-            ui.visuals().text_color(),
-        );
+        if index == 2 {
+            four_band_eq_bay(ui, rect, EqBay {
+                enabled: &params.pre_fx_eq_enabled,
+                bands: [&params.pre_fx_eq_low, &params.pre_fx_eq_low_mid, &params.pre_fx_eq_high_mid, &params.pre_fx_eq_high],
+                id: "pre-fx",
+            }, setter);
+        } else {
+            ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        *label,
+                        egui::FontId::proportional(s(8.0)),
+                        ui.visuals().text_color(),
+                    );
+        }
     }
 }
 
@@ -1069,6 +993,7 @@ fn compact_effect_module<F>(
     enabled: bool,
     enabled_param: &BoolParam,
     setter: &ParamSetter,
+    eq_bay: Option<EqBay<'_>>,
     mut draw_control: F,
 )
 where
@@ -1184,13 +1109,27 @@ where
             egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            *label,
-            egui::FontId::proportional(s(8.0)),
-            ui.visuals().text_color(),
-        );
+        if index == 2 {
+            if let Some(eq) = eq_bay {
+                four_band_eq_bay(ui, rect, eq, setter);
+            } else {
+                ui.painter().text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            *label,
+                            egui::FontId::proportional(s(8.0)),
+                            ui.visuals().text_color(),
+                        );
+            }
+        } else {
+            ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        *label,
+                        egui::FontId::proportional(s(8.0)),
+                        ui.visuals().text_color(),
+                    );
+        }
     }
 }
 
@@ -1203,7 +1142,7 @@ fn compressor_section(
 ) {
     compact_effect_module(
         ui, bounds, "COMPRESSOR", params.compressor_enabled.value(),
-        &params.compressor_enabled, setter,
+        &params.compressor_enabled, setter, None,
         |cell_ui, index| match index {
             0 => float_knob(cell_ui, &params.compressor_amount, setter, state, 28,
                 "AMOUNT", 0.0, 100.0, 35.0, "%", "0  50  100", 1.0),
@@ -1224,6 +1163,7 @@ fn reverb_section(
     compact_effect_module(
         ui, bounds, "REVERB", params.reverb_enabled.value(),
         &params.reverb_enabled, setter,
+        Some(EqBay { enabled: &params.reverb_wet_eq_enabled, bands: [&params.reverb_wet_eq_low, &params.reverb_wet_eq_low_mid, &params.reverb_wet_eq_high_mid, &params.reverb_wet_eq_high], id: "reverb-wet" }),
         |cell_ui, index| match index {
             0 => float_knob(cell_ui, &params.reverb_size, setter, state, 19,
                 "SIZE", 0.0, 100.0, 50.0, "%", "0  50  100", 1.0),
@@ -1248,6 +1188,7 @@ fn delay_section(
     compact_effect_module(
         ui, bounds, "DELAY", params.delay_enabled.value(),
         &params.delay_enabled, setter,
+        Some(EqBay { enabled: &params.delay_wet_eq_enabled, bands: [&params.delay_wet_eq_low, &params.delay_wet_eq_low_mid, &params.delay_wet_eq_high_mid, &params.delay_wet_eq_high], id: "delay-wet" }),
         |cell_ui, index| match index {
             0 => delay_time_control(cell_ui, &params.delay_time, setter),
             1 => float_knob(cell_ui, &params.delay_feedback, setter, state, 23,
@@ -1262,7 +1203,7 @@ fn delay_section(
 }
 
 
-fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, state: &mut EditorState) {
+fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, params: &HybridSynthParams, setter: &ParamSetter, state: &mut EditorState) {
     // Empty module scaffold for future master output, expander and EQ work.
     // It intentionally has no live parameters or DSP connections yet.
     ui.painter().rect_filled(bounds, s(3.0), ui.visuals().widgets.noninteractive.bg_fill);
@@ -1339,13 +1280,21 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, state: &mut EditorS
             egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            *label,
-            egui::FontId::proportional(s(8.0)),
-            ui.visuals().text_color(),
-        );
+        if index == 2 {
+            four_band_eq_bay(ui, rect, EqBay {
+                enabled: &params.master_out_eq_enabled,
+                bands: [&params.master_out_eq_low, &params.master_out_eq_low_mid, &params.master_out_eq_high_mid, &params.master_out_eq_high],
+                id: "master-out",
+            }, setter);
+        } else {
+            ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        *label,
+                        egui::FontId::proportional(s(8.0)),
+                        ui.visuals().text_color(),
+                    );
+        }
     }
 }
 
@@ -2119,13 +2068,21 @@ fn sampler_module(
             egui::vec2(bay_width, lower_rect.height()),
         );
         draw_cell(ui, rect);
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            *label,
-            egui::FontId::proportional(s(8.0)),
-            ui.visuals().text_color(),
-        );
+        if index == 2 {
+            four_band_eq_bay(ui, rect, EqBay {
+                enabled: &params.sampler_eq_enabled,
+                bands: [&params.sampler_eq_low, &params.sampler_eq_low_mid, &params.sampler_eq_high_mid, &params.sampler_eq_high],
+                id: "sampler",
+            }, setter);
+        } else {
+            ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        *label,
+                        egui::FontId::proportional(s(8.0)),
+                        ui.visuals().text_color(),
+                    );
+        }
     }
 }
 
