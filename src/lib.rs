@@ -311,18 +311,20 @@ impl Plugin for HybridSynth {
                 }
             }
 
-            let (processed_left, processed_right) = self.effects.process(
-                mixed_left,
-                mixed_right,
+            // Signal Level is the global pre-FX gain stage. Keep it ahead
+            // of the shared effects chain so it changes how hard the FX are driven.
+            let signal_gain =
+                util::db_to_gain_fast(self.params.gain.smoothed.next());
+
+            let pre_fx_left = mixed_left * signal_gain;
+            let pre_fx_right = mixed_right * signal_gain;
+
+            let (output_left, output_right) = self.effects.process(
+                pre_fx_left,
+                pre_fx_right,
                 &self.params,
                 tempo,
             );
-
-            let output_gain =
-                util::db_to_gain_fast(self.params.gain.smoothed.next());
-
-            let output_left = processed_left * output_gain;
-            let output_right = processed_right * output_gain;
 
             for (channel_index, channel) in channel_samples.into_iter().enumerate() {
                 *channel = match channel_index {
