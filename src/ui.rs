@@ -102,7 +102,7 @@ impl SkinPalette {
                 ink: egui::Color32::from_rgb(67, 51, 37),
                 accent: egui::Color32::from_rgb(143, 91, 49),
                 disabled: egui::Color32::from_rgb(158, 145, 122),
-                button_text: theme(ui).button_text,
+                button_text: egui::Color32::WHITE,
             },
             // Graphite: cool industrial greys with a blue accent.
             _ => Self {
@@ -118,7 +118,7 @@ impl SkinPalette {
                 ink: egui::Color32::from_rgb(231, 237, 243),
                 accent: egui::Color32::from_rgb(102, 160, 213),
                 disabled: egui::Color32::from_rgb(91, 99, 108),
-                button_text: theme(ui).button_text,
+                button_text: egui::Color32::WHITE,
             },
         }
     }
