@@ -211,4 +211,45 @@ mod tests {
             assert_eq!(cell.index(), Some(index));
         }
     }
+
+    #[test]
+    fn empty_blueprint_cells_remain_empty() {
+        let blueprint = ModuleBlueprint::new(
+            [None; UPPER_CELL_COUNT],
+            [LowerBay::EnvelopeOne, LowerBay::EnvelopeTwo, LowerBay::FourBandEq],
+        );
+
+        assert_eq!(
+            blueprint.control_at(GridCell { row: 0, column: 0 }),
+            None
+        );
+        assert_eq!(blueprint.lower_at(2), Some(LowerBay::FourBandEq));
+        assert_eq!(blueprint.lower_at(3), None);
+    }
+
+    #[test]
+    fn module_geometry_keeps_grid_cells_inside_the_upper_area() {
+        let geometry = ModuleGeometry {
+            bounds: egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(500.0, 400.0),
+            ),
+            header_height: 30.0,
+            upper_height: 240.0,
+            inner_gap: 10.0,
+            cell_gap: egui::vec2(4.0, 4.0),
+        };
+
+        let top_left = geometry
+            .upper_cell(GridCell { row: 0, column: 0 })
+            .unwrap();
+        let bottom_right = geometry
+            .upper_cell(GridCell { row: 3, column: 4 })
+            .unwrap();
+
+        assert!(top_left.left() < bottom_right.left());
+        assert!(top_left.top() < bottom_right.top());
+        assert!(bottom_right.right() <= geometry.bounds.right());
+        assert!(bottom_right.bottom() <= geometry.bounds.bottom());
+    }
 }
