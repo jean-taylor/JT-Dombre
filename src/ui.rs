@@ -276,7 +276,7 @@ fn oscillator_section(
         header_height: s(MODULE_HEADER_HEIGHT),
         upper_height: s(MODULE_GRID_HEIGHT),
         inner_gap: s(6.0),
-        cell_gap: egui::vec2(s(3.0), s(3.0)),
+        cell_gap: egui::vec2(s(1.0), s(1.0)),
     };
 
     let header_rect = egui::Rect::from_min_size(
