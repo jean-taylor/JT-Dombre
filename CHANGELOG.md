@@ -1,5 +1,15 @@
 # Changelog
 
+## A17 — Sampler module and rack layout
+
+- Refactored the Sampler into an oscillator-sized module with two fixed rows of control cells, a fixed-size screen placeholder, and reserved lower bays for ADSR and EQ controls.
+- Kept the sampler's existing playback functions and one-shot behaviour; no new sampler DSP was introduced by the layout refactor.
+- Added an Explorer module scaffold using the same full-size module footprint, with reserved control cells, a recessed screen area, and lower bays. File browsing, folder-library management, and preview playback are not implemented yet.
+- Established the fixed two-column, seven-row rack: OSC1/OSC2, OSC3/OSC4, Explorer/Sampler, Pre-FX/Pre-FX Monitoring, Saturation/Compressor, Delay/Reverb, and Master Out/Master Out Monitoring.
+- Added compact Pre-FX Monitoring and Master Out Monitoring module scaffolds with reserved spaces; monitoring functionality is not implemented yet.
+- Kept the module geometry and empty reserved spaces fixed rather than automatically rearranging controls.
+- Documented the A17 editor and rack state. The sampler screen is currently a visual placeholder, and the reserved EQ bays do not yet contain EQ processing.
+
 ## A16 — Editor skin system
 
 - Added a session-only skin selector to the editor.
