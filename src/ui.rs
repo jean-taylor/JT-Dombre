@@ -8,6 +8,7 @@ use crate::oscillator::Waveform;
 use crate::modulator::ModDestination;
 use crate::parameters::HybridSynthParams;
 use crate::sampler::{SampleData, SamplerTask};
+use crate::ui_layout::{ControlSlot, GridCell, LowerBay, ModuleBlueprint, ModuleGeometry, UPPER_CELL_COUNT};
 use crate::OSCILLATOR_COUNT;
 
 const PANEL: egui::Color32 = egui::Color32::from_rgb(145, 151, 153);
@@ -223,108 +224,178 @@ fn oscillator_section(
     setter: &ParamSetter,
     state: &mut EditorState,
 ) {
-    egui::Frame::group(ui.style())
-        .fill(MODULE)
-        .stroke(egui::Stroke::new(s(1.0), KNOB_EDGE))
-        .inner_margin(egui::Margin::same(sm(5)))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(format!("OSC {}", index + 1))
-                        .strong()
-                        .size(s(11.0))
-                        .color(INK),
-                );
+    // This blueprint is the oscillator's control map. None entries are
+    // intentional holes: the renderer still allocates and draws those cells.
+    let blueprint = ModuleBlueprint::new(
+        [
+            Some(ControlSlot::Level),
+            Some(ControlSlot::Waveform),
+            Some(ControlSlot::Pan),
+            Some(ControlSlot::Detune),
+            Some(ControlSlot::Phase),
+            Some(ControlSlot::Octave),
+            Some(ControlSlot::ModSource),
+            Some(ControlSlot::ModRate),
+            Some(ControlSlot::ModAmount),
+            Some(ControlSlot::ModDestination),
+            None, None, None, None, None,
+            None, None, None, None, None,
+        ],
+        [
+            LowerBay::EnvelopeOne,
+            LowerBay::EnvelopeTwo,
+            LowerBay::FourBandEq,
+        ],
+    );
 
-                ui.add_space(s(5.0));
+    let module_size = egui::vec2(ui.available_width(), s(370.0));
+    let (bounds, _) = ui.allocate_exact_size(module_size, egui::Sense::hover());
 
-                ui.vertical(|ui| {
-                    ui.label(
-                        egui::RichText::new("WAVE")
-                            .size(s(7.0))
-                            .strong()
-                            .color(INK),
-                    );
+    ui.painter().rect_filled(bounds, s(3.0), MODULE);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), KNOB_EDGE),
+    );
 
-                    waveform_knob(
-                        ui,
-                        waveform,
-                        setter,
-                        state,
-                        index,
-                    );
-                });
+    let geometry = ModuleGeometry {
+        bounds,
+        header_height: s(22.0),
+        upper_height: s(260.0),
+        inner_gap: s(6.0),
+        cell_gap: egui::vec2(s(3.0), s(3.0)),
+    };
+
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(bounds.left() + s(8.0), bounds.top() + s(3.0)),
+        egui::vec2((bounds.width() - s(16.0)).max(0.0), s(18.0)),
+    );
+    ui.painter().text(
+        header_rect.left_center(),
+        egui::Align2::LEFT_CENTER,
+        format!("OSC {}", index + 1),
+        egui::FontId::proportional(s(11.0)),
+        INK,
+    );
+
+    let base = index * 4;
+
+    for cell_index in 0..UPPER_CELL_COUNT {
+        let cell = GridCell::from_index(cell_index).expect("valid blueprint cell");
+        let rect = geometry.upper_cell(cell).expect("valid upper cell");
+        let slot = blueprint.control_at(cell);
+
+        // Every slot gets a visible, fixed rectangle, even when it is empty.
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            egui::Color32::from_rgb(170, 175, 174),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+        );
+
+        if let Some(slot) = slot {
+            ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                match slot {
+                    ControlSlot::Level => float_knob(
+                        cell_ui, level, setter, state, base,
+                        "LEVEL", 0.0, 1.0,
+                        if index == 0 { 1.0 } else { 0.0 },
+                        "%", "0  50  100", 100.0,
+                    ),
+                    ControlSlot::Waveform => {
+                        cell_ui.vertical_centered(|cell_ui| {
+                            cell_ui.label(
+                                egui::RichText::new("WAVE")
+                                    .strong().size(s(7.5)).color(INK),
+                            );
+                            waveform_knob(cell_ui, waveform, setter, state, index);
+                            cell_ui.label(
+                                egui::RichText::new(waveform.value().to_string())
+                                    .size(s(6.0)).color(INK),
+                            );
+                        });
+                    }
+                    ControlSlot::Pan => float_knob(
+                        cell_ui, pan, setter, state, base + 1,
+                        "PAN", -100.0, 100.0, 0.0,
+                        "%", "L  C  R", 1.0,
+                    ),
+                    ControlSlot::Detune => float_knob(
+                        cell_ui, detune, setter, state, base + 2,
+                        "DETUNE", -100.0, 100.0, 0.0,
+                        "ct", "-100  0  +100", 1.0,
+                    ),
+                    ControlSlot::Phase => float_knob(
+                        cell_ui, phase, setter, state, base + 3,
+                        "PHASE", 0.0, 360.0, 0.0,
+                        "°", "0  180  360", 1.0,
+                    ),
+                    ControlSlot::Octave => float_knob(
+                        cell_ui, octave, setter, state, 34 + index,
+                        "OCT", -4.0, 4.0, 0.0,
+                        " oct", "-4  0  +4", 1.0,
+                    ),
+                    ControlSlot::ModSource => float_knob(
+                        cell_ui, mod_source, setter, state, 38 + index * 3,
+                        "SOURCE", 0.0, 1.0, 0.0,
+                        "", "0  .5  1", 1.0,
+                    ),
+                    ControlSlot::ModRate => float_knob(
+                        cell_ui, mod_rate, setter, state, 39 + index * 3,
+                        "RATE", 0.05, 20.0, 1.0,
+                        " Hz", ".05  1  20", 1.0,
+                    ),
+                    ControlSlot::ModAmount => float_knob(
+                        cell_ui, mod_amount, setter, state, 40 + index * 3,
+                        "AMOUNT", 0.0, 1.0, 0.0,
+                        "%", "0  50  100", 100.0,
+                    ),
+                    ControlSlot::ModDestination => destination_control(
+                        cell_ui, mod_destination, setter, index,
+                    ),
+                    _ => {}
+                }
             });
+        }
+    }
 
-            ui.add_space(s(2.0));
-            dark_separator(ui);
-
-            let base = index * 4;
-
-            ui.columns(4, |columns| {
-                float_knob(
-                    &mut columns[0], level, setter, state,
-                    base, "LEVEL", 0.0, 1.0,
-                    if index == 0 { 1.0 } else { 0.0 },
-                    "%", "0  50  100", 100.0,
-                );
-
-                float_knob(
-                    &mut columns[1], pan, setter, state,
-                    base + 1, "PAN", -100.0, 100.0, 0.0,
-                    "%", "L  C  R", 1.0,
-                );
-
-                float_knob(
-                    &mut columns[2], detune, setter, state,
-                    base + 2, "DETUNE", -100.0, 100.0, 0.0,
-                    "ct", "-100  0  +100", 1.0,
-                );
-
-                float_knob(
-                    &mut columns[3], phase, setter, state,
-                    base + 3, "PHASE", 0.0, 360.0, 0.0,
-                    "°", "0  180  360", 1.0,
-                );
-            });
-
-            ui.horizontal(|ui| {
-                float_knob(
-                    ui, octave, setter, state,
-                    34 + index, "OCT", -4.0, 4.0, 0.0,
-                    " oct", "-4  0  +4", 1.0,
-                );
-            });
-
-            ui.add_space(s(2.0));
-            dark_separator(ui);
-            ui.label(
-                egui::RichText::new("MODULATION")
-                    .strong()
-                    .size(s(8.0))
-                    .color(INK),
+    // The lower bays are reserved now. Their functional ADSR/EQ widgets will
+    // be installed later without changing these three bay coordinates.
+    for zone in 0..3 {
+        if let Some(rect) = geometry.lower_zone(zone) {
+            ui.painter().rect_filled(
+                rect,
+                s(1.5),
+                egui::Color32::from_rgb(160, 166, 165),
+            );
+            ui.painter().rect_stroke(
+                rect,
+                s(1.5),
+                egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
             );
 
-            ui.columns(3, |columns| {
-                float_knob(
-                    &mut columns[0], mod_source, setter, state,
-                    38 + index * 3, "SOURCE", 0.0, 1.0, 0.0,
-                    "", "0  .5  1", 1.0,
-                );
-                float_knob(
-                    &mut columns[1], mod_rate, setter, state,
-                    39 + index * 3, "RATE", 0.05, 20.0, 1.0,
-                    " Hz", ".05  1  20", 1.0,
-                );
-                float_knob(
-                    &mut columns[2], mod_amount, setter, state,
-                    40 + index * 3, "AMOUNT", 0.0, 1.0, 0.0,
-                    "%", "0  50  100", 100.0,
-                );
-            });
+            let label = match blueprint.lower_at(zone) {
+                Some(LowerBay::EnvelopeOne) => "ADSR 1",
+                Some(LowerBay::EnvelopeTwo) => "ADSR 2",
+                Some(LowerBay::FourBandEq) => "4-BAND EQ",
+                Some(LowerBay::VerticalControls) => "CONTROLS",
+                Some(LowerBay::Reserved) | None => "RESERVED",
+            };
 
-            destination_control(ui, mod_destination, setter, index);
-        });
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                label,
+                egui::FontId::proportional(s(8.0)),
+                egui::Color32::from_rgb(75, 80, 80),
+            );
+        }
+    }
 }
 
 fn destination_control(
