@@ -74,9 +74,12 @@ fn value<'a>(m:&'a HashMap<(String,String),String>,s:&str,k:&str)->Option<&'a st
 }
 fn parse_colour(raw:&str)->Option<Color32>{
     let h=raw.trim().strip_prefix('#')?;
+    let pair=|start:usize| -> Option<u8> {
+        u8::from_str_radix(h.get(start..start+2)?,16).ok()
+    };
     let (r,g,b,a)=match h.len(){
-        6=>(u8::from_str_radix(&h[0..2],16).ok()?,u8::from_str_radix(&h[2..4],16).ok()?,u8::from_str_radix(&h[4..6],16).ok()?,255),
-        8=>(u8::from_str_radix(&h[0..2],16).ok()?,u8::from_str_radix(&h[2..4],16).ok()?,u8::from_str_radix(&h[4..6],16).ok()?,u8::from_str_radix(&h[6..8],16).ok()?),
+        6=>(pair(0)?,pair(2)?,pair(4)?,255),
+        8=>(pair(0)?,pair(2)?,pair(4)?,pair(6)?),
         _=>return None,
     }; Some(Color32::from_rgba_unmultiplied(r,g,b,a))
 }
