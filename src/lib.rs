@@ -10,6 +10,7 @@ mod modulator;
 mod parameters;
 mod sampler;
 mod ui;
+mod ui_theme;
 mod ui_layout;
 mod voice;
 
