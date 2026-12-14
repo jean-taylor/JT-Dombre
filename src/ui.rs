@@ -122,7 +122,13 @@ pub fn create_editor(
                         let current_skin = crate::ui_theme::SKIN_NAMES[
                             state.skin_index % crate::ui_theme::SKIN_NAMES.len()
                         ];
-                        if ui.small_button(format!("SKIN: {}  ›", current_skin)).clicked() {
+                        let skin_button = egui::Button::new(
+                            egui::RichText::new(format!("SKIN: {}  ›", current_skin))
+                                .color(skin.ink),
+                        )
+                        .fill(skin.cell)
+                        .stroke(egui::Stroke::new(s(1.0), skin.cell_edge));
+                        if ui.add(skin_button).clicked() {
                             state.skin_index =
                                 (state.skin_index + 1) % crate::ui_theme::SKIN_NAMES.len();
                         }
@@ -1490,7 +1496,14 @@ fn wav_sampler_panel(
                 ui.add_space(s(8.0));
 
                 ui.horizontal(|ui| {
-                    if ui.button("LOAD FILE").clicked() {
+                    let button_fill = ui.visuals().faint_bg_color;
+                    let button_text = ui.visuals().text_color();
+                    let button_stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+                    if ui.add(
+                        egui::Button::new(egui::RichText::new("LOAD FILE").color(button_text))
+                            .fill(button_fill)
+                            .stroke(button_stroke),
+                    ).clicked() {
                         let executor = async_executor.clone();
 
                         std::thread::spawn(move || {
@@ -1512,7 +1525,11 @@ fn wav_sampler_panel(
 
                     if ui
                         .add_enabled(
-                            sample_loaded,                            egui::Button::new("REMOVE SAMPLE"),
+                            sample_loaded,                            egui::Button::new(
+                                egui::RichText::new("REMOVE SAMPLE").color(button_text),
+                            )
+                            .fill(button_fill)
+                            .stroke(button_stroke),
                         )
                         .clicked()
                     {
