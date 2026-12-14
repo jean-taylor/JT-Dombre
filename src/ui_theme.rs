@@ -56,27 +56,31 @@ const DEFAULT_SKIN_FILES: &[(&str,&str)] = &[
     ("Arctic Glass", include_str!("../default_skins/Arctic Glass/skin_arctic_glass.ini")),
     ("Royal Plum", include_str!("../default_skins/Royal Plum/skin_royal_plum.ini")),
     ("Desert Dusk", include_str!("../default_skins/Desert Dusk/skin_desert_dusk.ini")),
-    ("Debug Random", include_str!("../default_skins/Debug Random/skin_debug_random.ini")),
-    ("Midnight Circuit", include_str!("../default_skins/Midnight Circuit/skin_midnight_circuit.ini")),
-    ("Oceanic", include_str!("../default_skins/Oceanic/skin_oceanic.ini")),
-    ("Ember Forge", include_str!("../default_skins/Ember Forge/skin_ember_forge.ini")),
-    ("Sakura", include_str!("../default_skins/Sakura/skin_sakura.ini")),
-    ("Forest Canopy", include_str!("../default_skins/Forest Canopy/skin_forest_canopy.ini")),
-    ("Ultraviolet", include_str!("../default_skins/Ultraviolet/skin_ultraviolet.ini")),
-    ("Mono Studio", include_str!("../default_skins/Mono Studio/skin_mono_studio.ini")),
-    ("Brass & Walnut", include_str!("../default_skins/Brass & Walnut/skin_brass_walnut.ini")),
-    ("Icebound", include_str!("../default_skins/Icebound/skin_icebound.ini")),
-    ("Solar Flare", include_str!("../default_skins/Solar Flare/skin_solar_flare.ini")),
-    ("Deep Sea", include_str!("../default_skins/Deep Sea/skin_deep_sea.ini")),
-    ("Toxic Lime", include_str!("../default_skins/Toxic Lime/skin_toxic_lime.ini")),
-    ("Rose Quartz", include_str!("../default_skins/Rose Quartz/skin_rose_quartz.ini")),
-    ("Concrete", include_str!("../default_skins/Concrete/skin_concrete.ini")),
-    ("Royal Azure", include_str!("../default_skins/Royal Azure/skin_royal_azure.ini")),
     ("Analog Cream", include_str!("../default_skins/Analog Cream/skin_analog_cream.ini")),
-    ("Volcanic Glass", include_str!("../default_skins/Volcanic Glass/skin_volcanic_glass.ini")),
-    ("Caribbean Night", include_str!("../default_skins/Caribbean Night/skin_caribbean_night.ini")),
-    ("Copper Patina", include_str!("../default_skins/Copper Patina/skin_copper_patina.ini")),
+    ("Icebound", include_str!("../default_skins/Icebound/skin_icebound.ini")),
     ("Pastel Arcade", include_str!("../default_skins/Pastel Arcade/skin_pastel_arcade.ini")),
+    ("Sakura", include_str!("../default_skins/Sakura/skin_sakura.ini")),
+    ("Industrial Gold", include_str!("../default_skins/Industrial Gold/skin_industrial_gold.ini")),
+];
+
+const RETIRED_BUILTIN_SKINS: &[(&str,&str)] = &[
+    ("Debug Random", "skin_debug_random.ini"),
+    ("Midnight Circuit", "skin_midnight_circuit.ini"),
+    ("Oceanic", "skin_oceanic.ini"),
+    ("Ember Forge", "skin_ember_forge.ini"),
+    ("Forest Canopy", "skin_forest_canopy.ini"),
+    ("Ultraviolet", "skin_ultraviolet.ini"),
+    ("Mono Studio", "skin_mono_studio.ini"),
+    ("Brass & Walnut", "skin_brass_walnut.ini"),
+    ("Solar Flare", "skin_solar_flare.ini"),
+    ("Deep Sea", "skin_deep_sea.ini"),
+    ("Toxic Lime", "skin_toxic_lime.ini"),
+    ("Rose Quartz", "skin_rose_quartz.ini"),
+    ("Concrete", "skin_concrete.ini"),
+    ("Royal Azure", "skin_royal_azure.ini"),
+    ("Volcanic Glass", "skin_volcanic_glass.ini"),
+    ("Caribbean Night", "skin_caribbean_night.ini"),
+    ("Copper Patina", "skin_copper_patina.ini"),
 ];
 fn skins_root() -> Option<PathBuf> {
     dirs::document_dir().map(|p| p.join("Dombre").join("skins"))
@@ -193,6 +197,10 @@ pub(crate) fn load_external_skins()->Vec<LoadedSkin>{
         ).collect();
         files.sort();
         for path in files {
+            let filename = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if RETIRED_BUILTIN_SKINS.iter().any(|(folder, file)|
+                folder.eq_ignore_ascii_case(folder_name) && file.eq_ignore_ascii_case(filename)
+            ) { continue; }
             let Ok(contents)=fs::read_to_string(&path) else{continue;};
             if let Some(skin)=parse_skin(&path,folder_name,&contents){loaded.push(skin);}
         }
