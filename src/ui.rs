@@ -209,7 +209,7 @@ pub fn create_editor(
                             );
                             let global_rect = egui::Rect::from_min_size(
                                 utility_origin,
-                                egui::vec2(module_width, module_height),
+                                egui::vec2(module_width, s(250.0)),
                             );
                             let sampler_rect = egui::Rect::from_min_size(
                                 egui::pos2(
@@ -546,25 +546,8 @@ fn global_section(
     setter: &ParamSetter,
     state: &mut EditorState,
 ) {
-    // Global is the pre-FX signal stage. Its footprint and fixed grid match
-    // the oscillator modules; the FX processors remain separate modules.
-    let blueprint = ModuleBlueprint::new(
-        [
-            Some(ControlSlot::SignalLevel),
-            Some(ControlSlot::Attack),
-            Some(ControlSlot::Release),
-            None, None,
-            None, None, None, None, None,
-            None, None, None, None, None,
-            None, None, None, None, None,
-        ],
-        [
-            LowerBay::Reserved,
-            LowerBay::Reserved,
-            LowerBay::Reserved,
-        ],
-    );
-
+    // Compact pre-FX panel: one row of live controls and three fixed
+    // lower bays reserved for the future envelopes and four-band EQ.
     ui.painter().rect_filled(bounds, s(3.0), MODULE);
     ui.painter().rect_stroke(
         bounds,
@@ -573,29 +556,45 @@ fn global_section(
         egui::StrokeKind::Inside,
     );
 
-    let geometry = ModuleGeometry {
-        bounds,
-        header_height: s(MODULE_HEADER_HEIGHT),
-        upper_height: s(MODULE_GRID_HEIGHT),
-        inner_gap: s(6.0),
-        cell_gap: egui::vec2(s(1.0), s(1.0)),
-    };
-
+    let inner = bounds.shrink(s(6.0));
     let header_rect = egui::Rect::from_min_size(
-        egui::pos2(bounds.left() + s(8.0), bounds.top() + s(3.0)),
-        egui::vec2((bounds.width() - s(16.0)).max(0.0), s(18.0)),
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
     );
     ui.painter().text(
         header_rect.left_center(),
         egui::Align2::LEFT_CENTER,
-        "GLOBAL",
+        "GLOBAL — PRE-FX",
         egui::FontId::proportional(s(11.0)),
         INK,
     );
 
-    for cell_index in 0..UPPER_CELL_COUNT {
-        let cell = GridCell::from_index(cell_index).expect("valid global cell");
-        let rect = geometry.upper_cell(cell).expect("valid upper cell");
+    // One fixed horizontal row. The three temporary controls can later be
+    // replaced without changing the panel's width or lower-bay positions.
+    let row_top = inner.top() + s(24.0);
+    let row_height = s(66.0);
+    let row_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), row_top),
+        egui::vec2(inner.width(), row_height),
+    );
+    let row_gap = s(2.0);
+    let cell_width = (row_rect.width() - row_gap * 2.0) / 3.0;
+    let controls = [
+        (&params.gain, 16, "SIGNAL LEVEL", -36.0, 6.0, -12.0, " dB", "-36  0  +6"),
+        (&params.attack, 17, "ATTACK", 1.0, 1000.0, 5.0, " ms", "1  500  1000"),
+        (&params.release, 18, "RELEASE", 5.0, 3000.0, 120.0, " ms", "5  1500  3000"),
+    ];
+
+    for (index, (param, knob_index, label, min, max, default, suffix, hint)) in
+        controls.into_iter().enumerate()
+    {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                row_rect.left() + index as f32 * (cell_width + row_gap),
+                row_rect.top(),
+            ),
+            egui::vec2(cell_width, row_rect.height()),
+        );
         ui.painter().rect_filled(
             rect,
             s(1.5),
@@ -607,53 +606,51 @@ fn global_section(
             egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
             egui::StrokeKind::Inside,
         );
-
-        if let Some(slot) = blueprint.control_at(cell) {
-            ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
-                cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                match slot {
-                    ControlSlot::SignalLevel => float_knob(
-                        cell_ui, &params.gain, setter, state, 16,
-                        "SIGNAL LEVEL", -36.0, 6.0, -12.0,
-                        " dB", "-36  0  +6", 1.0,
-                    ),
-                    ControlSlot::Attack => float_knob(
-                        cell_ui, &params.attack, setter, state, 17,
-                        "ATTACK", 1.0, 1000.0, 5.0,
-                        " ms", "1  500  1000", 1.0,
-                    ),
-                    ControlSlot::Release => float_knob(
-                        cell_ui, &params.release, setter, state, 18,
-                        "RELEASE", 5.0, 3000.0, 120.0,
-                        " ms", "5  1500  3000", 1.0,
-                    ),
-                    _ => {}
-                }
-            });
-        }
+        ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+            cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+            float_knob(
+                cell_ui, param, setter, state, knob_index, label,
+                min, max, default, suffix, hint, 1.0,
+            );
+        });
     }
 
-    for zone in 0..3 {
-        if let Some(rect) = geometry.lower_zone(zone) {
-            ui.painter().rect_filled(
-                rect,
-                s(1.5),
-                egui::Color32::from_rgb(160, 166, 165),
-            );
-            ui.painter().rect_stroke(
-                rect,
-                s(1.5),
-                egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
-                egui::StrokeKind::Inside,
-            );
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "RESERVED",
-                egui::FontId::proportional(s(8.0)),
-                egui::Color32::from_rgb(75, 80, 80),
-            );
-        }
+    // Reserved lower bays: no filter, ADSR, or EQ processing is added here.
+    let lower_top = row_rect.bottom() + s(5.0);
+    let lower_rect = egui::Rect::from_min_max(
+        egui::pos2(inner.left(), lower_top),
+        inner.max,
+    );
+    let bay_gap = s(2.0);
+    let bay_width = (lower_rect.width() - bay_gap * 2.0) / 3.0;
+    let labels = ["ADSR 1", "ADSR 2", "4-BAND EQ"];
+
+    for (index, label) in labels.iter().enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower_rect.left() + index as f32 * (bay_width + bay_gap),
+                lower_rect.top(),
+            ),
+            egui::vec2(bay_width, lower_rect.height()),
+        );
+        ui.painter().rect_filled(
+            rect,
+            s(1.5),
+            egui::Color32::from_rgb(160, 166, 165),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), egui::Color32::from_rgb(125, 131, 130)),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(s(8.0)),
+            egui::Color32::from_rgb(75, 80, 80),
+        );
     }
 }
 
