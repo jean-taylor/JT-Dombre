@@ -405,8 +405,8 @@ fn oscillator_section(
                         "AMOUNT", 0.0, 1.0, 0.0,
                         "%", "0  50  100", 100.0,
                     ),
-                    ControlSlot::ModDestination => destination_control(
-                        cell_ui, mod_destination, setter, index,
+                    ControlSlot::ModDestination => destination_knob(
+                        cell_ui, mod_destination, setter, state, index,
                     ),
                     _ => {}
                 }
@@ -449,34 +449,94 @@ fn oscillator_section(
     }
 }
 
-fn destination_control(
+fn destination_knob(
     ui: &mut egui::Ui,
     param: &EnumParam<ModDestination>,
     setter: &ParamSetter,
-    index: usize,
+    state: &mut EditorState,
+    oscillator_index: usize,
 ) {
-    let mut selected = param.value();
-    egui::ComboBox::from_id_source(("osc_mod_destination", index))
-        .selected_text(format!("DEST: {}", selected.label()))
-        .width(s(82.0))
-        .show_ui(ui, |ui| {
-            for destination in [
-                ModDestination::Amplitude,
-                ModDestination::Frequency,
-                ModDestination::Phase,
-                ModDestination::WaveShape,
-            ] {
-                if ui.selectable_value(
-                    &mut selected,
-                    destination,
-                    destination.label(),
-                ).changed() {
-                    setter.begin_set_parameter(param);
-                    setter.set_parameter(param, selected);
-                    setter.end_set_parameter(param);
-                }
+    let destinations = [
+        ModDestination::Amplitude,
+        ModDestination::Frequency,
+        ModDestination::Phase,
+        ModDestination::WaveShape,
+    ];
+    let current = param.value();
+    let current_index = destinations.iter().position(|item| *item == current).unwrap_or(0);
+
+    ui.vertical_centered(|ui| {
+        ui.label(
+            egui::RichText::new("DEST")
+                .strong()
+                .size(s(7.5))
+                .color(INK),
+        );
+
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(s(44.0), s(39.0)),
+            egui::Sense::click_and_drag(),
+        );
+        let center = rect.center();
+        let painter = ui.painter();
+
+        for tick in 0..4 {
+            let angle = (-135.0 + tick as f32 * 90.0).to_radians();
+            let direction = egui::vec2(angle.cos(), angle.sin());
+            painter.line_segment(
+                [center + direction * s(16.0), center + direction * s(19.0)],
+                egui::Stroke::new(s(1.2), if tick == current_index { ACCENT } else { INK }),
+            );
+        }
+
+        painter.circle_filled(center + egui::vec2(s(1.0), s(1.5)), s(12.5), egui::Color32::from_gray(95));
+        painter.circle_filled(center, s(12.5), KNOB);
+        painter.circle_stroke(center, s(12.5), egui::Stroke::new(s(1.0), KNOB_EDGE));
+
+        let angle = (-135.0 + current_index as f32 * 90.0).to_radians();
+        let direction = egui::vec2(angle.cos(), angle.sin());
+        painter.line_segment([center, center + direction * s(9.0)], egui::Stroke::new(s(1.5), INK));
+        painter.circle_filled(center, s(1.5), INK);
+
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                state.drag_start_index[oscillator_index] = current_index;
+                state.drag_start_pointer[oscillator_index] = pointer;
+                state.drag_active[oscillator_index] = true;
+                setter.begin_set_parameter(param);
             }
-        });
+        }
+
+        if response.dragged_by(egui::PointerButton::Primary) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                let delta = state.drag_start_pointer[oscillator_index].y - pointer.y;
+                let steps = (delta / s(18.0)).round() as i32;
+                let next = (state.drag_start_index[oscillator_index] as i32 + steps).rem_euclid(4) as usize;
+                setter.set_parameter(param, destinations[next]);
+            }
+        }
+
+        if response.drag_stopped_by(egui::PointerButton::Primary)
+            && state.drag_active[oscillator_index]
+        {
+            setter.end_set_parameter(param);
+            state.drag_active[oscillator_index] = false;
+        }
+
+        if response.clicked() {
+            let next = (current_index + 1) % destinations.len();
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, destinations[next]);
+            setter.end_set_parameter(param);
+        }
+
+        response.on_hover_text("Drag vertically or click to change modulation destination.");
+        ui.label(
+            egui::RichText::new(current.label())
+                .size(s(6.0))
+                .color(INK),
+        );
+    });
 }
 
 fn global_section(
@@ -994,8 +1054,9 @@ fn float_knob(
         let normalized =
             ((current - min) / (max - min)).clamp(0.0, 1.0);
 
-        let start_angle = -135.0_f32.to_radians();
-        let end_angle = 135.0_f32.to_radians();
+        // Rotate the same 270-degree sweep so the midpoint points straight up.
+        let start_angle = -225.0_f32.to_radians();
+        let end_angle = 45.0_f32.to_radians();
 
         for tick in 0..=10 {
             let fraction = tick as f32 / 10.0;
