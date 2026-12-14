@@ -20,9 +20,13 @@ Its design philosophy is deliberately open and practical:
 
 Dombré is not intended to imitate one specific commercial synthesizer. It is a personal creative instrument shaped by curiosity and practical sound-design experiments.
 
+### A small bit of Dombré philosophy
+
+**“It's not a bug, it's a feature.”** Unexpected interactions and happy accidents can be part of the instrument's character, even when the result is strange or chaotic. That said, this is an invitation to experiment, not an excuse for broken code: genuine crashes, instability, and defects are still bugs and should be fixed.
+
 ## Current features
 
-The current A14 development branch includes:
+The current A15 development branch builds on the A14 sound engine and includes:
 
 - Four independently configurable oscillators.
 - Sine, triangle, saw, and square waveforms.
@@ -36,6 +40,7 @@ The current A14 development branch includes:
 - Global output control.
 - Reverb, delay, drive/saturation, and compressor effects, each with its own enable/bypass control.
 - A custom editor built with egui through NIH-plug.
+- The beginnings of a fixed-layout module system: a five-column by four-row control grid, reserved empty cells, and three permanent lower bays. The oscillator modules share a consistent footprint, with the sampler and global controls arranged as utility panels.
 
 The sampler currently plays one-shot samples; it does not have loop mode. Individual oscillator filters and dual ADSR envelopes are not implemented yet.
 
@@ -86,7 +91,7 @@ GitHub Actions is also configured to build the Windows target for the developmen
 
 ## Project status
 
-Dombré is an experimental work in progress, not a finished commercial product. The current editor is a development interface and is expected to be redesigned. Audio features may be revised as they are tested in a DAW.
+Dombré is an experimental work in progress, not a finished commercial product. The A15 editor is still a development interface: its fixed module layout is being established, and the overall navigation and presentation are not final. Audio features may be revised as they are tested in a DAW.
 
 There is no promise of ongoing support, compatibility guarantees, or a fixed release schedule. You're welcome to explore the code and make your own version.
 
