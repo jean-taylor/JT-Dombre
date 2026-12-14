@@ -5,6 +5,7 @@ use std::sync::Arc;
 use arc_swap::ArcSwapOption;
 
 use crate::oscillator::Waveform;
+use crate::modulator::ModDestination;
 use crate::parameters::HybridSynthParams;
 use crate::sampler::{SampleData, SamplerTask};
 use crate::OSCILLATOR_COUNT;
@@ -33,10 +34,10 @@ struct EditorState {
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
 
-    // 20 oscillator knobs, 3 global knobs, 12 FX knobs, 4 sampler knobs.
-    knob_start_value: [f32; 38],
-    knob_start_pointer: [egui::Pos2; 38],
-    knob_active: [bool; 38],
+    // 20 oscillator knobs, 12 modulation knobs, 3 global, 12 FX, 4 sampler.
+    knob_start_value: [f32; 50],
+    knob_start_pointer: [egui::Pos2; 50],
+    knob_active: [bool; 50],
 }
 
 impl Default for EditorState {
@@ -47,9 +48,9 @@ impl Default for EditorState {
             drag_start_angle: [0.0; OSCILLATOR_COUNT],
             drag_mode: [0; OSCILLATOR_COUNT],
             drag_active: [false; OSCILLATOR_COUNT],
-            knob_start_value: [0.0; 38],
-            knob_start_pointer: [egui::Pos2::ZERO; 38],
-            knob_active: [false; 38],
+            knob_start_value: [0.0; 50],
+            knob_start_pointer: [egui::Pos2::ZERO; 50],
+            knob_active: [false; 50],
         }
     }
 }
@@ -106,6 +107,10 @@ pub fn create_editor(
                             &params.osc1_detune,
                             &params.osc1_phase,
                             &params.osc1_octave,
+                            &params.osc1_mod_source,
+                            &params.osc1_mod_rate,
+                            &params.osc1_mod_amount,
+                            &params.osc1_mod_destination,
                         ),
                         (
                             &params.osc2_waveform,
@@ -114,6 +119,10 @@ pub fn create_editor(
                             &params.osc2_detune,
                             &params.osc2_phase,
                             &params.osc2_octave,
+                            &params.osc2_mod_source,
+                            &params.osc2_mod_rate,
+                            &params.osc2_mod_amount,
+                            &params.osc2_mod_destination,
                         ),
                         (
                             &params.osc3_waveform,
@@ -122,6 +131,10 @@ pub fn create_editor(
                             &params.osc3_detune,
                             &params.osc3_phase,
                             &params.osc3_octave,
+                            &params.osc3_mod_source,
+                            &params.osc3_mod_rate,
+                            &params.osc3_mod_amount,
+                            &params.osc3_mod_destination,
                         ),
                         (
                             &params.osc4_waveform,
@@ -130,28 +143,32 @@ pub fn create_editor(
                             &params.osc4_detune,
                             &params.osc4_phase,
                             &params.osc4_octave,
+                            &params.osc4_mod_source,
+                            &params.osc4_mod_rate,
+                            &params.osc4_mod_amount,
+                            &params.osc4_mod_destination,
                         ),
                     ];
 
                     ui.columns(2, |columns| {
-                        let (w, l, p, d, ph, oct) = oscillators[0];
+                        let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[0];
                         oscillator_section(
-                            &mut columns[0], 0, w, l, p, d, ph, oct, setter, state,
+                            &mut columns[0], 0, w, l, p, d, ph, oct, src, rate, amount, dest, setter, state,
                         );
 
-                        let (w, l, p, d, ph, oct) = oscillators[1];
+                        let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[1];
                         oscillator_section(
-                            &mut columns[1], 1, w, l, p, d, ph, oct, setter, state,
+                            &mut columns[1], 1, w, l, p, d, ph, oct, src, rate, amount, dest, setter, state,
                         );
 
-                        let (w, l, p, d, ph, oct) = oscillators[2];
+                        let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[2];
                         oscillator_section(
-                            &mut columns[0], 2, w, l, p, d, ph, oct, setter, state,
+                            &mut columns[0], 2, w, l, p, d, ph, oct, src, rate, amount, dest, setter, state,
                         );
 
-                        let (w, l, p, d, ph, oct) = oscillators[3];
+                        let (w, l, p, d, ph, oct, src, rate, amount, dest) = oscillators[3];
                         oscillator_section(
-                            &mut columns[1], 3, w, l, p, d, ph, oct, setter, state,
+                            &mut columns[1], 3, w, l, p, d, ph, oct, src, rate, amount, dest, setter, state,
                         );
 
                         global_section(
@@ -199,6 +216,10 @@ fn oscillator_section(
     detune: &FloatParam,
     phase: &FloatParam,
     octave: &FloatParam,
+    mod_source: &FloatParam,
+    mod_rate: &FloatParam,
+    mod_amount: &FloatParam,
+    mod_destination: &EnumParam<ModDestination>,
     setter: &ParamSetter,
     state: &mut EditorState,
 ) {
@@ -270,10 +291,69 @@ fn oscillator_section(
             ui.horizontal(|ui| {
                 float_knob(
                     ui, octave, setter, state,
-                    34 + index, "OCTAVE", -4.0, 4.0, 0.0,
+                    34 + index, "OCT", -4.0, 4.0, 0.0,
                     " oct", "-4  0  +4", 1.0,
                 );
             });
+
+            ui.add_space(s(2.0));
+            dark_separator(ui);
+            ui.label(
+                egui::RichText::new("MODULATION")
+                    .strong()
+                    .size(s(8.0))
+                    .color(INK),
+            );
+
+            ui.columns(3, |columns| {
+                float_knob(
+                    &mut columns[0], mod_source, setter, state,
+                    38 + index * 3, "SOURCE", 0.0, 1.0, 0.0,
+                    "", "0  .5  1", 1.0,
+                );
+                float_knob(
+                    &mut columns[1], mod_rate, setter, state,
+                    39 + index * 3, "RATE", 0.05, 20.0, 1.0,
+                    " Hz", ".05  1  20", 1.0,
+                );
+                float_knob(
+                    &mut columns[2], mod_amount, setter, state,
+                    40 + index * 3, "AMOUNT", 0.0, 1.0, 0.0,
+                    "%", "0  50  100", 100.0,
+                );
+            });
+
+            destination_control(ui, mod_destination, setter, index);
+        });
+}
+
+fn destination_control(
+    ui: &mut egui::Ui,
+    param: &EnumParam<ModDestination>,
+    setter: &ParamSetter,
+    index: usize,
+) {
+    let mut selected = param.value();
+    egui::ComboBox::from_id_source(("osc_mod_destination", index))
+        .selected_text(format!("DEST: {}", selected.label()))
+        .width(s(105.0))
+        .show_ui(ui, |ui| {
+            for destination in [
+                ModDestination::Amplitude,
+                ModDestination::Frequency,
+                ModDestination::Phase,
+                ModDestination::WaveShape,
+            ] {
+                if ui.selectable_value(
+                    &mut selected,
+                    destination,
+                    destination.label(),
+                ).changed() {
+                    setter.begin_set_parameter(param);
+                    setter.set_parameter(param, selected);
+                    setter.end_set_parameter(param);
+                }
+            }
         });
 }
 
