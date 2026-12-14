@@ -509,25 +509,52 @@ fn osc1_eq_bay(
         rect.min + egui::vec2(s(3.0), s(2.0)),
         egui::vec2((rect.width() - s(6.0)).max(0.0), s(13.0)),
     );
-    ui.allocate_ui_at_rect(top, |header| {
-        header.horizontal_centered(|header| {
-            header.label(
-                egui::RichText::new("4-BAND EQ")
-                    .strong()
-                    .size(s(7.0)),
-            );
-            let button = egui::Button::new(
-                egui::RichText::new(if enabled { "ON" } else { "OFF" })
-                    .strong()
-                    .size(s(6.5)),
-            );
-            if header.add(button).clicked() {
-                setter.begin_set_parameter(&params.osc1_eq_enabled);
-                setter.set_parameter(&params.osc1_eq_enabled, !enabled);
-                setter.end_set_parameter(&params.osc1_eq_enabled);
-            }
-        });
-    });
+    // Keep the title on the left and use a compact hardware-style bypass
+    // switch in the bay's upper-right corner.
+    ui.painter().text(
+        top.left_center(),
+        egui::Align2::LEFT_CENTER,
+        "4-BAND EQ",
+        egui::FontId::proportional(s(7.0)),
+        ui.visuals().text_color(),
+    );
+    let hit_size = egui::vec2(s(19.0), s(12.0));
+    let hit_rect = egui::Rect::from_min_size(
+        egui::pos2(top.right() - hit_size.x, top.center().y - hit_size.y * 0.5),
+        hit_size,
+    );
+    let toggle = ui.interact(
+        hit_rect,
+        ui.id().with("osc1-eq-bypass"),
+        egui::Sense::click(),
+    );
+    let switch_size = egui::vec2(s(15.0), s(8.0));
+    let switch_rect = egui::Rect::from_center_size(hit_rect.center(), switch_size);
+    let switch_fill = if enabled {
+        ui.visuals().selection.bg_fill
+    } else {
+        ui.visuals().faint_bg_color
+    };
+    ui.painter().rect_filled(switch_rect, s(2.0), switch_fill);
+    ui.painter().rect_stroke(
+        switch_rect,
+        s(2.0),
+        egui::Stroke::new(s(0.7), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        switch_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        if enabled { "ON" } else { "OFF" },
+        egui::FontId::proportional(s(5.0)),
+        ui.visuals().text_color(),
+    );
+    if toggle.clicked() {
+        setter.begin_set_parameter(&params.osc1_eq_enabled);
+        setter.set_parameter(&params.osc1_eq_enabled, !enabled);
+        setter.end_set_parameter(&params.osc1_eq_enabled);
+    }
+    toggle.on_hover_text("Enable or bypass OSC 1 EQ.");
 
     let bands = [
         (&params.osc1_eq_low, "100", "LS"),
