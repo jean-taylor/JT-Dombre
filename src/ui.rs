@@ -192,46 +192,53 @@ pub fn create_editor(
                     egui::ScrollArea::both()
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            // Reserve the entire instrument layout in one operation.
-                            // This gives the oscillator rack and utility row a single
-                            // shared coordinate system, preventing the utility panels
-                            // from restarting at the OSC3 row.
+                            // Seven fixed two-column rows form the complete rack.
+                            // The three upper rows use the full-size module footprint;
+                            // the four processor/monitoring rows use the compact footprint.
                             let module_width = MODULE_WIDTH;
                             let module_height = s(MODULE_HEIGHT);
                             let module_gap = s(8.0);
-                            let rack_size = egui::vec2(
-                                module_width * 2.0 + module_gap,
-                                module_height * 2.0 + module_gap,
-                            );
-                            let utility_gap = s(8.0);
-                            // The sampler keeps its existing footprint on the right.
-                            let utility_height = s(MODULE_HEIGHT);
-                            // Six compact modules stack in the left column:
-                            // Global, Saturation, Compressor, Reverb, Delay and Master Out.
-                            let effects_stack_height = s(6.0 * 172.0 + 5.0 * 8.0);
-                            let utility_content_height = utility_height.max(effects_stack_height);
-                            let content_size = egui::vec2(
-                                rack_size.x,
-                                rack_size.y + utility_gap + utility_content_height,
-                            );
+                            let compact_height = s(172.0);
+                            let row_gap = module_gap;
+                            let content_width = module_width * 2.0 + module_gap;
+                            let full_row_height = module_height;
+                            let compact_rows_height = compact_height * 4.0 + row_gap * 3.0;
+                            let content_height =
+                                full_row_height * 3.0 + row_gap * 2.0
+                                + compact_rows_height + row_gap;
+                            let content_size = egui::vec2(content_width, content_height);
 
                             ui.set_min_width(content_size.x);
                             let (content, _) =
                                 ui.allocate_exact_size(content_size, egui::Sense::hover());
 
-                            // Four oscillators occupy the upper 2x2 rack.
-                            for index in 0..OSCILLATOR_COUNT {
-                                let column = index % 2;
-                                let row = index / 2;
-                                let origin = content.min
-                                    + egui::vec2(
-                                        column as f32 * (module_width + module_gap),
-                                        row as f32 * (module_height + module_gap),
-                                    );
-                                let bounds = egui::Rect::from_min_size(
-                                    origin,
+                            let left_x = content.left();
+                            let right_x = content.left() + module_width + module_gap;
+                            let row_y = |index: usize| {
+                                if index < 3 {
+                                    content.top() + index as f32 * (full_row_height + row_gap)
+                                } else {
+                                    content.top() + 3.0 * (full_row_height + row_gap)
+                                        + (index - 3) as f32 * (compact_height + row_gap)
+                                }
+                            };
+                            let full_rect = |x: f32, y: f32| {
+                                egui::Rect::from_min_size(
+                                    egui::pos2(x, y),
                                     egui::vec2(module_width, module_height),
-                                );
+                                )
+                            };
+                            let compact_rect = |x: f32, y: f32| {
+                                egui::Rect::from_min_size(
+                                    egui::pos2(x, y),
+                                    egui::vec2(module_width, compact_height),
+                                )
+                            };
+
+                            // Rows 1-2: four oscillators.
+                            for index in 0..OSCILLATOR_COUNT {
+                                let column_x = if index % 2 == 0 { left_x } else { right_x };
+                                let bounds = full_rect(column_x, row_y(index / 2));
                                 let (w, l, p, d, ph, oct, src, rate, amount, dest) =
                                     oscillators[index];
                                 oscillator_section(
@@ -240,105 +247,38 @@ pub fn create_editor(
                                 );
                             }
 
-                            // Global and Sampler begin strictly below the full
-                            // two-row oscillator rack, not below an individual module.
-                            let utility_origin = egui::pos2(
-                                content.left(),
-                                content.top() + rack_size.y + utility_gap,
-                            );
-                            let global_rect = egui::Rect::from_min_size(
-                                utility_origin,
-                                egui::vec2(module_width, s(172.0)),
-                            );
-                            let saturation_rect = egui::Rect::from_min_size(
-                                egui::pos2(
-                                    utility_origin.x,
-                                    global_rect.bottom() + utility_gap,
-                                ),
-                                egui::vec2(module_width, s(172.0)),
-                            );
-                            let compressor_rect = egui::Rect::from_min_size(
-                                egui::pos2(
-                                    utility_origin.x,
-                                    saturation_rect.bottom() + utility_gap,
-                                ),
-                                egui::vec2(module_width, s(172.0)),
-                            );
-                            let reverb_rect = egui::Rect::from_min_size(
-                                egui::pos2(
-                                    utility_origin.x,
-                                    compressor_rect.bottom() + utility_gap,
-                                ),
-                                egui::vec2(module_width, s(172.0)),
-                            );
-                            let delay_rect = egui::Rect::from_min_size(
-                                egui::pos2(
-                                    utility_origin.x,
-                                    reverb_rect.bottom() + utility_gap,
-                                ),
-                                egui::vec2(module_width, s(172.0)),
-                            );
-                            let master_out_rect = egui::Rect::from_min_size(
-                                egui::pos2(
-                                    utility_origin.x,
-                                    delay_rect.bottom() + utility_gap,
-                                ),
-                                egui::vec2(module_width, s(172.0)),
-                            );
-                            let sampler_rect = egui::Rect::from_min_size(
-                                egui::pos2(
-                                    utility_origin.x + module_width + module_gap,
-                                    utility_origin.y,
-                                ),
-                                egui::vec2(module_width, utility_height),
+                            // Row 3: Explorer and Sampler.
+                            let explorer_rect = full_rect(left_x, row_y(2));
+                            let sampler_rect = full_rect(right_x, row_y(2));
+                            explorer_module(ui, explorer_rect, skin);
+                            sampler_module(
+                                ui, sampler_rect, params.as_ref(), setter, state,
+                                &async_executor, &sample, skin,
                             );
 
-                            global_section(
-                                ui,
-                                global_rect,
-                                params.as_ref(),
-                                setter,
-                                state,
-                            );
-                            saturation_section(
-                                ui,
-                                saturation_rect,
-                                params.as_ref(),
-                                setter,
-                                state,
-                            );
-                            compressor_section(
-                                ui,
-                                compressor_rect,
-                                params.as_ref(),
-                                setter,
-                                state,
-                            );
-                            reverb_section(
-                                ui,
-                                reverb_rect,
-                                params.as_ref(),
-                                setter,
-                                state,
-                            );
-                            delay_section(
-                                ui,
-                                delay_rect,
-                                params.as_ref(),
-                                setter,
-                                state,
-                            );
+                            // Row 4: pre-FX processing and its independent monitor.
+                            let pre_fx_rect = compact_rect(left_x, row_y(3));
+                            let pre_fx_monitor_rect = compact_rect(right_x, row_y(3));
+                            global_section(ui, pre_fx_rect, params.as_ref(), setter, state);
+                            monitoring_module(ui, pre_fx_monitor_rect, "PRE FX MONITORING");
+
+                            // Row 5: saturation and compression.
+                            let saturation_rect = compact_rect(left_x, row_y(4));
+                            let compressor_rect = compact_rect(right_x, row_y(4));
+                            saturation_section(ui, saturation_rect, params.as_ref(), setter, state);
+                            compressor_section(ui, compressor_rect, params.as_ref(), setter, state);
+
+                            // Row 6: delay and reverb.
+                            let delay_rect = compact_rect(left_x, row_y(5));
+                            let reverb_rect = compact_rect(right_x, row_y(5));
+                            delay_section(ui, delay_rect, params.as_ref(), setter, state);
+                            reverb_section(ui, reverb_rect, params.as_ref(), setter, state);
+
+                            // Row 7: master output and its independent monitor.
+                            let master_out_rect = compact_rect(left_x, row_y(6));
+                            let master_monitor_rect = compact_rect(right_x, row_y(6));
                             master_out_section(ui, master_out_rect, state);
-                            sampler_module(
-                                ui,
-                                sampler_rect,
-                                params.as_ref(),
-                                setter,
-                                state,
-                                &async_executor,
-                                &sample,
-                                skin,
-                            );
+                            monitoring_module(ui, master_monitor_rect, "MASTER OUT MONITORING");
                         });
                 });
         },
@@ -1199,6 +1139,207 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, state: &mut EditorS
             *label,
             egui::FontId::proportional(s(8.0)),
             ui.visuals().text_color(),
+        );
+    }
+}
+
+
+fn explorer_module(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    skin: &crate::ui_theme::SkinPalette,
+) {
+    // Explorer is a visual scaffold only. Its future browser, folder library,
+    // preview engine and file operations are intentionally not implemented.
+    ui.painter().rect_filled(
+        bounds,
+        s(3.0),
+        ui.visuals().widgets.noninteractive.bg_fill,
+    );
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+    ui.painter().text(
+        header_rect.left_center(),
+        egui::Align2::LEFT_CENTER,
+        "XPLORER",
+        egui::FontId::proportional(s(11.0)),
+        ui.visuals().text_color(),
+    );
+
+    let cell_gap = s(1.0);
+    let row_gap = s(2.0);
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row_width = (inner.width() - cell_gap * 4.0) / 5.0;
+    let first_row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), inner.top() + s(MODULE_HEADER_HEIGHT)),
+        egui::vec2(inner.width(), row_height),
+    );
+    let second_row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), first_row.bottom() + row_gap),
+        egui::vec2(inner.width(), row_height),
+    );
+
+    let draw_cell = |ui: &mut egui::Ui, rect: egui::Rect| {
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+    };
+
+    for row in [first_row, second_row] {
+        for column in 0..5 {
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(
+                    row.left() + column as f32 * (row_width + cell_gap),
+                    row.top(),
+                ),
+                egui::vec2(row_width, row.height()),
+            );
+            draw_cell(ui, rect);
+        }
+    }
+
+    // Same recessed, skin-adaptive display footprint as the Sampler.
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let screen_top = second_row.bottom() + s(6.0);
+    let lower_gap = s(6.0);
+    let screen_height = (inner.bottom() - screen_top - lower_gap - lower_height).max(0.0);
+    let screen_bounds = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), screen_top),
+        egui::vec2(inner.width(), screen_height),
+    );
+    let painter = ui.painter();
+    painter.rect_filled(screen_bounds, s(3.0), skin.screen_bezel);
+    painter.rect_stroke(
+        screen_bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), skin.knob_edge),
+        egui::StrokeKind::Inside,
+    );
+    let screen = screen_bounds.shrink(s(4.0));
+    painter.rect_filled(screen, s(1.5), skin.screen);
+    painter.rect_stroke(
+        screen,
+        s(1.5),
+        egui::Stroke::new(s(0.8), skin.screen_ink),
+        egui::StrokeKind::Inside,
+    );
+    painter.line_segment(
+        [screen.left_top(), screen.right_top()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.line_segment(
+        [screen.left_top(), screen.left_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.line_segment(
+        [screen.left_bottom(), screen.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+    painter.line_segment(
+        [screen.right_top(), screen.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+
+    // Three lower bays remain empty until Explorer functions are designed.
+    let lower = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), screen_bounds.bottom() + lower_gap),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower.width() - cell_gap * 2.0) / 3.0;
+    for index in 0..3 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(
+                lower.left() + index as f32 * (bay_width + cell_gap),
+                lower.top(),
+            ),
+            egui::vec2(bay_width, lower.height()),
+        );
+        draw_cell(ui, rect);
+    }
+}
+
+fn monitoring_module(ui: &mut egui::Ui, bounds: egui::Rect, title: &str) {
+    // Monitoring scaffolds mirror the Master Out geometry, with every slot
+    // reserved and empty until their meters/displays are designed.
+    ui.painter().rect_filled(bounds, s(3.0), ui.visuals().widgets.noninteractive.bg_fill);
+    ui.painter().rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = bounds.shrink(s(6.0));
+    let header = egui::Rect::from_min_size(
+        egui::pos2(inner.left() + s(2.0), inner.top() + s(1.0)),
+        egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
+    );
+    ui.painter().text(
+        header.left_center(),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(s(11.0)),
+        ui.visuals().text_color(),
+    );
+
+    let cell_gap = s(1.0);
+    let row_top = inner.top() + s(MODULE_HEADER_HEIGHT);
+    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let row = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), row_top),
+        egui::vec2(inner.width(), row_height),
+    );
+    let cell_width = (row.width() - cell_gap * 4.0) / 5.0;
+    for index in 0..5 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(row.left() + index as f32 * (cell_width + cell_gap), row.top()),
+            egui::vec2(cell_width, row.height()),
+        );
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+    }
+
+    let lower_top = row.bottom() + s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), lower_top),
+        egui::vec2(inner.width(), lower_height),
+    );
+    let bay_width = (lower.width() - cell_gap * 2.0) / 3.0;
+    for index in 0..3 {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(lower.left() + index as f32 * (bay_width + cell_gap), lower.top()),
+            egui::vec2(bay_width, lower.height()),
+        );
+        ui.painter().rect_filled(rect, s(1.5), ui.visuals().faint_bg_color);
+        ui.painter().rect_stroke(
+            rect,
+            s(1.5),
+            egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
         );
     }
 }
