@@ -316,7 +316,7 @@ fn themed_scope<R>(
         visuals.widgets.hovered.bg_fill = palette.accent;
         visuals.widgets.active.bg_fill = palette.accent;
         ui.set_style(style);
-        add(ui);
+        add(ui)
     }).inner
 }
 
