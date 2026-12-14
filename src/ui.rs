@@ -197,15 +197,12 @@ pub fn create_editor(
                             // columns(), whose child layout can restart at the row origin.
                             let utility_gap = s(8.0);
                             let utility_height = s(480.0);
-                            let utility_row = egui::Rect::from_min_size(
-                                egui::pos2(rack.left(), rack.bottom() + utility_gap),
+                            ui.add_space(utility_gap);
+                            let (reserved_utility_row, _) = ui.allocate_exact_size(
                                 egui::vec2(
                                     module_width * 2.0 + module_gap,
                                     utility_height,
                                 ),
-                            );
-                            let (reserved_utility_row, _) = ui.allocate_rect(
-                                utility_row,
                                 egui::Sense::hover(),
                             );
 
