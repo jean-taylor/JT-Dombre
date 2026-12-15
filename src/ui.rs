@@ -152,26 +152,35 @@ pub fn create_editor(
                                 .strong()
                                 .color(skin.ink),
                         );
+                        let mut skin_step = 0_i32;
                         ui.horizontal_centered(|ui| {
                             let previous = egui::Button::new(
                                 egui::RichText::new("‹ Previous").color(skin.ink),
                             )
                             .fill(skin.cell)
-                            .stroke(egui::Stroke::new(s(1.0), skin.cell_edge));
+                            .stroke(egui::Stroke::new(s(1.0), skin.cell_edge))
+                            .min_size(egui::vec2(s(92.0), s(22.0)));
                             if ui.add(previous).clicked() {
-                                state.skin_index =
-                                    (state.skin_index + skins.len() - 1) % skins.len();
+                                skin_step = -1;
                             }
 
                             let next = egui::Button::new(
                                 egui::RichText::new("Next ›").color(skin.ink),
                             )
                             .fill(skin.cell)
-                            .stroke(egui::Stroke::new(s(1.0), skin.cell_edge));
+                            .stroke(egui::Stroke::new(s(1.0), skin.cell_edge))
+                            .min_size(egui::vec2(s(92.0), s(22.0)));
                             if ui.add(next).clicked() {
-                                state.skin_index = (state.skin_index + 1) % skins.len();
+                                skin_step = 1;
                             }
                         });
+                        // Apply navigation after the header layout has finished,
+                        // so changing the editor state cannot invalidate widgets
+                        // while egui is still laying out the selector.
+                        if skin_step != 0 {
+                            state.skin_index = (state.skin_index as i32 + skin_step)
+                                .rem_euclid(skins.len() as i32) as usize;
+                        }
                     });
 
                     ui.add_space(s(3.0));
