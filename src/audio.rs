@@ -92,7 +92,16 @@ pub(crate) fn next_voice_sample(
     // --------------------------------------------------
 
     for index in 0..OSCILLATOR_COUNT {
-        // Skip completely silent oscillators.
+        // Advance the filter envelope even while this oscillator's level is
+        // zero, so it remains in sync if the oscillator is brought back in.
+        let filter_envelope = voice.filter_envelopes[index].process(
+            sample_rate,
+            filter_env_attacks[index],
+            filter_env_decays[index],
+            filter_env_sustains[index],
+        );
+
+        // Skip oscillator DSP when its output level is zero.
         if levels[index] <= 0.0 {
             continue;
         }
@@ -140,12 +149,6 @@ pub(crate) fn next_voice_sample(
         // Every oscillator has an independent per-voice filter envelope.
         // It continues running while modulation is bypassed so enabling it
         // during a held note does not restart the envelope.
-        let filter_envelope = voice.filter_envelopes[index].process(
-            sample_rate,
-            filter_env_attacks[index],
-            filter_env_decays[index],
-            filter_env_sustains[index],
-        );
         let envelope_targets_cutoff =
             filter_env_enabled[index] && filter_env_target_cutoff[index];
         let cutoff = if envelope_targets_cutoff {
