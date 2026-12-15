@@ -1,0 +1,758 @@
+
+use nih_plug::prelude::*;
+use nih_plug_egui::EguiState;
+use std::sync::Arc;
+
+use crate::oscillator::Waveform;
+use crate::modulator::ModDestination;
+use crate::{DEFAULT_ATTACK_MS, DEFAULT_RELEASE_MS};
+
+#[derive(Params)]
+pub struct HybridSynthParams {
+    #[persist = "editor-state"]
+    pub editor_state: Arc<EguiState>,
+
+
+    // Independent four-band EQs. Gain controls are exposed to the host now;
+    // the dedicated in-plugin sliders will be added in a later UI milestone.
+    #[id = "osc1_eq_enabled"]
+    pub osc1_eq_enabled: BoolParam,
+    #[id = "osc1_eq_low"]
+    pub osc1_eq_low: FloatParam,
+    #[id = "osc1_eq_low_mid"]
+    pub osc1_eq_low_mid: FloatParam,
+    #[id = "osc1_eq_high_mid"]
+    pub osc1_eq_high_mid: FloatParam,
+    #[id = "osc1_eq_high"]
+    pub osc1_eq_high: FloatParam,
+    #[id = "osc2_eq_enabled"]
+    pub osc2_eq_enabled: BoolParam,
+    #[id = "osc2_eq_low"]
+    pub osc2_eq_low: FloatParam,
+    #[id = "osc2_eq_low_mid"]
+    pub osc2_eq_low_mid: FloatParam,
+    #[id = "osc2_eq_high_mid"]
+    pub osc2_eq_high_mid: FloatParam,
+    #[id = "osc2_eq_high"]
+    pub osc2_eq_high: FloatParam,
+    #[id = "osc3_eq_enabled"]
+    pub osc3_eq_enabled: BoolParam,
+    #[id = "osc3_eq_low"]
+    pub osc3_eq_low: FloatParam,
+    #[id = "osc3_eq_low_mid"]
+    pub osc3_eq_low_mid: FloatParam,
+    #[id = "osc3_eq_high_mid"]
+    pub osc3_eq_high_mid: FloatParam,
+    #[id = "osc3_eq_high"]
+    pub osc3_eq_high: FloatParam,
+    #[id = "osc4_eq_enabled"]
+    pub osc4_eq_enabled: BoolParam,
+    #[id = "osc4_eq_low"]
+    pub osc4_eq_low: FloatParam,
+    #[id = "osc4_eq_low_mid"]
+    pub osc4_eq_low_mid: FloatParam,
+    #[id = "osc4_eq_high_mid"]
+    pub osc4_eq_high_mid: FloatParam,
+    #[id = "osc4_eq_high"]
+    pub osc4_eq_high: FloatParam,
+    #[id = "sampler_eq_enabled"]
+    pub sampler_eq_enabled: BoolParam,
+    #[id = "sampler_eq_low"]
+    pub sampler_eq_low: FloatParam,
+    #[id = "sampler_eq_low_mid"]
+    pub sampler_eq_low_mid: FloatParam,
+    #[id = "sampler_eq_high_mid"]
+    pub sampler_eq_high_mid: FloatParam,
+    #[id = "sampler_eq_high"]
+    pub sampler_eq_high: FloatParam,
+    #[id = "pre_fx_eq_enabled"]
+    pub pre_fx_eq_enabled: BoolParam,
+    #[id = "pre_fx_eq_low"]
+    pub pre_fx_eq_low: FloatParam,
+    #[id = "pre_fx_eq_low_mid"]
+    pub pre_fx_eq_low_mid: FloatParam,
+    #[id = "pre_fx_eq_high_mid"]
+    pub pre_fx_eq_high_mid: FloatParam,
+    #[id = "pre_fx_eq_high"]
+    pub pre_fx_eq_high: FloatParam,
+    #[id = "delay_wet_eq_enabled"]
+    pub delay_wet_eq_enabled: BoolParam,
+    #[id = "delay_wet_eq_low"]
+    pub delay_wet_eq_low: FloatParam,
+    #[id = "delay_wet_eq_low_mid"]
+    pub delay_wet_eq_low_mid: FloatParam,
+    #[id = "delay_wet_eq_high_mid"]
+    pub delay_wet_eq_high_mid: FloatParam,
+    #[id = "delay_wet_eq_high"]
+    pub delay_wet_eq_high: FloatParam,
+    #[id = "reverb_wet_eq_enabled"]
+    pub reverb_wet_eq_enabled: BoolParam,
+    #[id = "reverb_wet_eq_low"]
+    pub reverb_wet_eq_low: FloatParam,
+    #[id = "reverb_wet_eq_low_mid"]
+    pub reverb_wet_eq_low_mid: FloatParam,
+    #[id = "reverb_wet_eq_high_mid"]
+    pub reverb_wet_eq_high_mid: FloatParam,
+    #[id = "reverb_wet_eq_high"]
+    pub reverb_wet_eq_high: FloatParam,
+    #[id = "master_out_eq_enabled"]
+    pub master_out_eq_enabled: BoolParam,
+    #[id = "master_out_eq_low"]
+    pub master_out_eq_low: FloatParam,
+    #[id = "master_out_eq_low_mid"]
+    pub master_out_eq_low_mid: FloatParam,
+    #[id = "master_out_eq_high_mid"]
+    pub master_out_eq_high_mid: FloatParam,
+    #[id = "master_out_eq_high"]
+    pub master_out_eq_high: FloatParam,
+
+    // Global controls
+    #[id = "gain"]
+    pub gain: FloatParam,
+
+    #[id = "attack"]
+    pub attack: FloatParam,
+
+    #[id = "release"]
+    pub release: FloatParam,
+
+    // WAV sampler controls
+    #[id = "sampler_level"]
+    pub sampler_level: FloatParam,
+
+    #[id = "sampler_phase_invert"]
+    pub sampler_phase_invert: BoolParam,
+
+    #[id = "sampler_start_offset"]
+    pub sampler_start_offset: FloatParam,
+
+    #[id = "sampler_reverse"]
+    pub sampler_reverse: BoolParam,
+
+    #[id = "sampler_transpose"]
+    pub sampler_transpose: FloatParam,
+
+    #[id = "sampler_octave"]
+    pub sampler_octave: FloatParam,
+
+    // Oscillator waveforms
+    #[id = "waveform"]
+    pub osc1_waveform: EnumParam<Waveform>,
+
+    #[id = "osc2_waveform"]
+    pub osc2_waveform: EnumParam<Waveform>,
+
+    #[id = "osc3_waveform"]
+    pub osc3_waveform: EnumParam<Waveform>,
+
+    #[id = "osc4_waveform"]
+    pub osc4_waveform: EnumParam<Waveform>,
+
+    // Independent pulse-width controls (used by the Pulse waveform).
+    #[id = "osc1_pulse_width"]
+    pub osc1_pulse_width: FloatParam,
+    #[id = "osc2_pulse_width"]
+    pub osc2_pulse_width: FloatParam,
+    #[id = "osc3_pulse_width"]
+    pub osc3_pulse_width: FloatParam,
+    #[id = "osc4_pulse_width"]
+    pub osc4_pulse_width: FloatParam,
+
+    // Oscillator levels
+    #[id = "osc1_level"]
+    pub osc1_level: FloatParam,
+
+    #[id = "osc2_level"]
+    pub osc2_level: FloatParam,
+
+    #[id = "osc3_level"]
+    pub osc3_level: FloatParam,
+
+    #[id = "osc4_level"]
+    pub osc4_level: FloatParam,
+
+    // Oscillator octave controls
+    #[id = "osc1_octave"]
+    pub osc1_octave: FloatParam,
+
+    #[id = "osc2_octave"]
+    pub osc2_octave: FloatParam,
+
+    #[id = "osc3_octave"]
+    pub osc3_octave: FloatParam,
+
+    #[id = "osc4_octave"]
+    pub osc4_octave: FloatParam,
+
+    // OSC 1 independent modulation engine
+    #[id = "osc1_mod_source"]
+    pub osc1_mod_source: FloatParam,
+    #[id = "osc1_mod_rate"]
+    pub osc1_mod_rate: FloatParam,
+    #[id = "osc1_mod_amount"]
+    pub osc1_mod_amount: FloatParam,
+    #[id = "osc1_mod_destination"]
+    pub osc1_mod_destination: EnumParam<ModDestination>,
+
+    // OSC 2 independent modulation engine
+    #[id = "osc2_mod_source"]
+    pub osc2_mod_source: FloatParam,
+    #[id = "osc2_mod_rate"]
+    pub osc2_mod_rate: FloatParam,
+    #[id = "osc2_mod_amount"]
+    pub osc2_mod_amount: FloatParam,
+    #[id = "osc2_mod_destination"]
+    pub osc2_mod_destination: EnumParam<ModDestination>,
+
+    // OSC 3 independent modulation engine
+    #[id = "osc3_mod_source"]
+    pub osc3_mod_source: FloatParam,
+    #[id = "osc3_mod_rate"]
+    pub osc3_mod_rate: FloatParam,
+    #[id = "osc3_mod_amount"]
+    pub osc3_mod_amount: FloatParam,
+    #[id = "osc3_mod_destination"]
+    pub osc3_mod_destination: EnumParam<ModDestination>,
+
+    // OSC 4 independent modulation engine
+    #[id = "osc4_mod_source"]
+    pub osc4_mod_source: FloatParam,
+    #[id = "osc4_mod_rate"]
+    pub osc4_mod_rate: FloatParam,
+    #[id = "osc4_mod_amount"]
+    pub osc4_mod_amount: FloatParam,
+    #[id = "osc4_mod_destination"]
+    pub osc4_mod_destination: EnumParam<ModDestination>,
+    // OSC 1
+    #[id = "osc1_pan"]
+    pub osc1_pan: FloatParam,
+
+    #[id = "osc1_detune"]
+    pub osc1_detune: FloatParam,
+
+    #[id = "osc1_phase"]
+    pub osc1_phase: FloatParam,
+
+    // OSC 2
+    #[id = "osc2_pan"]
+    pub osc2_pan: FloatParam,
+
+    #[id = "osc2_detune"]
+    pub osc2_detune: FloatParam,
+
+    #[id = "osc2_phase"]
+    pub osc2_phase: FloatParam,
+
+    // OSC 3
+    #[id = "osc3_pan"]
+    pub osc3_pan: FloatParam,
+
+    #[id = "osc3_detune"]
+    pub osc3_detune: FloatParam,
+
+    #[id = "osc3_phase"]
+    pub osc3_phase: FloatParam,
+
+    // OSC 4
+    #[id = "osc4_pan"]
+    pub osc4_pan: FloatParam,
+
+    #[id = "osc4_detune"]
+    pub osc4_detune: FloatParam,
+
+    #[id = "osc4_phase"]
+    pub osc4_phase: FloatParam,
+
+    // --------------------------------------------------
+    // REVERB
+    // --------------------------------------------------
+
+    #[id = "reverb_enabled"]
+    pub reverb_enabled: BoolParam,
+
+    #[id = "reverb_size"]
+    pub reverb_size: FloatParam,
+
+    #[id = "reverb_decay"]
+    pub reverb_decay: FloatParam,
+
+    #[id = "reverb_damping"]
+    pub reverb_damping: FloatParam,
+
+    #[id = "reverb_mix"]
+    pub reverb_mix: FloatParam,
+
+    // --------------------------------------------------
+    // DELAY
+    // --------------------------------------------------
+
+    #[id = "delay_enabled"]
+    pub delay_enabled: BoolParam,
+
+    // 0–7 represent the available musical time divisions.
+    #[id = "delay_time"]
+    pub delay_time: FloatParam,
+
+    #[id = "delay_feedback"]
+    pub delay_feedback: FloatParam,
+
+    #[id = "delay_stereo"]
+    pub delay_stereo: FloatParam,
+
+    #[id = "delay_mix"]
+    pub delay_mix: FloatParam,
+
+    // --------------------------------------------------
+    // DRIVE / SATURATION
+    // --------------------------------------------------
+
+    #[id = "drive_enabled"]
+    pub drive_enabled: BoolParam,
+
+    #[id = "drive_amount"]
+    pub drive_amount: FloatParam,
+
+    #[id = "drive_mix"]
+    pub drive_mix: FloatParam,
+
+    // --------------------------------------------------
+    // COMPRESSOR
+    // --------------------------------------------------
+
+    #[id = "compressor_enabled"]
+    pub compressor_enabled: BoolParam,
+
+    #[id = "compressor_amount"]
+    pub compressor_amount: FloatParam,
+
+    #[id = "compressor_mix"]
+    pub compressor_mix: FloatParam,
+}
+
+impl Default for HybridSynthParams {
+    fn default() -> Self {
+        Self {
+            editor_state: EguiState::from_size(720, 560),
+
+
+            // Four-band EQ defaults: neutral gains, enabled processing.
+            osc1_eq_low: FloatParam::new("OSC 1 EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc1_eq_low_mid: FloatParam::new("OSC 1 EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc1_eq_high_mid: FloatParam::new("OSC 1 EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc1_eq_high: FloatParam::new("OSC 1 EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc1_eq_enabled: BoolParam::new("OSC 1 EQ On", true),
+            osc2_eq_low: FloatParam::new("OSC 2 EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc2_eq_low_mid: FloatParam::new("OSC 2 EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc2_eq_high_mid: FloatParam::new("OSC 2 EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc2_eq_high: FloatParam::new("OSC 2 EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc2_eq_enabled: BoolParam::new("OSC 2 EQ On", true),
+            osc3_eq_low: FloatParam::new("OSC 3 EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc3_eq_low_mid: FloatParam::new("OSC 3 EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc3_eq_high_mid: FloatParam::new("OSC 3 EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc3_eq_high: FloatParam::new("OSC 3 EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc3_eq_enabled: BoolParam::new("OSC 3 EQ On", true),
+            osc4_eq_low: FloatParam::new("OSC 4 EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc4_eq_low_mid: FloatParam::new("OSC 4 EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc4_eq_high_mid: FloatParam::new("OSC 4 EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc4_eq_high: FloatParam::new("OSC 4 EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            osc4_eq_enabled: BoolParam::new("OSC 4 EQ On", true),
+            sampler_eq_low: FloatParam::new("Sampler EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            sampler_eq_low_mid: FloatParam::new("Sampler EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            sampler_eq_high_mid: FloatParam::new("Sampler EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            sampler_eq_high: FloatParam::new("Sampler EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            sampler_eq_enabled: BoolParam::new("Sampler EQ On", true),
+            pre_fx_eq_low: FloatParam::new("Pre-FX EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            pre_fx_eq_low_mid: FloatParam::new("Pre-FX EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            pre_fx_eq_high_mid: FloatParam::new("Pre-FX EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            pre_fx_eq_high: FloatParam::new("Pre-FX EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            pre_fx_eq_enabled: BoolParam::new("Pre-FX EQ On", true),
+            delay_wet_eq_low: FloatParam::new("Delay Wet EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            delay_wet_eq_low_mid: FloatParam::new("Delay Wet EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            delay_wet_eq_high_mid: FloatParam::new("Delay Wet EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            delay_wet_eq_high: FloatParam::new("Delay Wet EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            delay_wet_eq_enabled: BoolParam::new("Delay Wet EQ On", true),
+            reverb_wet_eq_low: FloatParam::new("Reverb Wet EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            reverb_wet_eq_low_mid: FloatParam::new("Reverb Wet EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            reverb_wet_eq_high_mid: FloatParam::new("Reverb Wet EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            reverb_wet_eq_high: FloatParam::new("Reverb Wet EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            reverb_wet_eq_enabled: BoolParam::new("Reverb Wet EQ On", true),
+            master_out_eq_low: FloatParam::new("Master Out EQ Low", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            master_out_eq_low_mid: FloatParam::new("Master Out EQ Low Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            master_out_eq_high_mid: FloatParam::new("Master Out EQ High Mid", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            master_out_eq_high: FloatParam::new("Master Out EQ High", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" dB"),
+            master_out_eq_enabled: BoolParam::new("Master Out EQ On", true),
+
+            // Global controls
+            gain: FloatParam::new(
+                "Signal Level",
+                -12.0,
+                FloatRange::Linear {
+                    min: -36.0,
+                    max: 6.0,
+                },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" dB"),
+
+            attack: FloatParam::new(
+                "Attack",
+                DEFAULT_ATTACK_MS,
+                FloatRange::Skewed {
+                    min: 1.0,
+                    max: 1000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
+            )
+            .with_unit(" ms"),
+
+            release: FloatParam::new(
+                "Release",
+                DEFAULT_RELEASE_MS,
+                FloatRange::Skewed {
+                    min: 5.0,
+                    max: 3000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
+            )
+            .with_unit(" ms"),
+
+            // WAV sampler
+            sampler_level: FloatParam::new(
+                "Sampler Level",
+                100.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            sampler_phase_invert: BoolParam::new(
+                "Sampler Phase Invert",
+                false,
+            ),
+
+            sampler_start_offset: FloatParam::new(
+                "Sampler Start Offset",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_unit(" %"),
+
+            sampler_reverse: BoolParam::new(
+                "Sampler Reverse",
+                false,
+            ),
+
+            sampler_transpose: FloatParam::new(
+                "Sampler Transpose",
+                0.0,
+                FloatRange::Linear { min: -12.0, max: 12.0 },
+            )
+            .with_step_size(1.0)
+            .with_unit(" st"),
+
+            sampler_octave: FloatParam::new(
+                "Sampler Octave",
+                0.0,
+                FloatRange::Linear { min: -4.0, max: 4.0 },
+            )
+            .with_step_size(1.0)
+            .with_unit(" oct"),
+
+            // Waveforms
+            osc1_waveform: EnumParam::new(
+                "OSC 1 Waveform",
+                Waveform::Saw,
+            ),
+
+            osc2_waveform: EnumParam::new(
+                "OSC 2 Waveform",
+                Waveform::Saw,
+            ),
+
+            osc3_waveform: EnumParam::new(
+                "OSC 3 Waveform",
+                Waveform::Saw,
+            ),
+
+            osc4_waveform: EnumParam::new(
+                "OSC 4 Waveform",
+                Waveform::Saw,
+            ),
+
+            osc1_pulse_width: FloatParam::new("OSC 1 Pulse Width", 50.0, FloatRange::Linear { min: 5.0, max: 95.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc2_pulse_width: FloatParam::new("OSC 2 Pulse Width", 50.0, FloatRange::Linear { min: 5.0, max: 95.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc3_pulse_width: FloatParam::new("OSC 3 Pulse Width", 50.0, FloatRange::Linear { min: 5.0, max: 95.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc4_pulse_width: FloatParam::new("OSC 4 Pulse Width", 50.0, FloatRange::Linear { min: 5.0, max: 95.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+
+            // Levels
+            osc1_level: FloatParam::new(
+                "OSC 1 Level",
+                1.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0)),
+
+            osc2_level: FloatParam::new(
+                "OSC 2 Level",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0)),
+
+            osc3_level: FloatParam::new(
+                "OSC 3 Level",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0)),
+
+            osc4_level: FloatParam::new(
+                "OSC 4 Level",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0)),
+
+            // Octave
+            osc1_octave: FloatParam::new("OSC 1 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
+            osc2_octave: FloatParam::new("OSC 2 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
+            osc3_octave: FloatParam::new("OSC 3 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
+            osc4_octave: FloatParam::new("OSC 4 Octave", 0.0, FloatRange::Linear { min: -4.0, max: 4.0 }).with_step_size(1.0).with_unit(" oct"),
+
+            osc1_mod_source: FloatParam::new("OSC 1 Mod Source", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)),
+            osc1_mod_rate: FloatParam::new("OSC 1 Mod Rate", 1.0, FloatRange::Skewed { min: 0.05, max: 20.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc1_mod_amount: FloatParam::new("OSC 1 Mod Amount", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc1_mod_destination: EnumParam::new("OSC 1 Mod Destination", ModDestination::Amplitude),
+
+            osc2_mod_source: FloatParam::new("OSC 2 Mod Source", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)),
+            osc2_mod_rate: FloatParam::new("OSC 2 Mod Rate", 1.0, FloatRange::Skewed { min: 0.05, max: 20.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc2_mod_amount: FloatParam::new("OSC 2 Mod Amount", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc2_mod_destination: EnumParam::new("OSC 2 Mod Destination", ModDestination::Amplitude),
+
+            osc3_mod_source: FloatParam::new("OSC 3 Mod Source", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)),
+            osc3_mod_rate: FloatParam::new("OSC 3 Mod Rate", 1.0, FloatRange::Skewed { min: 0.05, max: 20.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc3_mod_amount: FloatParam::new("OSC 3 Mod Amount", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc3_mod_destination: EnumParam::new("OSC 3 Mod Destination", ModDestination::Amplitude),
+
+            osc4_mod_source: FloatParam::new("OSC 4 Mod Source", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)),
+            osc4_mod_rate: FloatParam::new("OSC 4 Mod Rate", 1.0, FloatRange::Skewed { min: 0.05, max: 20.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc4_mod_amount: FloatParam::new("OSC 4 Mod Amount", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc4_mod_destination: EnumParam::new("OSC 4 Mod Destination", ModDestination::Amplitude),
+            // Pan
+            osc1_pan: FloatParam::new(
+                "OSC 1 Pan",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            osc2_pan: FloatParam::new(
+                "OSC 2 Pan",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            osc3_pan: FloatParam::new(
+                "OSC 3 Pan",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            osc4_pan: FloatParam::new(
+                "OSC 4 Pan",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            // Detune
+            osc1_detune: FloatParam::new(
+                "OSC 1 Detune",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" cents"),
+
+            osc2_detune: FloatParam::new(
+                "OSC 2 Detune",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" cents"),
+
+            osc3_detune: FloatParam::new(
+                "OSC 3 Detune",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" cents"),
+
+            osc4_detune: FloatParam::new(
+                "OSC 4 Detune",
+                0.0,
+                FloatRange::Linear { min: -100.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" cents"),
+
+            // Phase
+            osc1_phase: FloatParam::new(
+                "OSC 1 Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 360.0 },
+            )
+            .with_unit("°"),
+
+            osc2_phase: FloatParam::new(
+                "OSC 2 Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 360.0 },
+            )
+            .with_unit("°"),
+
+            osc3_phase: FloatParam::new(
+                "OSC 3 Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 360.0 },
+            )
+            .with_unit("°"),
+
+            osc4_phase: FloatParam::new(
+                "OSC 4 Phase",
+                0.0,
+                FloatRange::Linear { min: 0.0, max: 360.0 },
+            )
+            .with_unit("°"),
+
+            // REVERB
+            reverb_enabled: BoolParam::new(
+                "Reverb On",
+                false,
+            ),
+
+            reverb_size: FloatParam::new(
+                "Reverb Size",
+                50.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(20.0)),
+
+            reverb_decay: FloatParam::new(
+                "Reverb Decay",
+                2.5,
+                FloatRange::Linear { min: 0.1, max: 10.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(20.0))
+            .with_unit(" s"),
+
+            reverb_damping: FloatParam::new(
+                "Reverb Damping",
+                50.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(20.0)),
+
+            reverb_mix: FloatParam::new(
+                "Reverb Mix",
+                25.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            // DELAY
+            delay_enabled: BoolParam::new(
+                "Delay On",
+                false,
+            ),
+
+            // Index mapping:
+            // 0 = 1/1, 1 = 1/2, 2 = 1/4, 3 = 1/8,
+            // 4 = 1/16, 5 = dotted 1/8, 6 = dotted 1/4,
+            // 7 = triplet 1/8.
+            delay_time: FloatParam::new(
+                "Delay Time",
+                3.0,
+                FloatRange::Linear { min: 0.0, max: 7.0 },
+            )
+            .with_step_size(1.0),
+
+            delay_feedback: FloatParam::new(
+                "Delay Feedback",
+                35.0,
+                FloatRange::Linear { min: 0.0, max: 95.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            delay_stereo: FloatParam::new(
+                "Delay Stereo",
+                50.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            delay_mix: FloatParam::new(
+                "Delay Mix",
+                20.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            // DRIVE / SATURATION
+            drive_enabled: BoolParam::new(
+                "Drive On",
+                false,
+            ),
+
+            drive_amount: FloatParam::new(
+                "Drive Amount",
+                6.0,
+                FloatRange::Linear { min: 0.0, max: 24.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" dB"),
+
+            drive_mix: FloatParam::new(
+                "Drive Mix",
+                100.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            // COMPRESSOR
+            compressor_enabled: BoolParam::new(
+                "Compressor On",
+                false,
+            ),
+
+            compressor_amount: FloatParam::new(
+                "Compressor Amount",
+                35.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+
+            compressor_mix: FloatParam::new(
+                "Compressor Mix",
+                100.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            )
+            .with_smoother(SmoothingStyle::Linear(10.0))
+            .with_unit(" %"),
+        }
+    }
+}
