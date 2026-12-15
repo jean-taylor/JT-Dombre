@@ -234,6 +234,13 @@ impl Plugin for HybridSynth {
                 self.params.osc4_waveform.value(),
             ];
 
+            let pulse_widths = [
+                self.params.osc1_pulse_width.smoothed.next(),
+                self.params.osc2_pulse_width.smoothed.next(),
+                self.params.osc3_pulse_width.smoothed.next(),
+                self.params.osc4_pulse_width.smoothed.next(),
+            ];
+
             let levels = [
                 self.params.osc1_level.smoothed.next(),
                 self.params.osc2_level.smoothed.next(),
@@ -311,6 +318,7 @@ impl Plugin for HybridSynth {
                         self.sample_rate,
                         attack_ms,
                         waveforms,
+                        pulse_widths,
                         levels,
                         pans,
                         detunes,
