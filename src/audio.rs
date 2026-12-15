@@ -31,6 +31,7 @@ pub(crate) fn next_voice_sample(
     sample_rate: f32,
     attack_ms: f32,
     waveforms: [Waveform; OSCILLATOR_COUNT],
+    enabled: [bool; OSCILLATOR_COUNT],
     pulse_widths: [f32; OSCILLATOR_COUNT],
     levels: [f32; OSCILLATOR_COUNT],
     pans: [f32; OSCILLATOR_COUNT],
@@ -129,7 +130,8 @@ pub(crate) fn next_voice_sample(
         } else {
             1.0
         };
-        let signal = oscillator * levels[index] * amplitude_gain;
+        let signal = oscillator * levels[index] * amplitude_gain
+            * if enabled[index] { 1.0 } else { 0.0 };
 
         // Linear panning.
         let pan = (pans[index] / 100.0).clamp(-1.0, 1.0);
