@@ -2,6 +2,79 @@
 use crate::filter::SvfState;
 use crate::OSCILLATOR_COUNT;
 
+#[derive(Clone, Copy)]
+enum FilterEnvelopeStage {
+    Idle,
+    Attack,
+    Decay,
+    Sustain,
+    Release,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct FilterEnvelope {
+    level: f32,
+    stage: FilterEnvelopeStage,
+    release_step: f32,
+}
+
+impl Default for FilterEnvelope {
+    fn default() -> Self {
+        Self { level: 0.0, stage: FilterEnvelopeStage::Idle, release_step: 0.0 }
+    }
+}
+
+impl FilterEnvelope {
+    fn note_on(&mut self) {
+        self.level = 0.0;
+        self.stage = FilterEnvelopeStage::Attack;
+        self.release_step = 0.0;
+    }
+
+    fn note_off(&mut self, sample_rate: f32, release_ms: f32) {
+        if !matches!(self.stage, FilterEnvelopeStage::Idle | FilterEnvelopeStage::Release) {
+            let samples = (release_ms.max(0.0) * 0.001 * sample_rate).max(1.0);
+            self.release_step = self.level / samples;
+            if release_ms <= 0.0 { self.level = 0.0; self.stage = FilterEnvelopeStage::Idle; }
+            else { self.stage = FilterEnvelopeStage::Release; }
+        }
+    }
+
+    pub(crate) fn process(&mut self, sample_rate: f32, attack_ms: f32, decay_ms: f32, sustain: f32) -> f32 {
+        let sustain = sustain.clamp(0.0, 1.0);
+        match self.stage {
+            FilterEnvelopeStage::Idle => self.level = 0.0,
+            FilterEnvelopeStage::Attack => {
+                if attack_ms <= 0.0 {
+                    self.level = 1.0;
+                    self.stage = if decay_ms <= 0.0 { FilterEnvelopeStage::Sustain } else { FilterEnvelopeStage::Decay };
+                } else {
+                    self.level = (self.level + 1.0 / (attack_ms * 0.001 * sample_rate.max(1.0))).min(1.0);
+                    if self.level >= 1.0 {
+                        self.stage = if decay_ms <= 0.0 { FilterEnvelopeStage::Sustain } else { FilterEnvelopeStage::Decay };
+                    }
+                }
+            }
+            FilterEnvelopeStage::Decay => {
+                if decay_ms <= 0.0 {
+                    self.level = sustain;
+                    self.stage = FilterEnvelopeStage::Sustain;
+                } else {
+                    let step = (1.0 - sustain) / (decay_ms * 0.001 * sample_rate.max(1.0));
+                    self.level = (self.level - step).max(sustain);
+                    if self.level <= sustain { self.stage = FilterEnvelopeStage::Sustain; }
+                }
+            }
+            FilterEnvelopeStage::Sustain => self.level = sustain,
+            FilterEnvelopeStage::Release => {
+                self.level = (self.level - self.release_step).max(0.0);
+                if self.level <= 0.000001 { self.stage = FilterEnvelopeStage::Idle; }
+            }
+        }
+        self.level.clamp(0.0, 1.0)
+    }
+}
+
 pub(crate) struct Voice {
     pub(crate) active: bool,
     pub(crate) releasing: bool,
@@ -13,6 +86,7 @@ pub(crate) struct Voice {
 
     // Four independent filter memories for this MIDI voice.
     pub(crate) filter_states: [SvfState; OSCILLATOR_COUNT],
+    pub(crate) filter_envelopes: [FilterEnvelope; OSCILLATOR_COUNT],
 
     // Independent modulation phase for each oscillator and voice.
     pub(crate) modulation_phases: [f32; OSCILLATOR_COUNT],
@@ -35,6 +109,7 @@ impl Default for Voice {
             velocity: 0.0,
             phases: [0.0; OSCILLATOR_COUNT],
             filter_states: [SvfState::default(); OSCILLATOR_COUNT],
+            filter_envelopes: [FilterEnvelope::default(); OSCILLATOR_COUNT],
             modulation_phases: [0.0; OSCILLATOR_COUNT],
             sample_position: 0.0,
             sample_reverse: false,
@@ -62,6 +137,8 @@ impl Voice {
 
         self.phases = [0.0; OSCILLATOR_COUNT];
         self.filter_states = [SvfState::default(); OSCILLATOR_COUNT];
+        self.filter_envelopes = [FilterEnvelope::default(); OSCILLATOR_COUNT];
+        for envelope in &mut self.filter_envelopes { envelope.note_on(); }
         self.modulation_phases = [0.0; OSCILLATOR_COUNT];
 
         let offset = start_offset.clamp(0.0, 1.0) as f64;
@@ -82,9 +159,13 @@ impl Voice {
         &mut self,
         sample_rate: f32,
         release_ms: f32,
+        filter_release_ms: [f32; OSCILLATOR_COUNT],
     ) {
         if self.active && !self.releasing {
             self.releasing = true;
+            for (index, envelope) in self.filter_envelopes.iter_mut().enumerate() {
+                envelope.note_off(sample_rate, filter_release_ms[index]);
+            }
 
             let release_samples =
                 (release_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
