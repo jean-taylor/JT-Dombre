@@ -13,7 +13,8 @@ fn main() {
     for (name, path) in fonts {
         println!("cargo:rerun-if-changed={path}");
         let encoded = fs::read_to_string(path).expect("Bundled font source is missing");
-        let bytes = STANDARD.decode(encoded.trim()).expect("Invalid bundled font encoding");
+        let compact: String = encoded.chars().filter(|ch| !ch.is_whitespace()).collect();
+        let bytes = STANDARD.decode(compact).expect("Invalid bundled font encoding");
         fs::write(out.join(format!("{name}.ttf")), bytes).expect("Could not write bundled font");
     }
 }
