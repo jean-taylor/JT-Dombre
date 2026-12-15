@@ -383,55 +383,29 @@ fn oscillator_section(
     setter: &ParamSetter,
     state: &mut EditorState,
 ) {
-    // This blueprint is the oscillator's control map. None entries are
-    // intentional holes: the renderer still allocates and draws those cells.
-    let blueprint = if index == 0 {
-        // OSC1 reserves cells 2-4 for the wider waveform display.
-        ModuleBlueprint::new(
-            [
-                Some(ControlSlot::Level),
-                None, None, None,
-                Some(ControlSlot::Phase),
-                Some(ControlSlot::Pan),
-                Some(ControlSlot::Detune),
-                Some(ControlSlot::Octave),
-                Some(ControlSlot::ModSource),
-                Some(ControlSlot::ModRate),
-                Some(ControlSlot::ModAmount),
-                Some(ControlSlot::ModDestination),
-                Some(ControlSlot::PulseWidth),
-                None, None, None, None, None, None, None,
-            ],
-            [
-                LowerBay::EnvelopeOne,
-                LowerBay::EnvelopeTwo,
-                LowerBay::FourBandEq,
-            ],
-        )
-    } else {
-        // Keep OSC2-4 on their original control layout during this OSC1-only prototype.
-        ModuleBlueprint::new(
-            [
-                Some(ControlSlot::Level),
-                Some(ControlSlot::Waveform),
-                Some(ControlSlot::Pan),
-                Some(ControlSlot::Detune),
-                Some(ControlSlot::Phase),
-                Some(ControlSlot::Octave),
-                Some(ControlSlot::ModSource),
-                Some(ControlSlot::ModRate),
-                Some(ControlSlot::ModAmount),
-                Some(ControlSlot::ModDestination),
-                None, None, None, None, None,
-                None, None, None, None, None,
-            ],
-            [
-                LowerBay::EnvelopeOne,
-                LowerBay::EnvelopeTwo,
-                LowerBay::FourBandEq,
-            ],
-        )
-    };
+    // All four oscillators share the same control map and waveform screen.
+    // None entries are intentional holes reserved for future controls.
+    let blueprint = ModuleBlueprint::new(
+        [
+            Some(ControlSlot::Level),
+            None, None, None,
+            Some(ControlSlot::Phase),
+            Some(ControlSlot::Pan),
+            Some(ControlSlot::Detune),
+            Some(ControlSlot::Octave),
+            Some(ControlSlot::ModSource),
+            Some(ControlSlot::ModRate),
+            Some(ControlSlot::ModAmount),
+            Some(ControlSlot::ModDestination),
+            Some(ControlSlot::PulseWidth),
+            None, None, None, None, None, None, None,
+        ],
+        [
+            LowerBay::EnvelopeOne,
+            LowerBay::EnvelopeTwo,
+            LowerBay::FourBandEq,
+        ],
+    );
 
     // The caller supplies this module's exact rectangle. All drawing and
     // controls are positioned inside it; this renderer never advances the
@@ -475,8 +449,8 @@ fn oscillator_section(
         );
 
     for cell_index in 0..UPPER_CELL_COUNT {
-        // Only OSC1's three-cell waveform screen replaces cells 2, 3 and 4.
-        if index == 0 && (1..=3).contains(&cell_index) {
+        // The three-cell waveform screen replaces cells 2, 3 and 4 on every OSC.
+        if (1..=3).contains(&cell_index) {
             continue;
         }
 
@@ -588,11 +562,11 @@ fn oscillator_section(
         }
     }
 
-    // Render the OSC1 waveform display after the surrounding grid cells.
-    if index == 0 {
-        oscillator_waveform_screen(
+    // Render this oscillator's waveform display after the surrounding grid cells.
+    oscillator_waveform_screen(
             ui,
             waveform_screen_bounds,
+            index,
             waveform,
             pulse_width,
             phase,
@@ -605,7 +579,6 @@ fn oscillator_section(
             setter,
             screen_skin,
         );
-    }
 
     // The lower bays are reserved now. Their functional ADSR/EQ widgets will
     // be installed later without changing these three bay coordinates.
@@ -2403,6 +2376,7 @@ fn float_knob(
 fn oscillator_waveform_screen(
     ui: &mut egui::Ui,
     bounds: egui::Rect,
+    oscillator_index: usize,
     waveform: &EnumParam<Waveform>,
     pulse_width: &FloatParam,
     phase: &FloatParam,
@@ -2483,21 +2457,20 @@ fn oscillator_waveform_screen(
     let visuals = ui.visuals().clone();
     let previous = ui.interact(
         previous_rect,
-        ui.make_persistent_id("osc1-waveform-previous"),
+        ui.make_persistent_id(("osc-waveform-previous", oscillator_index)),
         egui::Sense::click(),
     );
     let next = ui.interact(
         next_rect,
-        ui.make_persistent_id("osc1-waveform-next"),
+        ui.make_persistent_id(("osc-waveform-next", oscillator_index)),
         egui::Sense::click(),
     );
 
     let draw_side_button = |rect: egui::Rect, response: &egui::Response, label: &str| {
         let pressed = response.is_pointer_button_down_on();
+        // Hover alone never changes the button appearance; only a held click does.
         let fill = if pressed {
             visuals.selection.bg_fill
-        } else if response.hovered() {
-            visuals.widgets.hovered.bg_fill
         } else {
             visuals.widgets.inactive.bg_fill
         };
