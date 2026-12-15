@@ -466,10 +466,10 @@ fn oscillator_section(
         egui::pos2(header_rect.right() - s(34.0), header_rect.top() + s(1.0)),
         egui::vec2(s(32.0), s(16.0)),
     );
-    if hardware_button(
-        ui, if osc_enabled { "ON" } else { "OFF" }, s(8.0),
-        Some(enable_button_rect.size()), egui::Vec2::ZERO,
-        osc_enabled, false, true, None,
+    if hardware_button_at(
+        ui, enable_button_rect, if osc_enabled { "ON" } else { "OFF" },
+        s(8.0), egui::Vec2::ZERO, osc_enabled, false, true,
+        ("osc-enable", index),
     ) {
         setter.begin_set_parameter(enabled);
         setter.set_parameter(enabled, !osc_enabled);
@@ -687,18 +687,16 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
     let hit_size = egui::vec2(s(19.0), s(12.0));
     let hit_rect = egui::Rect::from_min_size(
         egui::pos2(top.right() - hit_size.x, top.center().y - hit_size.y * 0.5), hit_size);
-    let eq_toggle_clicked = hardware_button(
-        ui, if enabled { "ON" } else { "OFF" }, s(5.0),
-        Some(hit_size), egui::vec2(s(2.0), s(2.0)),
-        enabled, false, true, None,
+    let eq_toggle_clicked = hardware_button_at(
+        ui, hit_rect, if enabled { "ON" } else { "OFF" }, s(5.0),
+        egui::vec2(s(2.0), s(2.0)), enabled, false, true,
+        ("eq-bypass", eq.id),
     );
     if eq_toggle_clicked {
         setter.begin_set_parameter(eq.enabled);
         setter.set_parameter(eq.enabled, !enabled);
         setter.end_set_parameter(eq.enabled);
     }
-    ui.allocate_rect(hit_rect, egui::Sense::hover())
-        .on_hover_text("Enable or bypass this four-band EQ.");
 
     let bands = [(eq.bands[0], "100", "LS"), (eq.bands[1], "500", "LM"),
         (eq.bands[2], "2k", "HM"), (eq.bands[3], "8k", "HS")];
@@ -1026,7 +1024,6 @@ fn saturation_section(
 
     let enabled = params.drive_enabled.value();
     let button_text = if enabled { "ON" } else { "OFF" };
-    let button_color = if enabled { ui.visuals().selection.bg_fill } else { egui::Color32::from_gray(115) };
 
     ui.allocate_ui_at_rect(header_rect, |header_ui| {
         header_ui.horizontal(|header_ui| {
@@ -1174,7 +1171,6 @@ where
         egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
     );
     let button_text = if enabled { "ON" } else { "OFF" };
-    let button_color = if enabled { ui.visuals().selection.bg_fill } else { egui::Color32::from_gray(115) };
 
     ui.allocate_ui_at_rect(header_rect, |header_ui| {
         header_ui.horizontal(|header_ui| {
@@ -1677,12 +1673,6 @@ fn effect_frame<R>(
                 );
 
                 let button_text = if enabled { "ON" } else { "OFF" };
-                let button_color = if enabled {
-                    ui.visuals().selection.bg_fill
-                } else {
-                    egui::Color32::from_gray(115)
-                };
-
                 if hardware_button(
                     ui, button_text, s(8.0), None,
                     egui::Vec2::ZERO, enabled, false, true, None,
@@ -1922,6 +1912,38 @@ fn hardware_button(
     painter.rect_filled(body, s(3.0), fill);
     painter.rect_stroke(body, s(3.0), egui::Stroke::new(s(0.8), stroke_color), egui::StrokeKind::Inside);
     painter.text(body.center(), egui::Align2::CENTER_CENTER, label, font_id, text_color);
+    response.clicked()
+}
+
+/// Paints a hardware button at an explicitly positioned rectangle. Used by
+/// controls whose layout is defined by the module's fixed coordinate grid.
+fn hardware_button_at(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    label: &str,
+    font_size: f32,
+    body_inset: egui::Vec2,
+    latched_active: bool,
+    momentary: bool,
+    enabled: bool,
+    id: impl std::hash::Hash,
+) -> bool {
+    let response = ui.interact(
+        rect,
+        ui.make_persistent_id(id),
+        if enabled { egui::Sense::click() } else { egui::Sense::hover() },
+    );
+    let visuals = ui.visuals().clone();
+    let pressed = momentary && response.is_pointer_button_down_on();
+    let visual_active = if momentary { pressed } else { latched_active };
+    let body = rect.shrink2(body_inset);
+    let fill = if visual_active { visuals.selection.bg_fill } else { visuals.widgets.inactive.bg_fill };
+    let text_color = if visual_active { visuals.widgets.active.fg_stroke.color } else { visuals.text_color() };
+    let painter = ui.painter();
+    painter.rect_filled(body.translate(egui::vec2(0.0, s(1.0))), s(3.0), egui::Color32::from_black_alpha(75));
+    painter.rect_filled(body, s(3.0), fill);
+    painter.rect_stroke(body, s(3.0), egui::Stroke::new(s(0.8), visuals.widgets.noninteractive.bg_stroke.color), egui::StrokeKind::Inside);
+    painter.text(body.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(font_size), text_color);
     response.clicked()
 }
 
