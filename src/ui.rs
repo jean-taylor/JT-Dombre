@@ -426,7 +426,7 @@ fn oscillator_section(
         ],
         [
             LowerBay::EnvelopeOne,
-            LowerBay::EnvelopeTwo,
+            LowerBay::FilterAdsr,
             LowerBay::FourBandEq,
         ],
     );
