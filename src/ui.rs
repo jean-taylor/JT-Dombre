@@ -347,26 +347,32 @@ fn themed_scope<R>(
     palette: crate::ui_theme::SkinPalette,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    ui.scope(|ui| {
-        let mut style = (**ui.style()).clone();
-        let visuals = &mut style.visuals;
-        visuals.panel_fill = palette.panel;
-        visuals.window_fill = palette.panel;
-        visuals.extreme_bg_color = palette.module;
-        visuals.faint_bg_color = palette.cell;
-        visuals.override_text_color = Some(palette.ink);
-        visuals.selection.bg_fill = palette.accent;
-        visuals.widgets.noninteractive.bg_fill = palette.module;
-        visuals.widgets.noninteractive.bg_stroke.color = palette.knob_edge;
-        visuals.widgets.noninteractive.fg_stroke.color = palette.ink;
-        visuals.widgets.inactive.bg_fill = palette.knob;
-        visuals.widgets.inactive.bg_stroke.color = palette.knob_edge;
-        visuals.widgets.inactive.fg_stroke.color = palette.ink;
-        visuals.widgets.hovered.bg_fill = palette.accent;
-        visuals.widgets.active.bg_fill = palette.accent;
-        ui.set_style(style);
-        add(ui)
-    }).inner
+    // Keep the existing UI and clip rectangle. The rack renderers draw into
+    // absolute rectangles allocated earlier in the ScrollArea; ui.scope()
+    // creates a child layout region at the current cursor, which is already
+    // past that allocation and can clip the entire rack.
+    let original_style = ui.style().clone();
+    let mut style = (**original_style).clone();
+    let visuals = &mut style.visuals;
+    visuals.panel_fill = palette.panel;
+    visuals.window_fill = palette.panel;
+    visuals.extreme_bg_color = palette.module;
+    visuals.faint_bg_color = palette.cell;
+    visuals.override_text_color = Some(palette.ink);
+    visuals.selection.bg_fill = palette.accent;
+    visuals.widgets.noninteractive.bg_fill = palette.module;
+    visuals.widgets.noninteractive.bg_stroke.color = palette.knob_edge;
+    visuals.widgets.noninteractive.fg_stroke.color = palette.ink;
+    visuals.widgets.inactive.bg_fill = palette.knob;
+    visuals.widgets.inactive.bg_stroke.color = palette.knob_edge;
+    visuals.widgets.inactive.fg_stroke.color = palette.ink;
+    visuals.widgets.hovered.bg_fill = palette.accent;
+    visuals.widgets.active.bg_fill = palette.accent;
+
+    ui.set_style(style);
+    let result = add(ui);
+    ui.set_style((*original_style).clone());
+    result
 }
 
 fn dark_separator(ui: &mut egui::Ui) {
