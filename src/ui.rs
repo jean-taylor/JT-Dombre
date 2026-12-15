@@ -4,6 +4,7 @@ use nih_plug_egui::{create_egui_editor, egui};
 use std::sync::Arc;
 use arc_swap::ArcSwapOption;
 
+use crate::filter::{FilterMode, FILTER_MODE_COUNT};
 use crate::oscillator::{Waveform, WAVEFORM_COUNT};
 use crate::modulator::ModDestination;
 use crate::parameters::HybridSynthParams;
@@ -33,10 +34,10 @@ struct EditorState {
     drag_active: [bool; OSCILLATOR_COUNT],
 
     // 20 oscillator knobs, 12 modulation knobs, 4 pulse-width controls,
-    // 3 global, 12 FX, and 4 sampler controls.
-    knob_start_value: [f32; 54],
-    knob_start_pointer: [egui::Pos2; 54],
-    knob_active: [bool; 54],
+    // 3 filter controls per oscillator, 3 global, 12 FX, and 4 sampler controls.
+    knob_start_value: [f32; 66],
+    knob_start_pointer: [egui::Pos2; 66],
+    knob_active: [bool; 66],
     skin_index: usize,
 }
 
@@ -48,9 +49,9 @@ impl Default for EditorState {
             drag_start_angle: [0.0; OSCILLATOR_COUNT],
             drag_mode: [0; OSCILLATOR_COUNT],
             drag_active: [false; OSCILLATOR_COUNT],
-            knob_start_value: [0.0; 54],
-            knob_start_pointer: [egui::Pos2::ZERO; 54],
-            knob_active: [false; 54],
+            knob_start_value: [0.0; 66],
+            knob_start_pointer: [egui::Pos2::ZERO; 66],
+            knob_active: [false; 66],
             skin_index: 0,
         }
     }
@@ -403,7 +404,12 @@ fn oscillator_section(
             Some(ControlSlot::ModAmount),
             Some(ControlSlot::ModDestination),
             Some(ControlSlot::PulseWidth),
-            None, None, None, None, None, None, None,
+            Some(ControlSlot::FilterEnable),
+            Some(ControlSlot::FilterMode),
+            Some(ControlSlot::FilterCutoff),
+            Some(ControlSlot::FilterResonance),
+            Some(ControlSlot::FilterMix),
+            None, None,
         ],
         [
             LowerBay::EnvelopeOne,
@@ -466,6 +472,13 @@ fn oscillator_section(
         setter.set_parameter(enabled, !osc_enabled);
         setter.end_set_parameter(enabled);
     }
+
+    let (filter_enabled, filter_mode, filter_cutoff, filter_resonance, filter_mix) = match index {
+        0 => (&params.osc1_filter_enabled, &params.osc1_filter_mode, &params.osc1_filter_cutoff, &params.osc1_filter_resonance, &params.osc1_filter_mix),
+        1 => (&params.osc2_filter_enabled, &params.osc2_filter_mode, &params.osc2_filter_cutoff, &params.osc2_filter_resonance, &params.osc2_filter_mix),
+        2 => (&params.osc3_filter_enabled, &params.osc3_filter_mode, &params.osc3_filter_cutoff, &params.osc3_filter_resonance, &params.osc3_filter_mix),
+        _ => (&params.osc4_filter_enabled, &params.osc4_filter_mode, &params.osc4_filter_cutoff, &params.osc4_filter_resonance, &params.osc4_filter_mix),
+    };
 
     let base = index * 4;
     let waveform_screen_bounds = geometry
@@ -567,6 +580,23 @@ fn oscillator_section(
                         cell_ui, pulse_width, setter, state, 50 + index,
                         "PULSE WIDTH", 5.0, 95.0, 50.0, "%",
                         "5  50  95", 1.0,
+                    ),
+                    ControlSlot::FilterEnable => filter_enable_cell(cell_ui, filter_enabled, setter),
+                    ControlSlot::FilterMode => filter_mode_selector(cell_ui, filter_mode, setter),
+                    ControlSlot::FilterCutoff => float_knob(
+                        cell_ui, filter_cutoff, setter, state, 54 + index * 3,
+                        "CUTOFF", 20.0, 20_000.0, 12_000.0,
+                        " Hz", "20  1k  20k", 1.0,
+                    ),
+                    ControlSlot::FilterResonance => float_knob(
+                        cell_ui, filter_resonance, setter, state, 55 + index * 3,
+                        "RESONANCE", 0.5, 12.0, 0.707,
+                        " Q", ".5  6  12", 1.0,
+                    ),
+                    ControlSlot::FilterMix => float_knob(
+                        cell_ui, filter_mix, setter, state, 56 + index * 3,
+                        "WET / DRY", 0.0, 100.0, 100.0,
+                        " %", "0  50  100", 1.0,
                     ),
                     _ => {}
                 }
@@ -2617,6 +2647,80 @@ fn oscillator_waveform_screen(
         points,
         egui::Stroke::new(s(1.25), skin.screen_highlight),
     ));
+}
+
+
+fn filter_enable_cell(ui: &mut egui::Ui, param: &BoolParam, setter: &ParamSetter) {
+    ui.vertical_centered(|ui| {
+        ui.label(
+            egui::RichText::new("FILTER")
+                .strong()
+                .size(s(7.0))
+                .color(ui.visuals().text_color()),
+        );
+        let enabled = param.value();
+        let button = ui.add_sized(
+            egui::vec2(s(42.0), s(19.0)),
+            egui::Button::new(
+                egui::RichText::new(if enabled { "ON" } else { "OFF" })
+                    .strong()
+                    .size(s(7.0))
+                    .color(egui::Color32::WHITE),
+            )
+            .fill(if enabled {
+                ui.visuals().selection.bg_fill
+            } else {
+                egui::Color32::from_gray(115)
+            }),
+        );
+        if button.clicked() {
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, !enabled);
+            setter.end_set_parameter(param);
+        }
+    });
+}
+
+fn filter_mode_selector(
+    ui: &mut egui::Ui,
+    param: &EnumParam<FilterMode>,
+    setter: &ParamSetter,
+) {
+    let current = param.value();
+    let current_index = current.to_index();
+
+    ui.vertical_centered(|ui| {
+        ui.label(
+            egui::RichText::new("TYPE")
+                .strong()
+                .size(s(7.0))
+                .color(ui.visuals().text_color()),
+        );
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            if ui.add_sized(egui::vec2(s(12.0), s(18.0)), egui::Button::new("<")).clicked() {
+                let previous = (current_index + FILTER_MODE_COUNT - 1) % FILTER_MODE_COUNT;
+                setter.begin_set_parameter(param);
+                setter.set_parameter(param, FilterMode::from_index(previous));
+                setter.end_set_parameter(param);
+            }
+            ui.add_sized(
+                egui::vec2(s(30.0), s(18.0)),
+                egui::Label::new(
+                    egui::RichText::new(current.label())
+                        .strong()
+                        .size(s(6.5))
+                        .color(ui.visuals().text_color()),
+                ),
+            );
+            if ui.add_sized(egui::vec2(s(12.0), s(18.0)), egui::Button::new(">")).clicked() {
+                let next = (current_index + 1) % FILTER_MODE_COUNT;
+                setter.begin_set_parameter(param);
+                setter.set_parameter(param, FilterMode::from_index(next));
+                setter.end_set_parameter(param);
+            }
+        });
+    });
 }
 
 fn waveform_cycle_selector(
