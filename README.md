@@ -79,7 +79,13 @@ Each subfolder is a skin folder. Every `.ini` file directly inside that folder i
 
 Palette colours use hexadecimal values: `#RRGGBB` (opaque) or `#RRGGBBAA` (with alpha). Supported `[Palette]` keys are `Panel`, `Module`, `Cell`, `CellEdge`, `Knob`, `KnobEdge`, `Ink`, `Accent`, `ScreenBezel`, `Screen`, `ScreenHighlight`, and `ScreenInk`. The optional global `[Skin] Font` value accepts `nil`, `Proportional`, `Monospace`, `Roboto`, `Oswald`, `Orbitron`, `Rajdhani`, or `IBMPlexMono`. Each skin INI includes a commented list of valid values. `nil`, a missing field, or an unrecognized value falls back to the default proportional font. The five additional fonts are bundled into the plugin at build time, so users do not need to install them or keep font files in their skin folders. They are distributed under the SIL Open Font License; the corresponding licence notices are included in `assets/fonts/`.
 
-The library is scanned when the editor is created. Changes made while an editor is open are picked up the next time its editor is opened. PNG backgrounds and live file watching are not implemented yet.
+### Skin-maker starter kit
+
+On editor creation, Dombré installs a reserved authoring kit in `Documents/Dombre/skins/template/`. This folder is excluded from the skin selector and contains a full rack SVG reference, individual SVG layout templates for all 14 module types, reusable full-size and compact module guides, transparent RGBA PNG sprite-sheet canvases, a frame-coordinate manifest, and a starter skin INI. The rack reference is 566 × 1362 logical pixels; full modules are 280 × 270 and compact modules are 280 × 129. Sprite atlases include a 64-frame knob sheet, 8-state switch sheet, 4-state indicator sheet, and 2× full/compact module backgrounds. Files are created only when missing, so edits are preserved.
+
+These are authoring templates only. PNG skin artwork is not yet loaded by the editor; runtime PNG rendering is a separate next step.
+
+The library is scanned when the editor is created. Changes made while an editor is open are picked up the next time its editor is opened.
 
 Skin changes affect appearance only; they do not alter module geometry, parameter behaviour, or audio processing.
 
