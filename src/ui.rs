@@ -393,23 +393,28 @@ fn oscillator_section(
     // None entries are intentional holes reserved for future controls.
     let blueprint = ModuleBlueprint::new(
         [
+            // Row 1: level, waveform display (cells 2-4), pan.
             Some(ControlSlot::Level),
             None, None, None,
-            Some(ControlSlot::Phase),
             Some(ControlSlot::Pan),
+            // Row 2: pitch controls, with phase in the third cell.
             Some(ControlSlot::Detune),
             Some(ControlSlot::Octave),
+            Some(ControlSlot::Phase),
+            Some(ControlSlot::PulseWidth),
+            None,
+            // Row 3: all filter controls share one row.
+            Some(ControlSlot::FilterControls),
+            Some(ControlSlot::FilterCutoff),
+            Some(ControlSlot::FilterResonance),
+            Some(ControlSlot::FilterMix),
+            None,
+            // Row 4: modulation controls grouped together.
             Some(ControlSlot::ModSource),
             Some(ControlSlot::ModRate),
             Some(ControlSlot::ModAmount),
             Some(ControlSlot::ModDestination),
-            Some(ControlSlot::PulseWidth),
-            Some(ControlSlot::FilterControls),
             None,
-            Some(ControlSlot::FilterCutoff),
-            Some(ControlSlot::FilterResonance),
-            Some(ControlSlot::FilterMix),
-            None, None,
         ],
         [
             LowerBay::EnvelopeOne,
@@ -2667,38 +2672,34 @@ fn filter_controls_cell(
                 .color(ui.visuals().text_color()),
         );
 
-        ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = s(2.0);
+        // Stack bypass and filter type vertically inside the same cell.
+        // Standard egui buttons inherit the active skin's button styling.
+        if ui.add_sized(
+            egui::vec2(s(38.0), s(18.0)),
+            egui::Button::new(
+                egui::RichText::new(if enabled { "ON" } else { "OFF" })
+                    .strong()
+                    .size(s(6.5)),
+            ),
+        ).clicked() {
+            setter.begin_set_parameter(enabled_param);
+            setter.set_parameter(enabled_param, !enabled);
+            setter.end_set_parameter(enabled_param);
+        }
 
-            // Standard egui buttons deliberately inherit the active skin's
-            // inactive/hovered/active fills, borders and text colours.
-            if ui.add_sized(
-                egui::vec2(s(22.0), s(20.0)),
-                egui::Button::new(
-                    egui::RichText::new(if enabled { "ON" } else { "OFF" })
-                        .strong()
-                        .size(s(6.5)),
-                ),
-            ).clicked() {
-                setter.begin_set_parameter(enabled_param);
-                setter.set_parameter(enabled_param, !enabled);
-                setter.end_set_parameter(enabled_param);
-            }
-
-            if ui.add_sized(
-                egui::vec2(s(31.0), s(20.0)),
-                egui::Button::new(
-                    egui::RichText::new(format!("‹ {} ›", mode.label()))
-                        .strong()
-                        .size(s(6.0)),
-                ),
-            ).on_hover_text("Click to cycle filter type").clicked() {
-                let next = (mode_index + 1) % FILTER_MODE_COUNT;
-                setter.begin_set_parameter(mode_param);
-                setter.set_parameter(mode_param, FilterMode::from_index(next));
-                setter.end_set_parameter(mode_param);
-            }
-        });
+        if ui.add_sized(
+            egui::vec2(s(44.0), s(18.0)),
+            egui::Button::new(
+                egui::RichText::new(format!("‹ {} ›", mode.label()))
+                    .strong()
+                    .size(s(6.0)),
+            ),
+        ).on_hover_text("Click to cycle filter type").clicked() {
+            let next = (mode_index + 1) % FILTER_MODE_COUNT;
+            setter.begin_set_parameter(mode_param);
+            setter.set_parameter(mode_param, FilterMode::from_index(next));
+            setter.end_set_parameter(mode_param);
+        }
     });
 }
 
