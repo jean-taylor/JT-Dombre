@@ -521,25 +521,25 @@ impl Default for HybridSynthParams {
             // Their wet/dry amount is ready at 100% when the user enables them.
             osc1_filter_enabled: BoolParam::new("OSC 1 Filter On", false),
             osc1_filter_mode: EnumParam::new("OSC 1 Filter Type", FilterMode::LowPass),
-            osc1_filter_cutoff: FloatParam::new("OSC 1 Filter Cutoff", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc1_filter_cutoff: FloatParam::new("OSC 1 Filter Frequency", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
             osc1_filter_resonance: FloatParam::new("OSC 1 Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
             osc1_filter_mix: FloatParam::new("OSC 1 Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
 
             osc2_filter_enabled: BoolParam::new("OSC 2 Filter On", false),
             osc2_filter_mode: EnumParam::new("OSC 2 Filter Type", FilterMode::LowPass),
-            osc2_filter_cutoff: FloatParam::new("OSC 2 Filter Cutoff", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc2_filter_cutoff: FloatParam::new("OSC 2 Filter Frequency", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
             osc2_filter_resonance: FloatParam::new("OSC 2 Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
             osc2_filter_mix: FloatParam::new("OSC 2 Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
 
             osc3_filter_enabled: BoolParam::new("OSC 3 Filter On", false),
             osc3_filter_mode: EnumParam::new("OSC 3 Filter Type", FilterMode::LowPass),
-            osc3_filter_cutoff: FloatParam::new("OSC 3 Filter Cutoff", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc3_filter_cutoff: FloatParam::new("OSC 3 Filter Frequency", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
             osc3_filter_resonance: FloatParam::new("OSC 3 Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
             osc3_filter_mix: FloatParam::new("OSC 3 Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
 
             osc4_filter_enabled: BoolParam::new("OSC 4 Filter On", false),
             osc4_filter_mode: EnumParam::new("OSC 4 Filter Type", FilterMode::LowPass),
-            osc4_filter_cutoff: FloatParam::new("OSC 4 Filter Cutoff", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc4_filter_cutoff: FloatParam::new("OSC 4 Filter Frequency", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
             osc4_filter_resonance: FloatParam::new("OSC 4 Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
             osc4_filter_mix: FloatParam::new("OSC 4 Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
 
