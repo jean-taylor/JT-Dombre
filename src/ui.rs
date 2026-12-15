@@ -15,8 +15,6 @@ use crate::ui_layout::{
 };
 use crate::OSCILLATOR_COUNT;
 
-// Skin changes affect presentation only; Previous/Next navigation keeps the rack intact.
-// Navigation state is committed only after the selector layout has completed.
 const UI_SCALE: f32 = 0.75;
 
 fn s(value: f32) -> f32 {
@@ -147,40 +145,15 @@ pub fn create_editor(
                         );
 
                         let current_skin = &skin_entry.name;
-                        ui.label(
-                            egui::RichText::new(current_skin)
-                                .size(s(11.0))
-                                .strong()
+                        let skin_button = egui::Button::new(
+                            egui::RichText::new(format!("SKIN: {}  ›", current_skin))
                                 .color(skin.ink),
-                        );
-                        let mut skin_step = 0_i32;
-                        ui.horizontal_centered(|ui| {
-                            let previous = egui::Button::new(
-                                egui::RichText::new("‹ Previous").color(skin.ink),
-                            )
-                            .fill(skin.cell)
-                            .stroke(egui::Stroke::new(s(1.0), skin.cell_edge))
-                            .min_size(egui::vec2(s(92.0), s(22.0)));
-                            if ui.add(previous).clicked() {
-                                skin_step = -1;
-                            }
-
-                            let next = egui::Button::new(
-                                egui::RichText::new("Next ›").color(skin.ink),
-                            )
-                            .fill(skin.cell)
-                            .stroke(egui::Stroke::new(s(1.0), skin.cell_edge))
-                            .min_size(egui::vec2(s(92.0), s(22.0)));
-                            if ui.add(next).clicked() {
-                                skin_step = 1;
-                            }
-                        });
-                        // Apply navigation after the header layout has finished,
-                        // so changing the editor state cannot invalidate widgets
-                        // while egui is still laying out the selector.
-                        if skin_step != 0 {
-                            state.skin_index = (state.skin_index as i32 + skin_step)
-                                .rem_euclid(skins.len() as i32) as usize;
+                        )
+                        .fill(skin.cell)
+                        .stroke(egui::Stroke::new(s(1.0), skin.cell_edge));
+                        if ui.add(skin_button).clicked() {
+                            state.skin_index =
+                                (state.skin_index + 1) % skins.len();
                         }
                     });
 
@@ -347,32 +320,26 @@ fn themed_scope<R>(
     palette: crate::ui_theme::SkinPalette,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    // Keep the existing UI and clip rectangle. The rack renderers draw into
-    // absolute rectangles allocated earlier in the ScrollArea; ui.scope()
-    // creates a child layout region at the current cursor, which is already
-    // past that allocation and can clip the entire rack.
-    let original_style = ui.style().clone();
-    let mut style = original_style.clone();
-    let visuals = &mut style.visuals;
-    visuals.panel_fill = palette.panel;
-    visuals.window_fill = palette.panel;
-    visuals.extreme_bg_color = palette.module;
-    visuals.faint_bg_color = palette.cell;
-    visuals.override_text_color = Some(palette.ink);
-    visuals.selection.bg_fill = palette.accent;
-    visuals.widgets.noninteractive.bg_fill = palette.module;
-    visuals.widgets.noninteractive.bg_stroke.color = palette.knob_edge;
-    visuals.widgets.noninteractive.fg_stroke.color = palette.ink;
-    visuals.widgets.inactive.bg_fill = palette.knob;
-    visuals.widgets.inactive.bg_stroke.color = palette.knob_edge;
-    visuals.widgets.inactive.fg_stroke.color = palette.ink;
-    visuals.widgets.hovered.bg_fill = palette.accent;
-    visuals.widgets.active.bg_fill = palette.accent;
-
-    ui.set_style(style);
-    let result = add(ui);
-    ui.set_style(original_style.clone());
-    result
+    ui.scope(|ui| {
+        let mut style = (**ui.style()).clone();
+        let visuals = &mut style.visuals;
+        visuals.panel_fill = palette.panel;
+        visuals.window_fill = palette.panel;
+        visuals.extreme_bg_color = palette.module;
+        visuals.faint_bg_color = palette.cell;
+        visuals.override_text_color = Some(palette.ink);
+        visuals.selection.bg_fill = palette.accent;
+        visuals.widgets.noninteractive.bg_fill = palette.module;
+        visuals.widgets.noninteractive.bg_stroke.color = palette.knob_edge;
+        visuals.widgets.noninteractive.fg_stroke.color = palette.ink;
+        visuals.widgets.inactive.bg_fill = palette.knob;
+        visuals.widgets.inactive.bg_stroke.color = palette.knob_edge;
+        visuals.widgets.inactive.fg_stroke.color = palette.ink;
+        visuals.widgets.hovered.bg_fill = palette.accent;
+        visuals.widgets.active.bg_fill = palette.accent;
+        ui.set_style(style);
+        add(ui)
+    }).inner
 }
 
 fn dark_separator(ui: &mut egui::Ui) {
