@@ -201,6 +201,8 @@ pub(crate) fn load_external_skins()->Vec<LoadedSkin>{
     let mut loaded=Vec::new();
     for folder in folders {
         let folder_name=folder.file_name().and_then(|s|s.to_str()).unwrap_or("Skin");
+        // Reserved authoring kit is not a selectable skin.
+        if folder_name.eq_ignore_ascii_case("template") { continue; }
         let Ok(entries)=fs::read_dir(&folder) else{continue;};
         let mut files:Vec<PathBuf>=entries.filter_map(Result::ok).map(|e|e.path()).filter(|p|
             p.extension().and_then(|s|s.to_str()).map(|s|s.eq_ignore_ascii_case("ini")).unwrap_or(false)
