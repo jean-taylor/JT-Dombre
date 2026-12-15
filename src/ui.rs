@@ -2826,7 +2826,10 @@ fn waveform_cycle_selector(
     ui.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
 
-        if ui.add_sized(button_size, egui::Button::new("‹")).clicked() {
+        if hardware_button(
+            ui, "‹", s(11.0), Some(button_size), egui::Vec2::ZERO,
+            false, true, true, None,
+        ) {
             let previous = (current_index + WAVEFORM_COUNT - 1) % WAVEFORM_COUNT;
             setter.begin_set_parameter(param);
             setter.set_parameter(param, Waveform::from_index(previous));
@@ -2843,7 +2846,10 @@ fn waveform_cycle_selector(
             ),
         );
 
-        if ui.add_sized(button_size, egui::Button::new("›")).clicked() {
+        if hardware_button(
+            ui, "›", s(11.0), Some(button_size), egui::Vec2::ZERO,
+            false, true, true, None,
+        ) {
             let next = (current_index + 1) % WAVEFORM_COUNT;
             setter.begin_set_parameter(param);
             setter.set_parameter(param, Waveform::from_index(next));
