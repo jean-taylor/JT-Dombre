@@ -700,32 +700,34 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
         skin_header_font_id(ui, s(5.8)), ui.visuals().text_color(),
     );
 
-    let button_size = egui::vec2(s(18.0), s(11.0));
-    let target_rect = egui::Rect::from_min_size(
+    // Keep the envelope ON/OFF switch at the same top-right position
+    // and footprint as the four-band EQ's bypass switch.
+    let button_size = egui::vec2(s(19.0), s(12.0));
+    let enabled_rect = egui::Rect::from_min_size(
         egui::pos2(header.right() - button_size.x, header.center().y - button_size.y * 0.5),
         button_size,
     );
     if hardware_button_at(
-        ui, target_rect, if target_cutoff { "CUT" } else { "D/W" }, s(4.8),
-        egui::vec2(s(1.5), s(1.5)), target_cutoff, false, true,
-        ("filter-adsr-target", adsr.id),
-    ) {
-        setter.begin_set_parameter(adsr.target_cutoff);
-        setter.set_parameter(adsr.target_cutoff, !target_cutoff);
-        setter.end_set_parameter(adsr.target_cutoff);
-    }
-    let enabled_rect = egui::Rect::from_min_size(
-        egui::pos2(target_rect.left() - s(19.0), target_rect.top()),
-        button_size,
-    );
-    if hardware_button_at(
-        ui, enabled_rect, if enabled { "ON" } else { "OFF" }, s(4.8),
-        egui::vec2(s(1.5), s(1.5)), enabled, false, true,
+        ui, enabled_rect, if enabled { "ON" } else { "OFF" }, s(5.0),
+        egui::vec2(s(2.0), s(2.0)), enabled, false, true,
         ("filter-adsr-enable", adsr.id),
     ) {
         setter.begin_set_parameter(adsr.enabled);
         setter.set_parameter(adsr.enabled, !enabled);
         setter.end_set_parameter(adsr.enabled);
+    }
+    let target_rect = egui::Rect::from_min_size(
+        egui::pos2(enabled_rect.left() - s(20.0), enabled_rect.top()),
+        button_size,
+    );
+    if hardware_button_at(
+        ui, target_rect, if target_cutoff { "CUT" } else { "D/W" }, s(4.8),
+        egui::vec2(s(2.0), s(2.0)), target_cutoff, false, true,
+        ("filter-adsr-target", adsr.id),
+    ) {
+        setter.begin_set_parameter(adsr.target_cutoff);
+        setter.set_parameter(adsr.target_cutoff, !target_cutoff);
+        setter.end_set_parameter(adsr.target_cutoff);
     }
 
     let controls = [
