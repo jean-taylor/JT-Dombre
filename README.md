@@ -29,8 +29,8 @@ Dombré is not intended to imitate one specific commercial synthesizer. It is a 
 The A17 development branch builds on the A14 sound engine and the A15/A16 editor work. Current implemented features include:
 
 - Four independently configurable oscillators.
-- Sine, triangle, saw, and square waveforms.
-- Per-oscillator level, pan, detune, phase, and octave controls.
+- Twelve oscillator waveforms: Sine, Triangle, Square, Saw, Pulse, Reverse Saw, Half Sine, Rectified Sine, Folded Sine, Double Sine, Trapezoid, and Organ.
+- Per-oscillator level, pulse width, pan, detune, phase, and octave controls. Pulse Width is active for the Pulse waveform and defaults to 50%.
 - A per-oscillator modulation engine with four combined nonlinear periodic curves.
 - Independent modulation rate, source, amount, and destination for each oscillator.
 - Modulation destinations: amplitude, frequency, phase, and wave shape.
