@@ -2415,10 +2415,10 @@ fn oscillator_waveform_screen(
     setter: &ParamSetter,
     skin: &crate::ui_theme::SkinPalette,
 ) {
-    // The arrows sit outside the display, in their own side-button areas.
-    // The central recessed screen contains only the name and waveform preview.
+    // Dedicated side buttons sit outside the display and span its full height.
+    // Their palette follows the Sampler's Phase Invert switch styling.
     let painter = ui.painter().clone();
-    let button_size = egui::vec2(s(16.0), s(25.0));
+    let button_size = egui::vec2(s(16.0), bounds.height());
     let button_y = bounds.center().y;
 
     let previous_rect = egui::Rect::from_center_size(
@@ -2480,16 +2480,55 @@ fn oscillator_waveform_screen(
         skin.screen_ink,
     );
 
-    let button_fill = skin.screen_bezel;
-    let button_stroke = egui::Stroke::new(s(0.7), skin.knob_edge);
-    let previous = ui.put(
+    let visuals = ui.visuals().clone();
+    let previous = ui.interact(
         previous_rect,
-        egui::Button::new(
-            egui::RichText::new("‹").size(s(13.0)).color(skin.screen_highlight),
-        )
-        .fill(button_fill)
-        .stroke(button_stroke),
+        ui.make_persistent_id("osc1-waveform-previous"),
+        egui::Sense::click(),
     );
+    let next = ui.interact(
+        next_rect,
+        ui.make_persistent_id("osc1-waveform-next"),
+        egui::Sense::click(),
+    );
+
+    let draw_side_button = |rect: egui::Rect, response: &egui::Response, label: &str| {
+        let pressed = response.is_pointer_button_down_on();
+        let fill = if pressed {
+            visuals.selection.bg_fill
+        } else if response.hovered() {
+            visuals.widgets.hovered.bg_fill
+        } else {
+            visuals.widgets.inactive.bg_fill
+        };
+        painter.rect_filled(
+            rect.translate(egui::vec2(0.0, s(1.0))),
+            s(3.0),
+            egui::Color32::from_black_alpha(75),
+        );
+        painter.rect_filled(rect, s(3.0), fill);
+        painter.rect_stroke(
+            rect,
+            s(3.0),
+            egui::Stroke::new(s(0.8), visuals.widgets.noninteractive.bg_stroke.color),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            egui::FontId::monospace(s(11.0)),
+            if pressed {
+                visuals.widgets.active.fg_stroke.color
+            } else {
+                visuals.text_color()
+            },
+        );
+    };
+
+    draw_side_button(previous_rect, &previous, "-");
+    draw_side_button(next_rect, &next, "+");
+
     if previous.clicked() {
         let next_index = (current.to_index() + WAVEFORM_COUNT - 1) % WAVEFORM_COUNT;
         setter.begin_set_parameter(waveform);
@@ -2498,14 +2537,6 @@ fn oscillator_waveform_screen(
     }
     previous.on_hover_text("Previous waveform");
 
-    let next = ui.put(
-        next_rect,
-        egui::Button::new(
-            egui::RichText::new("›").size(s(13.0)).color(skin.screen_highlight),
-        )
-        .fill(button_fill)
-        .stroke(button_stroke),
-    );
     if next.clicked() {
         let next_index = (current.to_index() + 1) % WAVEFORM_COUNT;
         setter.begin_set_parameter(waveform);
