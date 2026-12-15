@@ -2045,13 +2045,14 @@ fn sampler_module(
                 |header_ui| {
                     let button_fill = header_ui.visuals().faint_bg_color;
                     let button_text = header_ui.visuals().text_color();
+                    let button_active = header_ui.visuals().selection.bg_fill;
                     let button_stroke =
-                        header_ui.visuals().widgets.noninteractive.bg_stroke;
+                        header_ui.visuals().widgets.noninteractive.bg_stroke.color;
 
                     if hardware_button(
                         header_ui, "REMOVE", s(7.0), None,
                         egui::Vec2::ZERO, false, true, sample_loaded,
-                        Some((button_fill, header_ui.visuals().selection.bg_fill, button_text, button_stroke)),
+                        Some((button_fill, button_active, button_text, button_stroke)),
                     ) {
                         sample.store(None);
                     }
@@ -2059,7 +2060,7 @@ fn sampler_module(
                     if hardware_button(
                         header_ui, "LOAD", s(7.0), None,
                         egui::Vec2::ZERO, false, true, true,
-                        Some((button_fill, header_ui.visuals().selection.bg_fill, button_text, button_stroke)),
+                        Some((button_fill, button_active, button_text, button_stroke)),
                     ) {
                         let executor = async_executor.clone();
 
