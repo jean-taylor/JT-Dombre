@@ -40,7 +40,7 @@ The A17 development branch builds on the A14 sound engine and the A15/A16 editor
 - Global output control.
 - Reverb, delay, drive/saturation, and compressor effects, each with its own enable/bypass control.
 - A custom editor built with egui through NIH-plug.
-- Nineteen ready-to-use editor colour skins, including the Industrial Gold hardware-inspired theme.
+- Twenty-two ready-to-use editor colour skins, including Martinique, Toxic, and Iron Man.
 - A fixed two-column rack layout with four oscillator modules, an Explorer module, a Sampler module, Pre-FX, Pre-FX Monitoring, Saturation, Compressor, Delay, Reverb, Master Out, and Master Out Monitoring.
 
 The A17 rack establishes consistent module footprints and reserved spaces for future controls. The Explorer and monitoring modules are currently layout scaffolds; their browser and monitoring functions are not implemented. The Sampler includes a fixed-size screen placeholder, not a live waveform display. The EQ bays are reserved visual areas: the four-band EQ described as a future direction has not yet been implemented.
@@ -48,6 +48,10 @@ The A17 rack establishes consistent module footprints and reserved spaces for fu
 The sampler currently plays one-shot samples; it does not have loop mode. Individual oscillator filters and dual ADSR envelopes are not implemented yet.
 
 ## Editor skins
+
+The 22 bundled skins include the original collection plus Martinique (red/green/black), Toxic (transparent dark grid cells with neon cyan outlines), and Iron Man (armour-inspired red, gold, and arc-reactor cyan). Each skin has its own global palette and 14 complete module palettes.
+
+The global `[Skin]` section also selects a font. The bundled choices are `Proportional`, `Monospace`, `Roboto`, `Oswald`, `Orbitron`, `Rajdhani`, and `IBM Plex Mono`. Font files are bundled with the plugin, so users do not need to install them. `nil`, missing, or unrecognised values fall back to `Proportional`.
 
 Dombré loads editor skins from the user's Documents folder:
 

@@ -61,6 +61,9 @@ const DEFAULT_SKIN_FILES: &[(&str,&str)] = &[
     ("Pastel Arcade", include_str!("../default_skins/Pastel Arcade/skin_pastel_arcade.ini")),
     ("Sakura", include_str!("../default_skins/Sakura/skin_sakura.ini")),
     ("Industrial Gold", include_str!("../default_skins/Industrial Gold/skin_industrial_gold.ini")),
+    ("Martinique", include_str!("../default_skins/Martinique/skin_martinique.ini")),
+    ("Toxic", include_str!("../default_skins/Toxic/skin_toxic.ini")),
+    ("Iron Man", include_str!("../default_skins/Iron Man/skin_iron_man.ini")),
 ];
 
 const RETIRED_BUILTIN_SKINS: &[(&str,&str)] = &[

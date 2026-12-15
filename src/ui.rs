@@ -145,16 +145,32 @@ pub fn create_editor(
                         );
 
                         let current_skin = &skin_entry.name;
-                        let skin_button = egui::Button::new(
-                            egui::RichText::new(format!("SKIN: {}  ›", current_skin))
+                        ui.label(
+                            egui::RichText::new(current_skin)
+                                .size(s(11.0))
+                                .strong()
                                 .color(skin.ink),
-                        )
-                        .fill(skin.cell)
-                        .stroke(egui::Stroke::new(s(1.0), skin.cell_edge));
-                        if ui.add(skin_button).clicked() {
-                            state.skin_index =
-                                (state.skin_index + 1) % skins.len();
-                        }
+                        );
+                        ui.horizontal_centered(|ui| {
+                            let previous = egui::Button::new(
+                                egui::RichText::new("‹ Previous").color(skin.ink),
+                            )
+                            .fill(skin.cell)
+                            .stroke(egui::Stroke::new(s(1.0), skin.cell_edge));
+                            if ui.add(previous).clicked() {
+                                state.skin_index =
+                                    (state.skin_index + skins.len() - 1) % skins.len();
+                            }
+
+                            let next = egui::Button::new(
+                                egui::RichText::new("Next ›").color(skin.ink),
+                            )
+                            .fill(skin.cell)
+                            .stroke(egui::Stroke::new(s(1.0), skin.cell_edge));
+                            if ui.add(next).clicked() {
+                                state.skin_index = (state.skin_index + 1) % skins.len();
+                            }
+                        });
                     });
 
                     ui.add_space(s(3.0));
