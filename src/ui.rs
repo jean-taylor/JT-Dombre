@@ -352,7 +352,7 @@ fn themed_scope<R>(
     // creates a child layout region at the current cursor, which is already
     // past that allocation and can clip the entire rack.
     let original_style = ui.style().clone();
-    let mut style = (**original_style).clone();
+    let mut style = original_style.clone();
     let visuals = &mut style.visuals;
     visuals.panel_fill = palette.panel;
     visuals.window_fill = palette.panel;
@@ -371,7 +371,7 @@ fn themed_scope<R>(
 
     ui.set_style(style);
     let result = add(ui);
-    ui.set_style((*original_style).clone());
+    ui.set_style(original_style.clone());
     result
 }
 
