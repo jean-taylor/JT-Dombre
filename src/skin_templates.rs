@@ -56,7 +56,7 @@ fn rack_template()->String{
   let y=if i<6 {(i/2) as i32*276} else {828+(i as i32-6)*135};
   let x=if i%2==0 {0}else{286};
   let h=if compact {129}else{270};
-  svg.push_str(&format!(r##"<rect class="m" x="{x}" y="{y}" width="280" height="{h}" rx="3"/><text class="t" x="{}" y="{}">{name}</text><text class="d" x="{}" y="{}">280 × {h}</text>"#,x+10,y+20,x+10,y+37));
+  svg.push_str(&format!(r##"<rect class="m" x="{x}" y="{y}" width="280" height="{h}" rx="3"/><text class="t" x="{}" y="{}">{name}</text><text class="d" x="{}" y="{}">280 × {h}</text>"##,x+10,y+20,x+10,y+37));
  }
  svg.push_str("</svg>");svg
 }
