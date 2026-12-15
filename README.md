@@ -73,7 +73,7 @@ Retired bundled skins are no longer installed or shown in the selector. On exist
 
 Each subfolder is a skin folder. Every `.ini` file directly inside that folder is treated as a separate selectable skin, so a folder can contain multiple variants. The display name comes from `[Skin] Name`; if omitted, the folder and INI filename identify it. Invalid or unreadable files are skipped independently and cannot prevent other INIs from loading.
 
-Palette colours use hexadecimal values: `#RRGGBB` (opaque) or `#RRGGBBAA` (with alpha). Supported `[Palette]` keys are `Panel`, `Module`, `Cell`, `CellEdge`, `Knob`, `KnobEdge`, `Ink`, `Accent`, `ScreenBezel`, `Screen`, `ScreenHighlight`, and `ScreenInk`. The optional `[Skin] Font` value accepts `Proportional` or `Monospace`.
+Palette colours use hexadecimal values: `#RRGGBB` (opaque) or `#RRGGBBAA` (with alpha). Supported `[Palette]` keys are `Panel`, `Module`, `Cell`, `CellEdge`, `Knob`, `KnobEdge`, `Ink`, `Accent`, `ScreenBezel`, `Screen`, `ScreenHighlight`, and `ScreenInk`. The optional global `[Skin] Font` value accepts `nil`, `Proportional`, `Monospace`, `Roboto`, `Oswald`, `Orbitron`, `Rajdhani`, or `IBMPlexMono`. Each skin INI includes a commented list of valid values. `nil`, a missing field, or an unrecognized value falls back to the default proportional font. The five additional fonts are bundled into the plugin at build time, so users do not need to install them or keep font files in their skin folders. They are distributed under the SIL Open Font License; the corresponding licence notices are included in `assets/fonts/`.
 
 The library is scanned when the editor is created. Changes made while an editor is open are picked up the next time its editor is opened. PNG backgrounds and live file watching are not implemented yet.
 
@@ -100,6 +100,7 @@ Dombré is built with:
 - [hound](https://github.com/ruuda/hound) for WAV decoding
 - [rfd](https://github.com/PolyMeilex/rfd) for the native file picker
 - [arc-swap](https://github.com/vorner/arc-swap) for safe publication of loaded sample data
+- [Google Fonts](https://github.com/google/fonts) for the bundled OFL-licensed Roboto, Oswald, Orbitron, Rajdhani, and IBM Plex Mono typefaces
 
 The project is currently configured as MIT-licensed in `Cargo.toml`. See [LICENSE](LICENSE) for the applicable license text.
 
