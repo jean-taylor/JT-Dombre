@@ -471,11 +471,15 @@ fn oscillator_section(
                                 egui::RichText::new("WAVE")
                                     .strong().size(s(7.5)).color(cell_ui.visuals().text_color()),
                             );
-                            waveform_knob(cell_ui, waveform, setter, state, index);
-                            cell_ui.label(
-                                egui::RichText::new(waveform.value().label())
-                                    .size(s(6.0)).color(cell_ui.visuals().text_color()),
-                            );
+                            if index == 0 {
+                                waveform_cycle_selector(cell_ui, waveform, setter);
+                            } else {
+                                waveform_knob(cell_ui, waveform, setter, state, index);
+                                cell_ui.label(
+                                    egui::RichText::new(waveform.value().label())
+                                        .size(s(6.0)).color(cell_ui.visuals().text_color()),
+                                );
+                            }
                         });
                     }
                     ControlSlot::Pan => float_knob(
@@ -2331,6 +2335,43 @@ fn float_knob(
                 .size(s(6.0))
                 .color(ui.visuals().text_color()),
         );
+    });
+}
+
+fn waveform_cycle_selector(
+    ui: &mut egui::Ui,
+    param: &EnumParam<Waveform>,
+    setter: &ParamSetter,
+) {
+    let current_index = param.value().to_index();
+    let button_size = egui::vec2(s(14.0), s(20.0));
+
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+
+        if ui.add_sized(button_size, egui::Button::new("‹")).clicked() {
+            let previous = (current_index + WAVEFORM_COUNT - 1) % WAVEFORM_COUNT;
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, Waveform::from_index(previous));
+            setter.end_set_parameter(param);
+        }
+
+        ui.add_sized(
+            egui::vec2(s(34.0), s(20.0)),
+            egui::Label::new(
+                egui::RichText::new(param.value().label())
+                    .strong()
+                    .size(s(6.0))
+                    .color(ui.visuals().text_color()),
+            ),
+        );
+
+        if ui.add_sized(button_size, egui::Button::new("›")).clicked() {
+            let next = (current_index + 1) % WAVEFORM_COUNT;
+            setter.begin_set_parameter(param);
+            setter.set_parameter(param, Waveform::from_index(next));
+            setter.end_set_parameter(param);
+        }
     });
 }
 
