@@ -32,10 +32,11 @@ struct EditorState {
     drag_mode: [u8; OSCILLATOR_COUNT],
     drag_active: [bool; OSCILLATOR_COUNT],
 
-    // 20 oscillator knobs, 12 modulation knobs, 3 global, 12 FX, 4 sampler.
-    knob_start_value: [f32; 50],
-    knob_start_pointer: [egui::Pos2; 50],
-    knob_active: [bool; 50],
+    // 20 oscillator knobs, 12 modulation knobs, 4 pulse-width controls,
+    // 3 global, 12 FX, and 4 sampler controls.
+    knob_start_value: [f32; 54],
+    knob_start_pointer: [egui::Pos2; 54],
+    knob_active: [bool; 54],
     skin_index: usize,
 }
 
@@ -47,9 +48,9 @@ impl Default for EditorState {
             drag_start_angle: [0.0; OSCILLATOR_COUNT],
             drag_mode: [0; OSCILLATOR_COUNT],
             drag_active: [false; OSCILLATOR_COUNT],
-            knob_start_value: [0.0; 50],
-            knob_start_pointer: [egui::Pos2::ZERO; 50],
-            knob_active: [false; 50],
+            knob_start_value: [0.0; 54],
+            knob_start_pointer: [egui::Pos2::ZERO; 54],
+            knob_active: [false; 54],
             skin_index: 0,
         }
     }
@@ -268,10 +269,11 @@ pub fn create_editor(
                                 let bounds = full_rect(column_x, row_y(index / 2));
                                 let (w, pw, l, p, d, ph, oct, src, rate, amount, dest) =
                                     oscillators[index];
-                                themed_scope(ui, skin_entry.palette_for(&format!("OSC{}", index + 1)), |ui| {
+                                let oscillator_skin = skin_entry.palette_for(&format!("OSC{}", index + 1));
+                                themed_scope(ui, oscillator_skin, |ui| {
                                     oscillator_section(
                                         ui, bounds, index, w, pw, l, p, d, ph, oct, src, rate,
-                                        amount, dest, params.as_ref(), setter, state,
+                                        amount, dest, params.as_ref(), &oscillator_skin, setter, state,
                                     );
                                 });
                             }
@@ -377,6 +379,7 @@ fn oscillator_section(
     mod_amount: &FloatParam,
     mod_destination: &EnumParam<ModDestination>,
     params: &HybridSynthParams,
+    screen_skin: &crate::ui_theme::SkinPalette,
     setter: &ParamSetter,
     state: &mut EditorState,
 ) {
@@ -385,17 +388,17 @@ fn oscillator_section(
     let blueprint = ModuleBlueprint::new(
         [
             Some(ControlSlot::Level),
-            Some(ControlSlot::Waveform),
+            None, None, None,
+            Some(ControlSlot::Phase),
             Some(ControlSlot::Pan),
             Some(ControlSlot::Detune),
-            Some(ControlSlot::Phase),
             Some(ControlSlot::Octave),
             Some(ControlSlot::ModSource),
             Some(ControlSlot::ModRate),
             Some(ControlSlot::ModAmount),
             Some(ControlSlot::ModDestination),
-            None, None, None, None, None,
-            None, None, None, None, None,
+            Some(ControlSlot::PulseWidth),
+            None, None, None, None, None, None, None,
         ],
         [
             LowerBay::EnvelopeOne,
@@ -436,8 +439,21 @@ fn oscillator_section(
     );
 
     let base = index * 4;
+    let waveform_screen_bounds = geometry
+        .upper_cell(GridCell { row: 0, column: 1 })
+        .expect("waveform screen start")
+        .union(
+            geometry
+                .upper_cell(GridCell { row: 0, column: 3 })
+                .expect("waveform screen end"),
+        );
 
     for cell_index in 0..UPPER_CELL_COUNT {
+        // OSC1's three-cell waveform screen replaces cells 2, 3 and 4.
+        if (1..=3).contains(&cell_index) {
+            continue;
+        }
+
         let cell = GridCell::from_index(cell_index).expect("valid blueprint cell");
         let rect = geometry.upper_cell(cell).expect("valid upper cell");
         let slot = blueprint.control_at(cell);
@@ -544,6 +560,25 @@ fn oscillator_section(
                 }
             });
         }
+    }
+
+    // Render the OSC1 waveform display after the surrounding grid cells.
+    if index == 0 {
+        oscillator_waveform_screen(
+            ui,
+            waveform_screen_bounds,
+            waveform,
+            pulse_width,
+            phase,
+            octave,
+            detune,
+            mod_source,
+            mod_rate,
+            mod_amount,
+            mod_destination,
+            setter,
+            screen_skin,
+        );
     }
 
     // The lower bays are reserved now. Their functional ADSR/EQ widgets will
@@ -2336,6 +2371,203 @@ fn float_knob(
                 .color(ui.visuals().text_color()),
         );
     });
+}
+
+
+fn oscillator_waveform_screen(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    waveform: &EnumParam<Waveform>,
+    pulse_width: &FloatParam,
+    phase: &FloatParam,
+    octave: &FloatParam,
+    detune: &FloatParam,
+    mod_source: &FloatParam,
+    mod_rate: &FloatParam,
+    mod_amount: &FloatParam,
+    mod_destination: &EnumParam<ModDestination>,
+    setter: &ParamSetter,
+    skin: &crate::ui_theme::SkinPalette,
+) {
+    // Match the recessed display treatment used by Xplorer and Sampler.
+    let painter = ui.painter();
+    painter.rect_filled(bounds, s(3.0), skin.screen_bezel);
+    painter.rect_stroke(
+        bounds,
+        s(3.0),
+        egui::Stroke::new(s(1.0), skin.knob_edge),
+        egui::StrokeKind::Inside,
+    );
+
+    let screen = bounds.shrink(s(4.0));
+    painter.rect_filled(screen, s(1.5), skin.screen);
+    painter.rect_stroke(
+        screen,
+        s(1.5),
+        egui::Stroke::new(s(0.8), skin.screen_ink),
+        egui::StrokeKind::Inside,
+    );
+    painter.line_segment(
+        [screen.left_top(), screen.right_top()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.line_segment(
+        [screen.left_top(), screen.left_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_ink),
+    );
+    painter.line_segment(
+        [screen.left_bottom(), screen.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+    painter.line_segment(
+        [screen.right_top(), screen.right_bottom()],
+        egui::Stroke::new(s(1.0), skin.screen_highlight),
+    );
+
+    let current = waveform.value();
+    let title_rect = egui::Rect::from_min_size(
+        egui::pos2(screen.left() + s(20.0), screen.top() + s(1.0)),
+        egui::vec2((screen.width() - s(40.0)).max(0.0), s(10.0)),
+    );
+    painter.text(
+        title_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        current.label().to_ascii_uppercase(),
+        egui::FontId::monospace(s(7.0)),
+        skin.screen_ink,
+    );
+
+    let button_size = egui::vec2(s(15.0), s(20.0));
+    let previous_rect = egui::Rect::from_center_size(
+        egui::pos2(screen.left() + s(10.0), screen.center().y + s(3.0)),
+        button_size,
+    );
+    let next_rect = egui::Rect::from_center_size(
+        egui::pos2(screen.right() - s(10.0), screen.center().y + s(3.0)),
+        button_size,
+    );
+    let button_fill = skin.screen_bezel;
+    let button_stroke = egui::Stroke::new(s(0.7), skin.screen_highlight);
+
+    let previous = ui.put(
+        previous_rect,
+        egui::Button::new(
+            egui::RichText::new("‹").size(s(13.0)).color(skin.screen_highlight),
+        )
+        .fill(button_fill)
+        .stroke(button_stroke),
+    );
+    if previous.clicked() {
+        let next_index = (current.to_index() + WAVEFORM_COUNT - 1) % WAVEFORM_COUNT;
+        setter.begin_set_parameter(waveform);
+        setter.set_parameter(waveform, Waveform::from_index(next_index));
+        setter.end_set_parameter(waveform);
+    }
+    previous.on_hover_text("Previous waveform");
+
+    let next = ui.put(
+        next_rect,
+        egui::Button::new(
+            egui::RichText::new("›").size(s(13.0)).color(skin.screen_highlight),
+        )
+        .fill(button_fill)
+        .stroke(button_stroke),
+    );
+    if next.clicked() {
+        let next_index = (current.to_index() + 1) % WAVEFORM_COUNT;
+        setter.begin_set_parameter(waveform);
+        setter.set_parameter(waveform, Waveform::from_index(next_index));
+        setter.end_set_parameter(waveform);
+    }
+    next.on_hover_text("Next waveform");
+
+    // A deterministic 250 ms modulation snapshot keeps this display static.
+    // The same DSP equations are used as the audio renderer for the selected
+    // modulation destination, without querying or touching the audio thread.
+    let modulation_phase = (mod_rate.value().clamp(0.05, 20.0) * 0.25).rem_euclid(1.0);
+    let modulation = crate::modulator::signal(modulation_phase, mod_source.value());
+    let amount = mod_amount.value().clamp(0.0, 1.0);
+    let destination = mod_destination.value();
+
+    let frequency_modulation = if destination == ModDestination::Frequency {
+        2.0_f32.powf(modulation * amount * 2.0)
+    } else {
+        1.0
+    };
+    let reference_frequency = 261.625565_f32
+        * 2.0_f32.powf(detune.value() / 1200.0)
+        * 2.0_f32.powf(octave.value())
+        * frequency_modulation;
+    let sample_rate = 48_000.0_f32;
+    let knee = sample_rate * 0.30;
+    let ceiling = sample_rate * 0.45;
+    let limited_frequency = if reference_frequency <= knee {
+        reference_frequency.max(0.0)
+    } else {
+        knee + (ceiling - knee)
+            * ((reference_frequency - knee) / (ceiling - knee)).tanh()
+    };
+    let phase_increment = limited_frequency / sample_rate;
+
+    let phase_modulation = if destination == ModDestination::Phase {
+        modulation * amount * 0.5
+    } else {
+        0.0
+    };
+    let amplitude_modulation = if destination == ModDestination::Amplitude {
+        (1.0 + modulation * amount).clamp(0.0, 2.0)
+    } else {
+        1.0
+    };
+
+    let plot = egui::Rect::from_min_max(
+        egui::pos2(previous_rect.right() + s(3.0), screen.top() + s(14.0)),
+        egui::pos2(next_rect.left() - s(3.0), screen.bottom() - s(5.0)),
+    );
+
+    painter.line_segment(
+        [egui::pos2(plot.left(), plot.center().y), egui::pos2(plot.right(), plot.center().y)],
+        egui::Stroke::new(s(0.45), skin.screen_ink.linear_multiply(0.45)),
+    );
+    for fraction in [0.25_f32, 0.5, 0.75] {
+        let x = egui::lerp(plot.left()..=plot.right(), fraction);
+        painter.line_segment(
+            [egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())],
+            egui::Stroke::new(s(0.35), skin.screen_ink.linear_multiply(0.25)),
+        );
+    }
+
+    let mut points = Vec::with_capacity(97);
+    for sample_index in 0..=96 {
+        let cycle_phase = sample_index as f32 / 96.0;
+        let playback_phase = (
+            cycle_phase
+                + phase.value() / 360.0
+                + phase_modulation
+        ).rem_euclid(1.0);
+        let mut value = current.sample(
+            playback_phase,
+            phase_increment,
+            (pulse_width.value() / 100.0).clamp(0.05, 0.95),
+        );
+
+        if destination == ModDestination::WaveShape {
+            value = (
+                value + modulation * amount * (1.0 - value.abs())
+            )
+            .clamp(-1.0, 1.0);
+        }
+
+        value *= amplitude_modulation;
+        let x = egui::lerp(plot.left()..=plot.right(), cycle_phase);
+        let y = egui::lerp(plot.bottom()..=plot.top(), (value.clamp(-1.0, 1.0) + 1.0) * 0.5);
+        points.push(egui::pos2(x, y));
+    }
+
+    painter.add(egui::Shape::line(
+        points,
+        egui::Stroke::new(s(1.25), skin.screen_highlight),
+    ));
 }
 
 fn waveform_cycle_selector(
