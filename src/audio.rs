@@ -22,6 +22,11 @@ fn soft_limit_frequency(frequency: f32, sample_rate: f32) -> f32 {
     }
 }
 
+fn envelope_cutoff(maximum_hz: f32, envelope: f32) -> f32 {
+    let maximum = maximum_hz.max(20.0);
+    20.0 * (maximum / 20.0).powf(envelope.clamp(0.0, 1.0))
+}
+
 pub(crate) struct VoiceSources {
     pub(crate) oscillators: [(f32, f32); OSCILLATOR_COUNT],
     pub(crate) sampler: (f32, f32),
@@ -152,8 +157,7 @@ pub(crate) fn next_voice_sample(
         let envelope_targets_cutoff =
             filter_env_enabled[index] && filter_env_target_cutoff[index];
         let cutoff = if envelope_targets_cutoff {
-            let maximum = filter_cutoffs[index].max(20.0);
-            20.0 * (maximum / 20.0).powf(filter_envelope)
+            envelope_cutoff(filter_cutoffs[index], filter_envelope)
         } else {
             filter_cutoffs[index]
         };
@@ -290,4 +294,21 @@ pub(crate) fn next_voice_sample(
     sampler.1 *= envelope_gain;
 
     VoiceSources { oscillators, sampler }
+}
+
+#[cfg(test)]
+mod filter_envelope_mapping_tests {
+    use super::envelope_cutoff;
+
+    #[test]
+    fn exponential_cutoff_mapping_hits_both_endpoints() {
+        assert!((envelope_cutoff(12_000.0, 0.0) - 20.0).abs() < 0.001);
+        assert!((envelope_cutoff(12_000.0, 1.0) - 12_000.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn exponential_cutoff_midpoint_is_geometric() {
+        let midpoint = envelope_cutoff(20_000.0, 0.5);
+        assert!((midpoint - (20.0_f32 * 20_000.0).sqrt()).abs() < 0.1);
+    }
 }
