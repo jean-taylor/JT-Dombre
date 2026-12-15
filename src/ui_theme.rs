@@ -167,8 +167,15 @@ fn parse_skin(path:&Path,folder:&str,source:&str)->Option<LoadedSkin>{
     for section in MODULE_SECTIONS {
         module_palettes.insert(section.to_ascii_lowercase(),palette_from_section(&m,section,palette));
     }
-    let font_family=match value(&m,"Skin","Font").unwrap_or("Proportional").to_ascii_lowercase().as_str(){
-        "monospace"=>FontFamily::Monospace,_=>FontFamily::Proportional,
+    // Font is a global skin property. nil, missing, or unknown values use Proportional.
+    let font_family=match value(&m,"Skin","Font").unwrap_or("nil").trim().to_ascii_lowercase().as_str(){
+        "monospace"=>FontFamily::Monospace,
+        "roboto"=>FontFamily::Name(std::sync::Arc::from("Roboto")),
+        "oswald"=>FontFamily::Name(std::sync::Arc::from("Oswald")),
+        "orbitron"=>FontFamily::Name(std::sync::Arc::from("Orbitron")),
+        "rajdhani"=>FontFamily::Name(std::sync::Arc::from("Rajdhani")),
+        "ibmplexmono" | "ibm plex mono"=>FontFamily::Name(std::sync::Arc::from("IBM Plex Mono")),
+        _=>FontFamily::Proportional,
     };
     Some(LoadedSkin{name,palette,font_family,module_palettes})
 }
