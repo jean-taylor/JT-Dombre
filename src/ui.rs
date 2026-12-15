@@ -1006,7 +1006,7 @@ fn global_section(
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
                         *label,
-                        egui::FontId::proportional(s(8.0)),
+                        skin_header_font_id(ui, s(8.0)),
                         ui.visuals().text_color(),
                     );
         }
@@ -1158,7 +1158,7 @@ fn saturation_section(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             *label,
-            egui::FontId::proportional(s(8.0)),
+            skin_header_font_id(ui, s(8.0)),
             ui.visuals().text_color(),
         );
     }
@@ -1203,6 +1203,7 @@ where
                 egui::RichText::new(title)
                     .strong()
                     .size(s(11.0))
+                    .font(skin_header_font_id(header_ui, s(11.0)))
                     .color(header_ui.visuals().text_color()),
             );
             header_ui.with_layout(
@@ -1305,7 +1306,7 @@ where
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
                         *label,
-                        egui::FontId::proportional(s(8.0)),
+                        skin_header_font_id(ui, s(8.0)),
                         ui.visuals().text_color(),
                     );
         }
@@ -1471,7 +1472,7 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, params: &HybridSynt
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
                         *label,
-                        egui::FontId::proportional(s(8.0)),
+                        skin_header_font_id(ui, s(8.0)),
                         ui.visuals().text_color(),
                     );
         }
@@ -1507,7 +1508,7 @@ fn explorer_module(
         header_rect.left_center(),
         egui::Align2::LEFT_CENTER,
         "XPLORER",
-        egui::FontId::proportional(s(11.0)),
+        skin_header_font_id(ui, s(11.0)),
         ui.visuals().text_color(),
     );
 
@@ -1629,7 +1630,7 @@ fn monitoring_module(ui: &mut egui::Ui, bounds: egui::Rect, title: &str) {
         header.left_center(),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::proportional(s(11.0)),
+        skin_header_font_id(ui, s(11.0)),
         ui.visuals().text_color(),
     );
 
@@ -2259,7 +2260,7 @@ fn sampler_module(
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
                         *label,
-                        egui::FontId::proportional(s(8.0)),
+                        skin_header_font_id(ui, s(8.0)),
                         ui.visuals().text_color(),
                     );
         }
