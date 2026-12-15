@@ -6,6 +6,7 @@ use arc_swap::ArcSwapOption;
 mod audio;
 mod eq;
 mod fx;
+mod filter;
 mod oscillator;
 mod modulator;
 mod parameters;
@@ -18,6 +19,7 @@ mod voice;
 
 use eq::FourBandEq;
 use fx::Effects;
+use filter::{FilterMode, SvfCoefficients};
 use parameters::HybridSynthParams;
 use sampler::{SampleData, SamplerTask};
 use voice::Voice;
@@ -248,6 +250,33 @@ impl Plugin for HybridSynth {
                 self.params.osc4_pulse_width.smoothed.next(),
             ];
 
+            // Filter coefficients are shared for this output sample, while
+            // each voice keeps its own independent four-filter state array.
+            let filter_enabled = [
+                self.params.osc1_filter_enabled.value(),
+                self.params.osc2_filter_enabled.value(),
+                self.params.osc3_filter_enabled.value(),
+                self.params.osc4_filter_enabled.value(),
+            ];
+            let filter_modes = [
+                self.params.osc1_filter_mode.value(),
+                self.params.osc2_filter_mode.value(),
+                self.params.osc3_filter_mode.value(),
+                self.params.osc4_filter_mode.value(),
+            ];
+            let filter_coefficients = [
+                SvfCoefficients::new(self.sample_rate, self.params.osc1_filter_cutoff.smoothed.next(), self.params.osc1_filter_resonance.smoothed.next()),
+                SvfCoefficients::new(self.sample_rate, self.params.osc2_filter_cutoff.smoothed.next(), self.params.osc2_filter_resonance.smoothed.next()),
+                SvfCoefficients::new(self.sample_rate, self.params.osc3_filter_cutoff.smoothed.next(), self.params.osc3_filter_resonance.smoothed.next()),
+                SvfCoefficients::new(self.sample_rate, self.params.osc4_filter_cutoff.smoothed.next(), self.params.osc4_filter_resonance.smoothed.next()),
+            ];
+            let filter_mixes = [
+                self.params.osc1_filter_mix.smoothed.next() * 0.01,
+                self.params.osc2_filter_mix.smoothed.next() * 0.01,
+                self.params.osc3_filter_mix.smoothed.next() * 0.01,
+                self.params.osc4_filter_mix.smoothed.next() * 0.01,
+            ];
+
             let levels = [
                 self.params.osc1_level.smoothed.next(),
                 self.params.osc2_level.smoothed.next(),
@@ -327,6 +356,10 @@ impl Plugin for HybridSynth {
                         waveforms,
                         oscillator_enabled,
                         pulse_widths,
+                        filter_enabled,
+                        filter_modes,
+                        filter_coefficients,
+                        filter_mixes,
                         levels,
                         pans,
                         detunes,
