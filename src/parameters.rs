@@ -148,6 +148,16 @@ pub struct HybridSynthParams {
     #[id = "osc4_waveform"]
     pub osc4_waveform: EnumParam<Waveform>,
 
+    // Independent pulse-width controls (used by the Pulse waveform).
+    #[id = "osc1_pulse_width"]
+    pub osc1_pulse_width: FloatParam,
+    #[id = "osc2_pulse_width"]
+    pub osc2_pulse_width: FloatParam,
+    #[id = "osc3_pulse_width"]
+    pub osc3_pulse_width: FloatParam,
+    #[id = "osc4_pulse_width"]
+    pub osc4_pulse_width: FloatParam,
+
     // Oscillator levels
     #[id = "osc1_level"]
     pub osc1_level: FloatParam,
@@ -468,6 +478,11 @@ impl Default for HybridSynthParams {
                 "OSC 4 Waveform",
                 Waveform::Saw,
             ),
+
+            osc1_pulse_width: FloatParam::new("OSC 1 Pulse Width", 50.0, FloatRange::Linear { min: 5.0, max: 95.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc2_pulse_width: FloatParam::new("OSC 2 Pulse Width", 50.0, FloatRange::Linear { min: 5.0, max: 95.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc3_pulse_width: FloatParam::new("OSC 3 Pulse Width", 50.0, FloatRange::Linear { min: 5.0, max: 95.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc4_pulse_width: FloatParam::new("OSC 4 Pulse Width", 50.0, FloatRange::Linear { min: 5.0, max: 95.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
 
             // Levels
             osc1_level: FloatParam::new(
