@@ -15,6 +15,7 @@ use crate::ui_layout::{
 };
 use crate::OSCILLATOR_COUNT;
 
+// Skin changes affect presentation only; Previous/Next navigation keeps the rack intact.
 const UI_SCALE: f32 = 0.75;
 
 fn s(value: f32) -> f32 {
