@@ -2679,7 +2679,7 @@ fn filter_controls_cell(
     let enabled = enabled_param.value();
     let mode = mode_param.value();
 
-    let gap = s(1.5);
+    let gap = s(0.5);
     let half_height = (bounds.height() - gap) * 0.5;
     let enabled_rect = egui::Rect::from_min_size(
         bounds.min,
@@ -2725,7 +2725,7 @@ fn sampler_switch_value(
     rect: egui::Rect,
     label: &str,
     value: &str,
-    active: bool,
+    latched_active: bool,
     id: impl std::hash::Hash,
 ) -> bool {
     let response = ui.interact(
@@ -2734,24 +2734,28 @@ fn sampler_switch_value(
         egui::Sense::click(),
     );
     let painter = ui.painter();
+    // A latched switch follows its parameter. Momentary switches only light
+    // while the pointer is held down, so TYPE never inherits FILTER's state.
+    let visual_active = latched_active || response.is_pointer_button_down_on();
 
     painter.text(
-        egui::pos2(rect.center().x, rect.top() + s(4.0)),
+        egui::pos2(rect.center().x, rect.top() + s(8.0)),
         egui::Align2::CENTER_CENTER,
         label,
-        egui::FontId::proportional(s(6.5)),
+        egui::FontId::proportional(s(7.0)),
         ui.visuals().text_color(),
     );
 
+    // Match the Sampler Phase Invert hardware switch dimensions and placement.
     let switch_size = egui::vec2(
         s(39.0).min(rect.width() - s(8.0)),
-        s(11.0).min((rect.height() - s(8.0)).max(s(7.0))),
+        s(15.0),
     );
     let switch_rect = egui::Rect::from_center_size(
-        egui::pos2(rect.center().x, rect.bottom() - switch_size.y * 0.5 - s(1.0)),
+        egui::pos2(rect.center().x, rect.center().y + s(6.0)),
         switch_size,
     );
-    let fill = if active {
+    let fill = if visual_active {
         ui.visuals().selection.bg_fill
     } else {
         ui.visuals().widgets.inactive.bg_fill
@@ -2776,8 +2780,8 @@ fn sampler_switch_value(
         switch_rect.center(),
         egui::Align2::CENTER_CENTER,
         value,
-        egui::FontId::monospace(s(6.5)),
-        if active {
+        egui::FontId::monospace(s(7.0)),
+        if visual_active {
             ui.visuals().widgets.active.fg_stroke.color
         } else {
             ui.visuals().text_color()
