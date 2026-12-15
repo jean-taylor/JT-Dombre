@@ -3,6 +3,7 @@ use nih_plug::prelude::*;
 use nih_plug_egui::EguiState;
 use std::sync::Arc;
 
+use crate::filter::FilterMode;
 use crate::oscillator::Waveform;
 use crate::modulator::ModDestination;
 use crate::{DEFAULT_ATTACK_MS, DEFAULT_RELEASE_MS};
@@ -144,6 +145,48 @@ pub struct HybridSynthParams {
     pub osc3_enabled: BoolParam,
     #[id = "osc4_enabled"]
     pub osc4_enabled: BoolParam,
+
+    // Independent per-oscillator filter controls.
+    #[id = "osc1_filter_enabled"]
+    pub osc1_filter_enabled: BoolParam,
+    #[id = "osc1_filter_mode"]
+    pub osc1_filter_mode: EnumParam<FilterMode>,
+    #[id = "osc1_filter_cutoff"]
+    pub osc1_filter_cutoff: FloatParam,
+    #[id = "osc1_filter_resonance"]
+    pub osc1_filter_resonance: FloatParam,
+    #[id = "osc1_filter_mix"]
+    pub osc1_filter_mix: FloatParam,
+    #[id = "osc2_filter_enabled"]
+    pub osc2_filter_enabled: BoolParam,
+    #[id = "osc2_filter_mode"]
+    pub osc2_filter_mode: EnumParam<FilterMode>,
+    #[id = "osc2_filter_cutoff"]
+    pub osc2_filter_cutoff: FloatParam,
+    #[id = "osc2_filter_resonance"]
+    pub osc2_filter_resonance: FloatParam,
+    #[id = "osc2_filter_mix"]
+    pub osc2_filter_mix: FloatParam,
+    #[id = "osc3_filter_enabled"]
+    pub osc3_filter_enabled: BoolParam,
+    #[id = "osc3_filter_mode"]
+    pub osc3_filter_mode: EnumParam<FilterMode>,
+    #[id = "osc3_filter_cutoff"]
+    pub osc3_filter_cutoff: FloatParam,
+    #[id = "osc3_filter_resonance"]
+    pub osc3_filter_resonance: FloatParam,
+    #[id = "osc3_filter_mix"]
+    pub osc3_filter_mix: FloatParam,
+    #[id = "osc4_filter_enabled"]
+    pub osc4_filter_enabled: BoolParam,
+    #[id = "osc4_filter_mode"]
+    pub osc4_filter_mode: EnumParam<FilterMode>,
+    #[id = "osc4_filter_cutoff"]
+    pub osc4_filter_cutoff: FloatParam,
+    #[id = "osc4_filter_resonance"]
+    pub osc4_filter_resonance: FloatParam,
+    #[id = "osc4_filter_mix"]
+    pub osc4_filter_mix: FloatParam,
 
     // Oscillator waveforms
     #[id = "waveform"]
@@ -473,6 +516,32 @@ impl Default for HybridSynthParams {
             osc2_enabled: BoolParam::new("OSC 2 On", true),
             osc3_enabled: BoolParam::new("OSC 3 On", true),
             osc4_enabled: BoolParam::new("OSC 4 On", true),
+
+            // Filters start bypassed to preserve the existing A20 sound by default.
+            // Their wet/dry amount is ready at 100% when the user enables them.
+            osc1_filter_enabled: BoolParam::new("OSC 1 Filter On", false),
+            osc1_filter_mode: EnumParam::new("OSC 1 Filter Type", FilterMode::LowPass),
+            osc1_filter_cutoff: FloatParam::new("OSC 1 Filter Cutoff", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc1_filter_resonance: FloatParam::new("OSC 1 Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
+            osc1_filter_mix: FloatParam::new("OSC 1 Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+
+            osc2_filter_enabled: BoolParam::new("OSC 2 Filter On", false),
+            osc2_filter_mode: EnumParam::new("OSC 2 Filter Type", FilterMode::LowPass),
+            osc2_filter_cutoff: FloatParam::new("OSC 2 Filter Cutoff", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc2_filter_resonance: FloatParam::new("OSC 2 Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
+            osc2_filter_mix: FloatParam::new("OSC 2 Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+
+            osc3_filter_enabled: BoolParam::new("OSC 3 Filter On", false),
+            osc3_filter_mode: EnumParam::new("OSC 3 Filter Type", FilterMode::LowPass),
+            osc3_filter_cutoff: FloatParam::new("OSC 3 Filter Cutoff", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc3_filter_resonance: FloatParam::new("OSC 3 Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
+            osc3_filter_mix: FloatParam::new("OSC 3 Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+
+            osc4_filter_enabled: BoolParam::new("OSC 4 Filter On", false),
+            osc4_filter_mode: EnumParam::new("OSC 4 Filter Type", FilterMode::LowPass),
+            osc4_filter_cutoff: FloatParam::new("OSC 4 Filter Cutoff", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            osc4_filter_resonance: FloatParam::new("OSC 4 Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
+            osc4_filter_mix: FloatParam::new("OSC 4 Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
