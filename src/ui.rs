@@ -624,8 +624,8 @@ fn oscillator_section(
             screen_skin,
         );
 
-    // The lower bays are reserved now. Their functional ADSR/EQ widgets will
-    // be installed later without changing these three bay coordinates.
+    // The center bay now hosts the filter ADSR; the right-hand EQ bay keeps
+    // its original position and renderer.
     for zone in 0..3 {
         if let Some(rect) = geometry.lower_zone(zone) {
             ui.painter().rect_filled(
@@ -642,7 +642,7 @@ fn oscillator_section(
 
             let label = match blueprint.lower_at(zone) {
                 Some(LowerBay::EnvelopeOne) => "ADSR 1",
-                Some(LowerBay::EnvelopeTwo) => "ADSR 2",
+                Some(LowerBay::FilterAdsr) => "FILTER ADSR",
                 Some(LowerBay::FourBandEq) => "4-BAND EQ",
                 Some(LowerBay::VerticalControls) => "CONTROLS",
                 Some(LowerBay::Reserved) | None => "RESERVED",
