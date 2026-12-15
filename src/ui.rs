@@ -4,7 +4,7 @@ use nih_plug_egui::{create_egui_editor, egui};
 use std::sync::Arc;
 use arc_swap::ArcSwapOption;
 
-use crate::oscillator::Waveform;
+use crate::oscillator::{Waveform, WAVEFORM_COUNT};
 use crate::modulator::ModDestination;
 use crate::parameters::HybridSynthParams;
 use crate::sampler::{SampleData, SamplerTask};
@@ -164,6 +164,7 @@ pub fn create_editor(
                     let oscillators = [
                         (
                             &params.osc1_waveform,
+                            &params.osc1_pulse_width,
                             &params.osc1_level,
                             &params.osc1_pan,
                             &params.osc1_detune,
@@ -176,6 +177,7 @@ pub fn create_editor(
                         ),
                         (
                             &params.osc2_waveform,
+                            &params.osc2_pulse_width,
                             &params.osc2_level,
                             &params.osc2_pan,
                             &params.osc2_detune,
@@ -188,6 +190,7 @@ pub fn create_editor(
                         ),
                         (
                             &params.osc3_waveform,
+                            &params.osc3_pulse_width,
                             &params.osc3_level,
                             &params.osc3_pan,
                             &params.osc3_detune,
@@ -200,6 +203,7 @@ pub fn create_editor(
                         ),
                         (
                             &params.osc4_waveform,
+                            &params.osc4_pulse_width,
                             &params.osc4_level,
                             &params.osc4_pan,
                             &params.osc4_detune,
@@ -262,11 +266,11 @@ pub fn create_editor(
                             for index in 0..OSCILLATOR_COUNT {
                                 let column_x = if index % 2 == 0 { left_x } else { right_x };
                                 let bounds = full_rect(column_x, row_y(index / 2));
-                                let (w, l, p, d, ph, oct, src, rate, amount, dest) =
+                                let (w, pw, l, p, d, ph, oct, src, rate, amount, dest) =
                                     oscillators[index];
                                 themed_scope(ui, skin_entry.palette_for(&format!("OSC{}", index + 1)), |ui| {
                                     oscillator_section(
-                                        ui, bounds, index, w, l, p, d, ph, oct, src, rate,
+                                        ui, bounds, index, w, pw, l, p, d, ph, oct, src, rate,
                                         amount, dest, params.as_ref(), setter, state,
                                     );
                                 });
@@ -362,6 +366,7 @@ fn oscillator_section(
     bounds: egui::Rect,
     index: usize,
     waveform: &EnumParam<Waveform>,
+    pulse_width: &FloatParam,
     level: &FloatParam,
     pan: &FloatParam,
     detune: &FloatParam,
