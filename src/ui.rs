@@ -65,7 +65,29 @@ pub fn create_editor(
     create_egui_editor(
         params.editor_state.clone(),
         EditorState::default(),
-        |_, _| {},
+        |egui_ctx, _| {
+            // Register bundled fonts once when the editor opens. Font bytes are
+            // decoded by build.rs and embedded in the plugin binary.
+            let mut definitions = egui::FontDefinitions::default();
+            let bundled = [
+                ("Roboto", include_bytes!(concat!(env!("OUT_DIR"), "/roboto.ttf")).as_slice()),
+                ("Oswald", include_bytes!(concat!(env!("OUT_DIR"), "/oswald.ttf")).as_slice()),
+                ("Orbitron", include_bytes!(concat!(env!("OUT_DIR"), "/orbitron.ttf")).as_slice()),
+                ("Rajdhani", include_bytes!(concat!(env!("OUT_DIR"), "/rajdhani.ttf")).as_slice()),
+                ("IBM Plex Mono", include_bytes!(concat!(env!("OUT_DIR"), "/ibm-plex-mono.ttf")).as_slice()),
+            ];
+            for (name, bytes) in bundled {
+                definitions.font_data.insert(
+                    name.to_string(),
+                    Arc::new(egui::FontData::from_static(bytes)),
+                );
+                definitions.families.insert(
+                    egui::FontFamily::Name(Arc::from(name)),
+                    vec![name.to_string()],
+                );
+            }
+            egui_ctx.set_fonts(definitions);
+        },
         move |egui_ctx, setter, state| {
             // Skin selection changes only egui appearance. The module
             // renderers, geometry, controls and parameter bindings stay intact.
