@@ -45,7 +45,6 @@ pub(crate) fn next_voice_sample(
     filter_env_attacks: [f32; OSCILLATOR_COUNT],
     filter_env_decays: [f32; OSCILLATOR_COUNT],
     filter_env_sustains: [f32; OSCILLATOR_COUNT],
-    filter_env_releases: [f32; OSCILLATOR_COUNT],
     levels: [f32; OSCILLATOR_COUNT],
     pans: [f32; OSCILLATOR_COUNT],
     detunes: [f32; OSCILLATOR_COUNT],
