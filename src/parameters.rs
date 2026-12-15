@@ -135,6 +135,16 @@ pub struct HybridSynthParams {
     #[id = "sampler_octave"]
     pub sampler_octave: FloatParam,
 
+    // Independent oscillator enable switches.
+    #[id = "osc1_enabled"]
+    pub osc1_enabled: BoolParam,
+    #[id = "osc2_enabled"]
+    pub osc2_enabled: BoolParam,
+    #[id = "osc3_enabled"]
+    pub osc3_enabled: BoolParam,
+    #[id = "osc4_enabled"]
+    pub osc4_enabled: BoolParam,
+
     // Oscillator waveforms
     #[id = "waveform"]
     pub osc1_waveform: EnumParam<Waveform>,
@@ -457,6 +467,12 @@ impl Default for HybridSynthParams {
             )
             .with_step_size(1.0)
             .with_unit(" oct"),
+
+            // Oscillator enable switches (all enabled by default).
+            osc1_enabled: BoolParam::new("OSC 1 On", true),
+            osc2_enabled: BoolParam::new("OSC 2 On", true),
+            osc3_enabled: BoolParam::new("OSC 3 On", true),
+            osc4_enabled: BoolParam::new("OSC 4 On", true),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
