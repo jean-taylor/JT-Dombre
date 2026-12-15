@@ -595,7 +595,7 @@ fn oscillator_section(
                         "PULSE WIDTH", 5.0, 95.0, 50.0, "%",
                         "5  50  95", 1.0,
                     ),
-                    ControlSlot::FilterControls => filter_controls_cell(cell_ui, filter_enabled, filter_mode, setter),
+                    ControlSlot::FilterControls => filter_controls_cell(cell_ui, filter_enabled, filter_mode, setter, index),
                     ControlSlot::FilterCutoff => float_knob(
                         cell_ui, filter_cutoff, setter, state, 54 + index * 3,
                         "FREQUENCY", 20.0, 20_000.0, 12_000.0,
@@ -2663,64 +2663,125 @@ fn oscillator_waveform_screen(
 }
 
 
+/// Draws the filter controls using the same recessed hardware-switch design
+/// as the Sampler's Phase Invert control, scaled to fit two stacked switches.
 fn filter_controls_cell(
     ui: &mut egui::Ui,
     enabled_param: &BoolParam,
     mode_param: &EnumParam<FilterMode>,
     setter: &ParamSetter,
+    oscillator_index: usize,
 ) {
+    let bounds = ui.available_rect_before_wrap();
     let enabled = enabled_param.value();
     let mode = mode_param.value();
-    let mode_index = mode.to_index();
-    let button_fill = ui.visuals().widgets.inactive.bg_fill;
-    let button_stroke = ui.visuals().widgets.inactive.bg_stroke;
-    let button_ink = ui.visuals().widgets.inactive.fg_stroke.color;
 
-    ui.vertical_centered(|ui| {
-        ui.label(
-            egui::RichText::new("FILTER")
-                .strong()
-                .size(s(7.0))
-                .color(ui.visuals().text_color()),
-        );
+    let gap = s(1.5);
+    let half_height = (bounds.height() - gap) * 0.5;
+    let enabled_rect = egui::Rect::from_min_size(
+        bounds.min,
+        egui::vec2(bounds.width(), half_height),
+    );
+    let type_rect = egui::Rect::from_min_size(
+        egui::pos2(bounds.left(), enabled_rect.bottom() + gap),
+        egui::vec2(bounds.width(), half_height),
+    );
 
-        // Both buttons use the active skin's button palette and have a
-        // small breathing gap so they remain visually distinct.
-        if ui.add_sized(
-            egui::vec2(s(38.0), s(17.0)),
-            egui::Button::new(
-                egui::RichText::new(if enabled { "ON" } else { "OFF" })
-                    .strong()
-                    .size(s(6.5))
-                    .color(button_ink),
-            )
-            .fill(button_fill)
-            .stroke(button_stroke),
-        ).clicked() {
-            setter.begin_set_parameter(enabled_param);
-            setter.set_parameter(enabled_param, !enabled);
-            setter.end_set_parameter(enabled_param);
-        }
+    if sampler_switch_value(
+        ui,
+        enabled_rect,
+        "FILTER",
+        if enabled { "ON" } else { "OFF" },
+        enabled,
+        ("osc-filter-enable", oscillator_index),
+    ) {
+        setter.begin_set_parameter(enabled_param);
+        setter.set_parameter(enabled_param, !enabled);
+        setter.end_set_parameter(enabled_param);
+    }
 
-        ui.add_space(s(2.0));
+    if sampler_switch_value(
+        ui,
+        type_rect,
+        "TYPE",
+        mode.label(),
+        enabled,
+        ("osc-filter-type", oscillator_index),
+    ) {
+        let next = (mode.to_index() + 1) % FILTER_MODE_COUNT;
+        setter.begin_set_parameter(mode_param);
+        setter.set_parameter(mode_param, FilterMode::from_index(next));
+        setter.end_set_parameter(mode_param);
+    }
+}
 
-        if ui.add_sized(
-            egui::vec2(s(44.0), s(17.0)),
-            egui::Button::new(
-                egui::RichText::new(format!("‹ {} ›", mode.label()))
-                    .strong()
-                    .size(s(6.0))
-                    .color(button_ink),
-            )
-            .fill(button_fill)
-            .stroke(button_stroke),
-        ).on_hover_text("Click to cycle filter type").clicked() {
-            let next = (mode_index + 1) % FILTER_MODE_COUNT;
-            setter.begin_set_parameter(mode_param);
-            setter.set_parameter(mode_param, FilterMode::from_index(next));
-            setter.end_set_parameter(mode_param);
-        }
-    });
+/// Value-bearing version of the Sampler's hardware switch. The sampler uses
+/// the same drawing helper with ON/OFF as its value.
+fn sampler_switch_value(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    label: &str,
+    value: &str,
+    active: bool,
+    id: impl std::hash::Hash,
+) -> bool {
+    let response = ui.interact(
+        rect,
+        ui.make_persistent_id(id),
+        egui::Sense::click(),
+    );
+    let painter = ui.painter();
+
+    painter.text(
+        egui::pos2(rect.center().x, rect.top() + s(4.0)),
+        egui::Align2::CENTER_CENTER,
+        label,
+        egui::FontId::proportional(s(6.5)),
+        ui.visuals().text_color(),
+    );
+
+    let switch_size = egui::vec2(
+        s(39.0).min(rect.width() - s(8.0)),
+        s(11.0).min((rect.height() - s(8.0)).max(s(7.0))),
+    );
+    let switch_rect = egui::Rect::from_center_size(
+        egui::pos2(rect.center().x, rect.bottom() - switch_size.y * 0.5 - s(1.0)),
+        switch_size,
+    );
+    let fill = if active {
+        ui.visuals().selection.bg_fill
+    } else {
+        ui.visuals().widgets.inactive.bg_fill
+    };
+
+    painter.rect_filled(
+        switch_rect.translate(egui::vec2(0.0, s(1.0))),
+        s(3.0),
+        egui::Color32::from_black_alpha(75),
+    );
+    painter.rect_filled(switch_rect, s(3.0), fill);
+    painter.rect_stroke(
+        switch_rect,
+        s(3.0),
+        egui::Stroke::new(
+            s(0.8),
+            ui.visuals().widgets.noninteractive.bg_stroke.color,
+        ),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        switch_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        value,
+        egui::FontId::monospace(s(6.5)),
+        if active {
+            ui.visuals().widgets.active.fg_stroke.color
+        } else {
+            ui.visuals().text_color()
+        },
+    );
+
+    response.clicked()
 }
 
 fn waveform_cycle_selector(
