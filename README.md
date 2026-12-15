@@ -26,12 +26,13 @@ Dombré is not intended to imitate one specific commercial synthesizer. It is a 
 
 ## Current features
 
-The A21 development branch builds on the A20 oscillator engine and the A15/A16 editor work. Current implemented features include:
+The A22 development branch builds on the A21 filter engine, A20 oscillator engine, and the A15/A16 editor work. Current implemented features include:
 
 - Four independently configurable oscillators.
 - Twelve oscillator waveforms: Sine, Triangle, Square, Saw, Pulse, Reverse Saw, Half Sine, Rectified Sine, Folded Sine, Double Sine, Trapezoid, and Organ.
 - Per-oscillator level, pulse width, pan, detune, phase, and octave controls. Pulse Width is active for the Pulse waveform and defaults to 50%.
 - Four independent per-oscillator TPT state-variable filters, each with low-pass, high-pass, band-pass, and notch modes, cutoff, resonance, wet/dry, and bypass controls. Filter state is independent for every polyphonic voice.
+- Four independent per-oscillator filter ADSR envelopes with Attack, Decay, Sustain, and Release controls. Each envelope can target filter Wet/Dry or Cutoff; cutoff modulation sweeps exponentially from 20 Hz to the Frequency knob's setting.
 - A per-oscillator modulation engine with four combined nonlinear periodic curves.
 - Independent modulation rate, source, amount, and destination for each oscillator.
 - Modulation destinations: amplitude, frequency, phase, and wave shape.
@@ -44,9 +45,9 @@ The A21 development branch builds on the A20 oscillator engine and the A15/A16 e
 - Twenty-two ready-to-use editor colour skins, including Martinique, Toxic, and Iron Man.
 - A fixed two-column rack layout with four oscillator modules, an Explorer module, a Sampler module, Pre-FX, Pre-FX Monitoring, Saturation, Compressor, Delay, Reverb, Master Out, and Master Out Monitoring.
 
-The A17 rack establishes consistent module footprints and reserved spaces for future controls. The Explorer and monitoring modules are currently layout scaffolds; their browser and monitoring functions are not implemented. The Sampler includes a fixed-size screen placeholder, not a live waveform display. The EQ bays are reserved visual areas: the four-band EQ described as a future direction has not yet been implemented.
+The A17 rack establishes consistent module footprints and reserved spaces for future controls. The Explorer and monitoring modules are currently layout scaffolds; their browser and monitoring functions are not implemented. The Sampler includes a fixed-size screen placeholder, not a live waveform display. Four-band EQ controls are present in their dedicated bays.
 
-The sampler currently plays one-shot samples; it does not have loop mode. Per-oscillator filter wet/dry envelope control, envelope inversion, and dual ADSR envelopes are not implemented yet.
+The sampler currently plays one-shot samples; it does not have loop mode. Filter ADSR envelopes are independent per oscillator and polyphonic. Their default shape is a gated box envelope (instant attack, zero decay, full sustain, instant release); envelope modulation is bypassed by default.
 
 ## Editor skins
 
@@ -138,7 +139,7 @@ GitHub Actions is also configured to build the Windows target for the developmen
 
 ## Project status
 
-Dombré is an experimental work in progress, not a finished commercial product. The A17 branch establishes the current two-column rack arrangement and several reserved module areas. Explorer browsing, live waveform display, monitoring functions, EQ processing, and the final navigation/presentation remain future work.
+Dombré is an experimental work in progress, not a finished commercial product. The A17 branch established the current two-column rack arrangement. Explorer browsing, live waveform display, monitoring functions, and final navigation/presentation remain future work.
 
 There is no promise of ongoing support, compatibility guarantees, or a fixed release schedule. You're welcome to explore the code and make your own version.
 
