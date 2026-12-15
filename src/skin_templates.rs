@@ -1,4 +1,4 @@
-use std::{fs::{self, File, OpenOptions}, io::Write, path::PathBuf};
+use std::{fs::{self, OpenOptions}, io::Write};
 
 const MODULES: &[(&str, &str, bool)] = &[
     ("OSC1","osc1",true),("OSC2","osc2",true),("OSC3","osc3",true),("OSC4","osc4",true),
@@ -86,7 +86,12 @@ pub(crate) fn install_template_kit(){
  let sprites=root.join("sprite_sheets");
  write_text(&sprites.join("sprite_sheet_manifest.ini"),manifest());
  write_text(&sprites.join("README.md"),"Transparent RGBA canvases. Use the INI manifest for frame coordinates. The SVG layout guide is separate so grid lines are not baked into your artwork.\n");
- write_text(&sprites.join("sprite_sheet_guide.svg"),r#"<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#f8fafc"/><g stroke="#94a3b8" fill="none">"#.to_owned().as_str());
+ let mut guide=String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#f8fafc"/><g stroke="#94a3b8" fill="none">"#);
+ for i in 0..=8 { let p=i*128; guide.push_str(&format!(r#"<path d="M{p} 0V1024 M0 {p}H1024"/>"#)); }
+ guide.push_str("</g><g font-family=\"sans-serif\" font-size=\"22\" fill=\"#475569\" text-anchor=\"middle\">");
+ for i in 0..64 { let x=(i%8)*128+64; let y=(i/8)*128+72; guide.push_str(&format!(r#"<text x="{x}" y="{y}">{i}</text>"#)); }
+ guide.push_str("</g></svg>");
+ write_text(&sprites.join("sprite_sheet_guide.svg"),&guide);
  write_png(&sprites.join("knobs_64_frame_atlas.png"),1024,1024);
  write_png(&sprites.join("switches_8_state_atlas.png"),512,256);
  write_png(&sprites.join("indicators_4_state_atlas.png"),512,128);
