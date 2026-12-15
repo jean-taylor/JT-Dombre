@@ -29,6 +29,7 @@ pub enum ControlSlot {
     Attack,
     Release,
     Waveform,
+    PulseWidth,
     Pan,
     Detune,
     Phase,
