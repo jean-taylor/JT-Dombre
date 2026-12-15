@@ -37,7 +37,15 @@ pub(crate) fn next_voice_sample(
     filter_enabled: [bool; OSCILLATOR_COUNT],
     filter_modes: [FilterMode; OSCILLATOR_COUNT],
     filter_coefficients: [SvfCoefficients; OSCILLATOR_COUNT],
+    filter_cutoffs: [f32; OSCILLATOR_COUNT],
+    filter_resonances: [f32; OSCILLATOR_COUNT],
     filter_mixes: [f32; OSCILLATOR_COUNT],
+    filter_env_enabled: [bool; OSCILLATOR_COUNT],
+    filter_env_target_cutoff: [bool; OSCILLATOR_COUNT],
+    filter_env_attacks: [f32; OSCILLATOR_COUNT],
+    filter_env_decays: [f32; OSCILLATOR_COUNT],
+    filter_env_sustains: [f32; OSCILLATOR_COUNT],
+    filter_env_releases: [f32; OSCILLATOR_COUNT],
     levels: [f32; OSCILLATOR_COUNT],
     pans: [f32; OSCILLATOR_COUNT],
     detunes: [f32; OSCILLATOR_COUNT],
@@ -130,15 +138,43 @@ pub(crate) fn next_voice_sample(
             ).clamp(-1.0, 1.0);
         }
 
-        // Keep the filter state running even when bypassed. The wet/dry control
-        // is a true blend, so 0% is exactly dry and 100% is fully filtered.
+        // Every oscillator has an independent per-voice filter envelope.
+        // It continues running while modulation is bypassed so enabling it
+        // during a held note does not restart the envelope.
+        let filter_envelope = voice.filter_envelopes[index].process(
+            sample_rate,
+            filter_env_attacks[index],
+            filter_env_decays[index],
+            filter_env_sustains[index],
+        );
+        let envelope_targets_cutoff =
+            filter_env_enabled[index] && filter_env_target_cutoff[index];
+        let cutoff = if envelope_targets_cutoff {
+            let maximum = filter_cutoffs[index].max(20.0);
+            20.0 * (maximum / 20.0).powf(filter_envelope)
+        } else {
+            filter_cutoffs[index]
+        };
+        let coefficients = if envelope_targets_cutoff {
+            SvfCoefficients::new(sample_rate, cutoff, filter_resonances[index])
+        } else {
+            filter_coefficients[index]
+        };
+
+        // Keep the filter state running even when bypassed. In Dry/Wet mode,
+        // the envelope scales the wet amount up to the Wet/Dry knob's setting.
         let filtered = voice.filter_states[index].process(
             oscillator,
-            filter_coefficients[index],
+            coefficients,
             filter_modes[index],
         );
+        let envelope_mix = if filter_env_enabled[index] && !filter_env_target_cutoff[index] {
+            filter_mixes[index] * filter_envelope
+        } else {
+            filter_mixes[index]
+        };
         let filter_mix = if filter_enabled[index] {
-            filter_mixes[index].clamp(0.0, 1.0)
+            envelope_mix.clamp(0.0, 1.0)
         } else {
             0.0
         };
