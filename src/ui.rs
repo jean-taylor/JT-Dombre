@@ -459,7 +459,7 @@ fn oscillator_section(
         header_rect.left_center(),
         egui::Align2::LEFT_CENTER,
         format!("OSC {}", index + 1),
-        egui::FontId::proportional(s(11.0)),
+        skin_header_font_id(ui, s(11.0)),
         ui.visuals().text_color(),
     );
     let osc_enabled = enabled.value();
@@ -672,7 +672,7 @@ fn oscillator_section(
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     label,
-                    egui::FontId::proportional(s(8.0)),
+                    skin_header_font_id(ui, s(8.0)),
                     ui.visuals().text_color(),
                 );
             }
@@ -694,7 +694,7 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
         egui::vec2((rect.width() - s(6.0)).max(0.0), s(13.0)),
     );
     ui.painter().text(top.left_center(), egui::Align2::LEFT_CENTER, "4-BAND EQ",
-        egui::FontId::proportional(s(7.0)), ui.visuals().text_color());
+        skin_header_font_id(ui, s(7.0)), ui.visuals().text_color());
     let hit_size = egui::vec2(s(19.0), s(12.0));
     let hit_rect = egui::Rect::from_min_size(
         egui::pos2(top.right() - hit_size.x, top.center().y - hit_size.y * 0.5), hit_size);
@@ -910,7 +910,7 @@ fn global_section(
         header_rect.left_center(),
         egui::Align2::LEFT_CENTER,
         "GLOBAL — PRE-FX",
-        egui::FontId::proportional(s(11.0)),
+        skin_header_font_id(ui, s(11.0)),
         ui.visuals().text_color(),
     );
 
@@ -1050,6 +1050,7 @@ fn saturation_section(
                 egui::RichText::new("SATURATION")
                     .strong()
                     .size(s(11.0))
+                    .font(skin_header_font_id(header_ui, s(11.0)))
                     .color(header_ui.visuals().text_color()),
             );
 
@@ -1295,7 +1296,7 @@ where
                             rect.center(),
                             egui::Align2::CENTER_CENTER,
                             *label,
-                            egui::FontId::proportional(s(8.0)),
+                            skin_header_font_id(ui, s(8.0)),
                             ui.visuals().text_color(),
                         );
             }
@@ -1402,6 +1403,7 @@ fn master_out_section(ui: &mut egui::Ui, bounds: egui::Rect, params: &HybridSynt
             egui::RichText::new("MASTER OUT")
                 .strong()
                 .size(s(11.0))
+                .font(skin_header_font_id(header_ui, s(11.0)))
                 .color(header_ui.visuals().text_color()),
         );
     });
