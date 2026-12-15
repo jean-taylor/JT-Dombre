@@ -385,27 +385,53 @@ fn oscillator_section(
 ) {
     // This blueprint is the oscillator's control map. None entries are
     // intentional holes: the renderer still allocates and draws those cells.
-    let blueprint = ModuleBlueprint::new(
-        [
-            Some(ControlSlot::Level),
-            None, None, None,
-            Some(ControlSlot::Phase),
-            Some(ControlSlot::Pan),
-            Some(ControlSlot::Detune),
-            Some(ControlSlot::Octave),
-            Some(ControlSlot::ModSource),
-            Some(ControlSlot::ModRate),
-            Some(ControlSlot::ModAmount),
-            Some(ControlSlot::ModDestination),
-            Some(ControlSlot::PulseWidth),
-            None, None, None, None, None, None, None,
-        ],
-        [
-            LowerBay::EnvelopeOne,
-            LowerBay::EnvelopeTwo,
-            LowerBay::FourBandEq,
-        ],
-    );
+    let blueprint = if index == 0 {
+        // OSC1 reserves cells 2-4 for the wider waveform display.
+        ModuleBlueprint::new(
+            [
+                Some(ControlSlot::Level),
+                None, None, None,
+                Some(ControlSlot::Phase),
+                Some(ControlSlot::Pan),
+                Some(ControlSlot::Detune),
+                Some(ControlSlot::Octave),
+                Some(ControlSlot::ModSource),
+                Some(ControlSlot::ModRate),
+                Some(ControlSlot::ModAmount),
+                Some(ControlSlot::ModDestination),
+                Some(ControlSlot::PulseWidth),
+                None, None, None, None, None, None, None,
+            ],
+            [
+                LowerBay::EnvelopeOne,
+                LowerBay::EnvelopeTwo,
+                LowerBay::FourBandEq,
+            ],
+        )
+    } else {
+        // Keep OSC2-4 on their original control layout during this OSC1-only prototype.
+        ModuleBlueprint::new(
+            [
+                Some(ControlSlot::Level),
+                Some(ControlSlot::Waveform),
+                Some(ControlSlot::Pan),
+                Some(ControlSlot::Detune),
+                Some(ControlSlot::Phase),
+                Some(ControlSlot::Octave),
+                Some(ControlSlot::ModSource),
+                Some(ControlSlot::ModRate),
+                Some(ControlSlot::ModAmount),
+                Some(ControlSlot::ModDestination),
+                None, None, None, None, None,
+                None, None, None, None, None,
+            ],
+            [
+                LowerBay::EnvelopeOne,
+                LowerBay::EnvelopeTwo,
+                LowerBay::FourBandEq,
+            ],
+        )
+    };
 
     // The caller supplies this module's exact rectangle. All drawing and
     // controls are positioned inside it; this renderer never advances the
@@ -449,8 +475,8 @@ fn oscillator_section(
         );
 
     for cell_index in 0..UPPER_CELL_COUNT {
-        // OSC1's three-cell waveform screen replaces cells 2, 3 and 4.
-        if (1..=3).contains(&cell_index) {
+        // Only OSC1's three-cell waveform screen replaces cells 2, 3 and 4.
+        if index == 0 && (1..=3).contains(&cell_index) {
             continue;
         }
 
@@ -2389,18 +2415,34 @@ fn oscillator_waveform_screen(
     setter: &ParamSetter,
     skin: &crate::ui_theme::SkinPalette,
 ) {
-    // Match the recessed display treatment used by Xplorer and Sampler.
-    // Own a cloned painter so the later interactive buttons can mutably borrow Ui.
+    // The arrows sit outside the display, in their own side-button areas.
+    // The central recessed screen contains only the name and waveform preview.
     let painter = ui.painter().clone();
-    painter.rect_filled(bounds, s(3.0), skin.screen_bezel);
+    let button_size = egui::vec2(s(16.0), s(25.0));
+    let button_y = bounds.center().y;
+
+    let previous_rect = egui::Rect::from_center_size(
+        egui::pos2(bounds.left() + s(10.0), button_y),
+        button_size,
+    );
+    let next_rect = egui::Rect::from_center_size(
+        egui::pos2(bounds.right() - s(10.0), button_y),
+        button_size,
+    );
+
+    let screen_bounds = egui::Rect::from_min_max(
+        egui::pos2(bounds.left() + s(22.0), bounds.top()),
+        egui::pos2(bounds.right() - s(22.0), bounds.bottom()),
+    );
+    painter.rect_filled(screen_bounds, s(3.0), skin.screen_bezel);
     painter.rect_stroke(
-        bounds,
+        screen_bounds,
         s(3.0),
         egui::Stroke::new(s(1.0), skin.knob_edge),
         egui::StrokeKind::Inside,
     );
 
-    let screen = bounds.shrink(s(4.0));
+    let screen = screen_bounds.shrink(s(4.0));
     painter.rect_filled(screen, s(1.5), skin.screen);
     painter.rect_stroke(
         screen,
@@ -2427,8 +2469,8 @@ fn oscillator_waveform_screen(
 
     let current = waveform.value();
     let title_rect = egui::Rect::from_min_size(
-        egui::pos2(screen.left() + s(20.0), screen.top() + s(1.0)),
-        egui::vec2((screen.width() - s(40.0)).max(0.0), s(10.0)),
+        egui::pos2(screen.left() + s(3.0), screen.top() + s(1.0)),
+        egui::vec2((screen.width() - s(6.0)).max(0.0), s(10.0)),
     );
     painter.text(
         title_rect.center(),
@@ -2438,18 +2480,8 @@ fn oscillator_waveform_screen(
         skin.screen_ink,
     );
 
-    let button_size = egui::vec2(s(15.0), s(20.0));
-    let previous_rect = egui::Rect::from_center_size(
-        egui::pos2(screen.left() + s(10.0), screen.center().y + s(3.0)),
-        button_size,
-    );
-    let next_rect = egui::Rect::from_center_size(
-        egui::pos2(screen.right() - s(10.0), screen.center().y + s(3.0)),
-        button_size,
-    );
     let button_fill = skin.screen_bezel;
-    let button_stroke = egui::Stroke::new(s(0.7), skin.screen_highlight);
-
+    let button_stroke = egui::Stroke::new(s(0.7), skin.knob_edge);
     let previous = ui.put(
         previous_rect,
         egui::Button::new(
@@ -2522,8 +2554,8 @@ fn oscillator_waveform_screen(
     };
 
     let plot = egui::Rect::from_min_max(
-        egui::pos2(previous_rect.right() + s(3.0), screen.top() + s(14.0)),
-        egui::pos2(next_rect.left() - s(3.0), screen.bottom() - s(5.0)),
+        egui::pos2(screen.left() + s(3.0), screen.top() + s(14.0)),
+        egui::pos2(screen.right() - s(3.0), screen.bottom() - s(5.0)),
     );
 
     painter.line_segment(
