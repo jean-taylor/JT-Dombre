@@ -353,6 +353,15 @@ fn themed_scope<R>(
     }).inner
 }
 
+fn skin_header_font_id(ui: &egui::Ui, size: f32) -> egui::FontId {
+    let family = ui.style()
+        .text_styles
+        .get(&egui::TextStyle::Body)
+        .map(|font| font.family.clone())
+        .unwrap_or(egui::FontFamily::Proportional);
+    egui::FontId::new(size, family)
+}
+
 fn dark_separator(ui: &mut egui::Ui) {
     let rect = ui.available_rect_before_wrap();
     let y = rect.min.y + s(1.0);
@@ -2663,6 +2672,9 @@ fn filter_controls_cell(
     let enabled = enabled_param.value();
     let mode = mode_param.value();
     let mode_index = mode.to_index();
+    let button_fill = ui.visuals().widgets.inactive.bg_fill;
+    let button_stroke = ui.visuals().widgets.inactive.bg_stroke;
+    let button_ink = ui.visuals().widgets.inactive.fg_stroke.color;
 
     ui.vertical_centered(|ui| {
         ui.label(
@@ -2672,28 +2684,36 @@ fn filter_controls_cell(
                 .color(ui.visuals().text_color()),
         );
 
-        // Stack bypass and filter type vertically inside the same cell.
-        // Standard egui buttons inherit the active skin's button styling.
+        // Both buttons use the active skin's button palette and have a
+        // small breathing gap so they remain visually distinct.
         if ui.add_sized(
-            egui::vec2(s(38.0), s(18.0)),
+            egui::vec2(s(38.0), s(17.0)),
             egui::Button::new(
                 egui::RichText::new(if enabled { "ON" } else { "OFF" })
                     .strong()
-                    .size(s(6.5)),
-            ),
+                    .size(s(6.5))
+                    .color(button_ink),
+            )
+            .fill(button_fill)
+            .stroke(button_stroke),
         ).clicked() {
             setter.begin_set_parameter(enabled_param);
             setter.set_parameter(enabled_param, !enabled);
             setter.end_set_parameter(enabled_param);
         }
 
+        ui.add_space(s(2.0));
+
         if ui.add_sized(
-            egui::vec2(s(44.0), s(18.0)),
+            egui::vec2(s(44.0), s(17.0)),
             egui::Button::new(
                 egui::RichText::new(format!("‹ {} ›", mode.label()))
                     .strong()
-                    .size(s(6.0)),
-            ),
+                    .size(s(6.0))
+                    .color(button_ink),
+            )
+            .fill(button_fill)
+            .stroke(button_stroke),
         ).on_hover_text("Click to cycle filter type").clicked() {
             let next = (mode_index + 1) % FILTER_MODE_COUNT;
             setter.begin_set_parameter(mode_param);
