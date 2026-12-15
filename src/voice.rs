@@ -174,3 +174,35 @@ impl Voice {
         }
     }
 }
+
+
+#[cfg(test)]
+mod filter_envelope_tests {
+    use super::FilterEnvelope;
+
+    #[test]
+    fn default_box_envelope_is_full_while_held_and_drops_on_note_off() {
+        let mut envelope = FilterEnvelope::default();
+        envelope.note_on();
+
+        assert!((envelope.process(48_000.0, 0.0, 0.0, 1.0) - 1.0).abs() < 0.0001);
+        assert!((envelope.process(48_000.0, 0.0, 0.0, 1.0) - 1.0).abs() < 0.0001);
+
+        envelope.note_off(48_000.0, 0.0);
+        assert_eq!(envelope.process(48_000.0, 0.0, 0.0, 1.0), 0.0);
+    }
+
+    #[test]
+    fn attack_decay_sustain_and_release_follow_their_stages() {
+        let mut envelope = FilterEnvelope::default();
+        envelope.note_on();
+
+        assert!((envelope.process(1_000.0, 1.0, 1.0, 0.5) - 1.0).abs() < 0.0001);
+        assert!((envelope.process(1_000.0, 1.0, 1.0, 0.5) - 0.5).abs() < 0.0001);
+        assert!((envelope.process(1_000.0, 1.0, 1.0, 0.5) - 0.5).abs() < 0.0001);
+
+        envelope.note_off(1_000.0, 100.0);
+        let released = envelope.process(1_000.0, 1.0, 1.0, 0.5);
+        assert!(released < 0.5 && released > 0.49);
+    }
+}
