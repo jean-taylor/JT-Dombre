@@ -1,3 +1,4 @@
+use crate::filter::{FilterMode, SvfCoefficients};
 use crate::modulator::{self, ModDestination};
 use crate::oscillator::Waveform;
 use crate::sampler::SampleData;
@@ -33,6 +34,10 @@ pub(crate) fn next_voice_sample(
     waveforms: [Waveform; OSCILLATOR_COUNT],
     enabled: [bool; OSCILLATOR_COUNT],
     pulse_widths: [f32; OSCILLATOR_COUNT],
+    filter_enabled: [bool; OSCILLATOR_COUNT],
+    filter_modes: [FilterMode; OSCILLATOR_COUNT],
+    filter_coefficients: [SvfCoefficients; OSCILLATOR_COUNT],
+    filter_mixes: [f32; OSCILLATOR_COUNT],
     levels: [f32; OSCILLATOR_COUNT],
     pans: [f32; OSCILLATOR_COUNT],
     detunes: [f32; OSCILLATOR_COUNT],
@@ -124,6 +129,20 @@ pub(crate) fn next_voice_sample(
                 oscillator + modulation * amount * (1.0 - oscillator.abs())
             ).clamp(-1.0, 1.0);
         }
+
+        // Keep the filter state running even when bypassed. The wet/dry control
+        // is a true blend, so 0% is exactly dry and 100% is fully filtered.
+        let filtered = voice.filter_states[index].process(
+            oscillator,
+            filter_coefficients[index],
+            filter_modes[index],
+        );
+        let filter_mix = if filter_enabled[index] {
+            filter_mixes[index].clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let oscillator = oscillator + (filtered - oscillator) * filter_mix;
 
         let amplitude_gain = if mod_destinations[index] == ModDestination::Amplitude {
             (1.0 + modulation * amount).clamp(0.0, 2.0)
