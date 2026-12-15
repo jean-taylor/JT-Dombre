@@ -2721,6 +2721,7 @@ fn filter_controls_cell(
         "FILTER",
         if enabled { "ON" } else { "OFF" },
         enabled,
+        false,
         ("osc-filter-enable", oscillator_index),
     ) {
         setter.begin_set_parameter(enabled_param);
@@ -2734,6 +2735,7 @@ fn filter_controls_cell(
         "TYPE",
         mode.label(),
         false,
+        true,
         ("osc-filter-type", oscillator_index),
     ) {
         let next = (mode.to_index() + 1) % FILTER_MODE_COUNT;
@@ -2751,6 +2753,7 @@ fn sampler_switch_value(
     label: &str,
     value: &str,
     latched_active: bool,
+    momentary: bool,
     id: impl std::hash::Hash,
 ) -> bool {
     let response = ui.interact(
@@ -2762,7 +2765,6 @@ fn sampler_switch_value(
     // FILTER is latched and must follow the parameter only. TYPE is momentary
     // and lights while pressed; keeping these states separate avoids a one-frame
     // OFF flash on release while the parameter update is being applied.
-    let momentary = label == "TYPE";
     let visual_active = if momentary {
         response.is_pointer_button_down_on()
     } else {
