@@ -2708,7 +2708,7 @@ fn filter_controls_cell(
         type_rect,
         "TYPE",
         mode.label(),
-        enabled,
+        false,
         ("osc-filter-type", oscillator_index),
     ) {
         let next = (mode.to_index() + 1) % FILTER_MODE_COUNT;
