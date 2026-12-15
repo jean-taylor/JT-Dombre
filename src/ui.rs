@@ -2759,9 +2759,15 @@ fn sampler_switch_value(
         egui::Sense::click(),
     );
     let painter = ui.painter();
-    // A latched switch follows its parameter. Momentary switches only light
-    // while the pointer is held down, so TYPE never inherits FILTER's state.
-    let visual_active = latched_active || response.is_pointer_button_down_on();
+    // FILTER is latched and must follow the parameter only. TYPE is momentary
+    // and lights while pressed; keeping these states separate avoids a one-frame
+    // OFF flash on release while the parameter update is being applied.
+    let momentary = label == "TYPE";
+    let visual_active = if momentary {
+        response.is_pointer_button_down_on()
+    } else {
+        latched_active
+    };
 
     painter.text(
         egui::pos2(rect.center().x, rect.top() + s(8.0)),
