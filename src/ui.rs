@@ -404,8 +404,8 @@ fn oscillator_section(
             Some(ControlSlot::ModAmount),
             Some(ControlSlot::ModDestination),
             Some(ControlSlot::PulseWidth),
-            Some(ControlSlot::FilterEnable),
-            Some(ControlSlot::FilterMode),
+            Some(ControlSlot::FilterControls),
+            None,
             Some(ControlSlot::FilterCutoff),
             Some(ControlSlot::FilterResonance),
             Some(ControlSlot::FilterMix),
@@ -581,11 +581,10 @@ fn oscillator_section(
                         "PULSE WIDTH", 5.0, 95.0, 50.0, "%",
                         "5  50  95", 1.0,
                     ),
-                    ControlSlot::FilterEnable => filter_enable_cell(cell_ui, filter_enabled, setter),
-                    ControlSlot::FilterMode => filter_mode_selector(cell_ui, filter_mode, setter),
+                    ControlSlot::FilterControls => filter_controls_cell(cell_ui, filter_enabled, filter_mode, setter),
                     ControlSlot::FilterCutoff => float_knob(
                         cell_ui, filter_cutoff, setter, state, 54 + index * 3,
-                        "CUTOFF", 20.0, 20_000.0, 12_000.0,
+                        "FREQUENCY", 20.0, 20_000.0, 12_000.0,
                         " Hz", "20  1k  20k", 1.0,
                     ),
                     ControlSlot::FilterResonance => float_knob(
@@ -2650,7 +2649,16 @@ fn oscillator_waveform_screen(
 }
 
 
-fn filter_enable_cell(ui: &mut egui::Ui, param: &BoolParam, setter: &ParamSetter) {
+fn filter_controls_cell(
+    ui: &mut egui::Ui,
+    enabled_param: &BoolParam,
+    mode_param: &EnumParam<FilterMode>,
+    setter: &ParamSetter,
+) {
+    let enabled = enabled_param.value();
+    let mode = mode_param.value();
+    let mode_index = mode.to_index();
+
     ui.vertical_centered(|ui| {
         ui.label(
             egui::RichText::new("FILTER")
@@ -2658,66 +2666,37 @@ fn filter_enable_cell(ui: &mut egui::Ui, param: &BoolParam, setter: &ParamSetter
                 .size(s(7.0))
                 .color(ui.visuals().text_color()),
         );
-        let enabled = param.value();
-        let button = ui.add_sized(
-            egui::vec2(s(42.0), s(19.0)),
-            egui::Button::new(
-                egui::RichText::new(if enabled { "ON" } else { "OFF" })
-                    .strong()
-                    .size(s(7.0))
-                    .color(egui::Color32::WHITE),
-            )
-            .fill(if enabled {
-                ui.visuals().selection.bg_fill
-            } else {
-                egui::Color32::from_gray(115)
-            }),
-        );
-        if button.clicked() {
-            setter.begin_set_parameter(param);
-            setter.set_parameter(param, !enabled);
-            setter.end_set_parameter(param);
-        }
-    });
-}
 
-fn filter_mode_selector(
-    ui: &mut egui::Ui,
-    param: &EnumParam<FilterMode>,
-    setter: &ParamSetter,
-) {
-    let current = param.value();
-    let current_index = current.to_index();
-
-    ui.vertical_centered(|ui| {
-        ui.label(
-            egui::RichText::new("TYPE")
-                .strong()
-                .size(s(7.0))
-                .color(ui.visuals().text_color()),
-        );
         ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            if ui.add_sized(egui::vec2(s(12.0), s(18.0)), egui::Button::new("<")).clicked() {
-                let previous = (current_index + FILTER_MODE_COUNT - 1) % FILTER_MODE_COUNT;
-                setter.begin_set_parameter(param);
-                setter.set_parameter(param, FilterMode::from_index(previous));
-                setter.end_set_parameter(param);
-            }
-            ui.add_sized(
-                egui::vec2(s(30.0), s(18.0)),
-                egui::Label::new(
-                    egui::RichText::new(current.label())
+            ui.spacing_mut().item_spacing.x = s(2.0);
+
+            // Standard egui buttons deliberately inherit the active skin's
+            // inactive/hovered/active fills, borders and text colours.
+            if ui.add_sized(
+                egui::vec2(s(22.0), s(20.0)),
+                egui::Button::new(
+                    egui::RichText::new(if enabled { "ON" } else { "OFF" })
                         .strong()
-                        .size(s(6.5))
-                        .color(ui.visuals().text_color()),
+                        .size(s(6.5)),
                 ),
-            );
-            if ui.add_sized(egui::vec2(s(12.0), s(18.0)), egui::Button::new(">")).clicked() {
-                let next = (current_index + 1) % FILTER_MODE_COUNT;
-                setter.begin_set_parameter(param);
-                setter.set_parameter(param, FilterMode::from_index(next));
-                setter.end_set_parameter(param);
+            ).clicked() {
+                setter.begin_set_parameter(enabled_param);
+                setter.set_parameter(enabled_param, !enabled);
+                setter.end_set_parameter(enabled_param);
+            }
+
+            if ui.add_sized(
+                egui::vec2(s(31.0), s(20.0)),
+                egui::Button::new(
+                    egui::RichText::new(format!("‹ {} ›", mode.label()))
+                        .strong()
+                        .size(s(6.0)),
+                ),
+            ).on_hover_text("Click to cycle filter type").clicked() {
+                let next = (mode_index + 1) % FILTER_MODE_COUNT;
+                setter.begin_set_parameter(mode_param);
+                setter.set_parameter(mode_param, FilterMode::from_index(next));
+                setter.end_set_parameter(mode_param);
             }
         });
     });
