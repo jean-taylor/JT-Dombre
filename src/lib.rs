@@ -256,8 +256,8 @@ impl Plugin for HybridSynth {
                 self.params.osc4_pulse_width.smoothed.next(),
             ];
 
-            // Filter coefficients are shared for this output sample, while
-            // each voice keeps its own independent four-filter state array.
+            // Base filter coefficients are shared for this output sample.
+            // Cutoff-target envelopes derive voice-specific coefficients in the DSP loop.
             let filter_enabled = [
                 self.params.osc1_filter_enabled.value(),
                 self.params.osc2_filter_enabled.value(),
