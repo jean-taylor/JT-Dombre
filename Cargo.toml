@@ -20,6 +20,7 @@ hound = "3.5"
 rfd = "0.15.4"
 
 dirs = "6.0"
+png = "0.17"
 
 [build-dependencies]
 base64 = "0.22"
