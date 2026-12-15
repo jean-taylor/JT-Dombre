@@ -164,6 +164,7 @@ pub fn create_editor(
 
                     let oscillators = [
                         (
+                            &params.osc1_enabled,
                             &params.osc1_waveform,
                             &params.osc1_pulse_width,
                             &params.osc1_level,
@@ -177,6 +178,7 @@ pub fn create_editor(
                             &params.osc1_mod_destination,
                         ),
                         (
+                            &params.osc2_enabled,
                             &params.osc2_waveform,
                             &params.osc2_pulse_width,
                             &params.osc2_level,
@@ -190,6 +192,7 @@ pub fn create_editor(
                             &params.osc2_mod_destination,
                         ),
                         (
+                            &params.osc3_enabled,
                             &params.osc3_waveform,
                             &params.osc3_pulse_width,
                             &params.osc3_level,
@@ -203,6 +206,7 @@ pub fn create_editor(
                             &params.osc3_mod_destination,
                         ),
                         (
+                            &params.osc4_enabled,
                             &params.osc4_waveform,
                             &params.osc4_pulse_width,
                             &params.osc4_level,
@@ -267,12 +271,12 @@ pub fn create_editor(
                             for index in 0..OSCILLATOR_COUNT {
                                 let column_x = if index % 2 == 0 { left_x } else { right_x };
                                 let bounds = full_rect(column_x, row_y(index / 2));
-                                let (w, pw, l, p, d, ph, oct, src, rate, amount, dest) =
+                                let (enabled, w, pw, l, p, d, ph, oct, src, rate, amount, dest) =
                                     oscillators[index];
                                 let oscillator_skin = skin_entry.palette_for(&format!("OSC{}", index + 1));
                                 themed_scope(ui, oscillator_skin, |ui| {
                                     oscillator_section(
-                                        ui, bounds, index, w, pw, l, p, d, ph, oct, src, rate,
+                                        ui, bounds, index, enabled, w, pw, l, p, d, ph, oct, src, rate,
                                         amount, dest, params.as_ref(), &oscillator_skin, setter, state,
                                     );
                                 });
@@ -367,6 +371,7 @@ fn oscillator_section(
     ui: &mut egui::Ui,
     bounds: egui::Rect,
     index: usize,
+    enabled: &BoolParam,
     waveform: &EnumParam<Waveform>,
     pulse_width: &FloatParam,
     level: &FloatParam,
@@ -437,6 +442,30 @@ fn oscillator_section(
         egui::FontId::proportional(s(11.0)),
         ui.visuals().text_color(),
     );
+    let osc_enabled = enabled.value();
+    let enable_button_rect = egui::Rect::from_min_size(
+        egui::pos2(header_rect.right() - s(34.0), header_rect.top() + s(1.0)),
+        egui::vec2(s(32.0), s(16.0)),
+    );
+    let enable_button = ui.put(
+        enable_button_rect,
+        egui::Button::new(
+            egui::RichText::new(if osc_enabled { "ON" } else { "OFF" })
+                .strong()
+                .size(s(8.0))
+                .color(egui::Color32::WHITE),
+        )
+        .fill(if osc_enabled {
+            ui.visuals().selection.bg_fill
+        } else {
+            egui::Color32::from_gray(115)
+        }),
+    );
+    if enable_button.clicked() {
+        setter.begin_set_parameter(enabled);
+        setter.set_parameter(enabled, !osc_enabled);
+        setter.end_set_parameter(enabled);
+    }
 
     let base = index * 4;
     let waveform_screen_bounds = geometry
@@ -534,28 +563,11 @@ fn oscillator_section(
                     ControlSlot::ModDestination => destination_knob(
                         cell_ui, mod_destination, setter, state, index,
                     ),
-                    ControlSlot::PulseWidth => {
-                        if waveform.value() == Waveform::Pulse {
-                            float_knob(
-                                cell_ui, pulse_width, setter, state, 50 + index,
-                                "PULSE WIDTH", 5.0, 95.0, 50.0, "%",
-                                "5  50  95", 1.0,
-                            );
-                        } else {
-                            cell_ui.vertical_centered(|cell_ui| {
-                                cell_ui.label(
-                                    egui::RichText::new("PULSE WIDTH")
-                                        .strong().size(s(7.0))
-                                        .color(cell_ui.visuals().weak_text_color()),
-                                );
-                                cell_ui.label(
-                                    egui::RichText::new("PULSE ONLY")
-                                        .size(s(6.0))
-                                        .color(cell_ui.visuals().weak_text_color()),
-                                );
-                            });
-                        }
-                    }
+                    ControlSlot::PulseWidth => float_knob(
+                        cell_ui, pulse_width, setter, state, 50 + index,
+                        "PULSE WIDTH", 5.0, 95.0, 50.0, "%",
+                        "5  50  95", 1.0,
+                    ),
                     _ => {}
                 }
             });
