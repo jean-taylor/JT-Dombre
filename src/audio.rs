@@ -31,6 +31,7 @@ pub(crate) fn next_voice_sample(
     sample_rate: f32,
     attack_ms: f32,
     waveforms: [Waveform; OSCILLATOR_COUNT],
+    pulse_widths: [f32; OSCILLATOR_COUNT],
     levels: [f32; OSCILLATOR_COUNT],
     pans: [f32; OSCILLATOR_COUNT],
     detunes: [f32; OSCILLATOR_COUNT],
@@ -114,7 +115,7 @@ pub(crate) fn next_voice_sample(
             voice.phases[index] + phase_offset + modulation_phase_offset
         ).rem_euclid(1.0);
 
-        let mut oscillator = waveforms[index].sample(playback_phase, phase_increment);
+        let mut oscillator = waveforms[index].sample(playback_phase, phase_increment, pulse_widths[index]);
 
         // Wave Shape adds a moving, polarity-sensitive contour to the raw waveform.
         if mod_destinations[index] == ModDestination::WaveShape {
