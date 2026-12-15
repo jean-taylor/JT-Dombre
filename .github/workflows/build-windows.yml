@@ -1,4 +1,4 @@
-name: Build Windows CLAP
+name: Build Windows CLAP # A20.1 compile verification
 
 on:
   workflow_dispatch:
