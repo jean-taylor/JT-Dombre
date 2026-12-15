@@ -188,6 +188,56 @@ pub struct HybridSynthParams {
     #[id = "osc4_filter_mix"]
     pub osc4_filter_mix: FloatParam,
 
+    // Independent ADSR modulation for each oscillator filter.
+    #[id = "osc1_filter_env_enabled"]
+    pub osc1_filter_env_enabled: BoolParam,
+    #[id = "osc1_filter_env_target_cutoff"]
+    pub osc1_filter_env_target_cutoff: BoolParam,
+    #[id = "osc1_filter_env_attack"]
+    pub osc1_filter_env_attack: FloatParam,
+    #[id = "osc1_filter_env_decay"]
+    pub osc1_filter_env_decay: FloatParam,
+    #[id = "osc1_filter_env_sustain"]
+    pub osc1_filter_env_sustain: FloatParam,
+    #[id = "osc1_filter_env_release"]
+    pub osc1_filter_env_release: FloatParam,
+    #[id = "osc2_filter_env_enabled"]
+    pub osc2_filter_env_enabled: BoolParam,
+    #[id = "osc2_filter_env_target_cutoff"]
+    pub osc2_filter_env_target_cutoff: BoolParam,
+    #[id = "osc2_filter_env_attack"]
+    pub osc2_filter_env_attack: FloatParam,
+    #[id = "osc2_filter_env_decay"]
+    pub osc2_filter_env_decay: FloatParam,
+    #[id = "osc2_filter_env_sustain"]
+    pub osc2_filter_env_sustain: FloatParam,
+    #[id = "osc2_filter_env_release"]
+    pub osc2_filter_env_release: FloatParam,
+    #[id = "osc3_filter_env_enabled"]
+    pub osc3_filter_env_enabled: BoolParam,
+    #[id = "osc3_filter_env_target_cutoff"]
+    pub osc3_filter_env_target_cutoff: BoolParam,
+    #[id = "osc3_filter_env_attack"]
+    pub osc3_filter_env_attack: FloatParam,
+    #[id = "osc3_filter_env_decay"]
+    pub osc3_filter_env_decay: FloatParam,
+    #[id = "osc3_filter_env_sustain"]
+    pub osc3_filter_env_sustain: FloatParam,
+    #[id = "osc3_filter_env_release"]
+    pub osc3_filter_env_release: FloatParam,
+    #[id = "osc4_filter_env_enabled"]
+    pub osc4_filter_env_enabled: BoolParam,
+    #[id = "osc4_filter_env_target_cutoff"]
+    pub osc4_filter_env_target_cutoff: BoolParam,
+    #[id = "osc4_filter_env_attack"]
+    pub osc4_filter_env_attack: FloatParam,
+    #[id = "osc4_filter_env_decay"]
+    pub osc4_filter_env_decay: FloatParam,
+    #[id = "osc4_filter_env_sustain"]
+    pub osc4_filter_env_sustain: FloatParam,
+    #[id = "osc4_filter_env_release"]
+    pub osc4_filter_env_release: FloatParam,
+
     // Oscillator waveforms
     #[id = "waveform"]
     pub osc1_waveform: EnumParam<Waveform>,
@@ -542,6 +592,34 @@ impl Default for HybridSynthParams {
             osc4_filter_cutoff: FloatParam::new("OSC 4 Filter Frequency", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
             osc4_filter_resonance: FloatParam::new("OSC 4 Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
             osc4_filter_mix: FloatParam::new("OSC 4 Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+
+            osc1_filter_env_enabled: BoolParam::new("OSC 1 Filter Envelope On", false),
+            osc1_filter_env_target_cutoff: BoolParam::new("OSC 1 Filter Envelope Target Cutoff", false),
+            osc1_filter_env_attack: FloatParam::new("OSC 1 Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc1_filter_env_decay: FloatParam::new("OSC 1 Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc1_filter_env_sustain: FloatParam::new("OSC 1 Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc1_filter_env_release: FloatParam::new("OSC 1 Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+
+            osc2_filter_env_enabled: BoolParam::new("OSC 2 Filter Envelope On", false),
+            osc2_filter_env_target_cutoff: BoolParam::new("OSC 2 Filter Envelope Target Cutoff", false),
+            osc2_filter_env_attack: FloatParam::new("OSC 2 Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc2_filter_env_decay: FloatParam::new("OSC 2 Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc2_filter_env_sustain: FloatParam::new("OSC 2 Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc2_filter_env_release: FloatParam::new("OSC 2 Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+
+            osc3_filter_env_enabled: BoolParam::new("OSC 3 Filter Envelope On", false),
+            osc3_filter_env_target_cutoff: BoolParam::new("OSC 3 Filter Envelope Target Cutoff", false),
+            osc3_filter_env_attack: FloatParam::new("OSC 3 Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc3_filter_env_decay: FloatParam::new("OSC 3 Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc3_filter_env_sustain: FloatParam::new("OSC 3 Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc3_filter_env_release: FloatParam::new("OSC 3 Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+
+            osc4_filter_env_enabled: BoolParam::new("OSC 4 Filter Envelope On", false),
+            osc4_filter_env_target_cutoff: BoolParam::new("OSC 4 Filter Envelope Target Cutoff", false),
+            osc4_filter_env_attack: FloatParam::new("OSC 4 Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc4_filter_env_decay: FloatParam::new("OSC 4 Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc4_filter_env_sustain: FloatParam::new("OSC 4 Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc4_filter_env_release: FloatParam::new("OSC 4 Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
