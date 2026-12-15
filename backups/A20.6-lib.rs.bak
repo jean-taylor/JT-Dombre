@@ -1,0 +1,482 @@
+
+use nih_plug::prelude::*;
+use std::sync::Arc;
+use arc_swap::ArcSwapOption;
+
+mod audio;
+mod eq;
+mod fx;
+mod oscillator;
+mod modulator;
+mod parameters;
+mod sampler;
+mod ui;
+mod ui_theme;
+mod ui_layout;
+mod skin_templates;
+mod voice;
+
+use eq::FourBandEq;
+use fx::Effects;
+use parameters::HybridSynthParams;
+use sampler::{SampleData, SamplerTask};
+use voice::Voice;
+
+const MAX_VOICES: usize = 64;
+
+pub(crate) const OSCILLATOR_COUNT: usize = 4;
+pub(crate) const DEFAULT_ATTACK_MS: f32 = 5.0;
+pub(crate) const DEFAULT_RELEASE_MS: f32 = 120.0;
+
+pub struct HybridSynth {
+    params: Arc<HybridSynthParams>,
+    voices: [Voice; MAX_VOICES],
+    effects: Effects,
+    source_eqs: [FourBandEq; 5],
+    pre_fx_eq: FourBandEq,
+    master_out_eq: FourBandEq,
+
+    // Lock-free shared sample storage.
+    sample: Arc<ArcSwapOption<SampleData>>,
+
+    sample_rate: f32,
+    next_age: u64,
+}
+
+impl Default for HybridSynth {
+    fn default() -> Self {
+        Self {
+            params: Arc::new(HybridSynthParams::default()),
+            voices: std::array::from_fn(|_| Voice::default()),
+            effects: Effects::default(),
+            source_eqs: std::array::from_fn(|_| FourBandEq::new(44_100.0)),
+            pre_fx_eq: FourBandEq::new(44_100.0),
+            master_out_eq: FourBandEq::new(44_100.0),
+            sample: Arc::new(ArcSwapOption::empty()),
+            sample_rate: 44_100.0,
+            next_age: 0,
+        }
+    }
+}
+
+impl HybridSynth {
+    fn start_voice(
+        &mut self,
+        note: u8,
+        velocity: f32,
+        sample_length: usize,
+    ) {
+        self.next_age = self.next_age.wrapping_add(1);
+
+        let slot = self.voices.iter().position(|v| !v.active).unwrap_or_else(|| {
+            self.voices
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, v)| v.age)
+                .map(|(i, _)| i)
+                .unwrap_or(0)
+        });
+
+        self.voices[slot].start(
+            note,
+            velocity,
+            self.next_age,
+            sample_length,
+            self.params.sampler_start_offset.value() * 0.01,
+            self.params.sampler_reverse.value(),
+        );
+    }
+
+    fn release_note(&mut self, note: u8, release_ms: f32) {
+        for voice in &mut self.voices {
+            if voice.active && voice.note == note {
+                voice.release(self.sample_rate, release_ms);
+            }
+        }
+    }
+}
+
+impl Plugin for HybridSynth {
+    const NAME: &'static str = "Dombre";
+    const VENDOR: &'static str = "JT";
+    const URL: &'static str = "https://github.com/jean-taylor/JT-Dombre";
+    const EMAIL: &'static str = "not-provided@example.invalid";
+    const VERSION: &'static str = env!("CARGO_PKG_VERSION");
+
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: None,
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
+
+    const MIDI_INPUT: MidiConfig = MidiConfig::Basic;
+    const SAMPLE_ACCURATE_AUTOMATION: bool = true;
+
+    type SysExMessage = ();
+    type BackgroundTask = SamplerTask;
+
+    fn params(&self) -> Arc<dyn Params> {
+        self.params.clone()
+    }
+
+    // Create the background worker for WAV decoding.
+    fn task_executor(&mut self) -> TaskExecutor<Self> {
+        let sample_storage = self.sample.clone();
+
+        Box::new(move |task| {
+            let path = task.into_path();
+
+            match SampleData::load_wav(&path) {
+                Ok(decoded_sample) => {
+                    // Publish the completed sample.
+                    // The audio engine and GUI can now access it.
+                    sample_storage.store(Some(Arc::new(decoded_sample)));
+                }
+
+                Err(error) => {
+                    eprintln!("Dombre WAV loading error: {error}");
+                }
+            }
+        })
+    }
+
+    fn editor(
+        &mut self,
+        async_executor: AsyncExecutor<Self>,
+    ) -> Option<Box<dyn Editor>> {
+        skin_templates::install_template_kit();
+        ui::create_editor(
+            self.params.clone(),
+            async_executor,
+            self.sample.clone(),
+        )
+    }
+
+    fn initialize(
+        &mut self,
+        _audio_io_layout: &AudioIOLayout,
+        buffer_config: &BufferConfig,
+        _context: &mut impl InitContext<Self>,
+    ) -> bool {
+        self.sample_rate = buffer_config.sample_rate.max(1.0);
+
+        self.effects.prepare(self.sample_rate);
+        for eq in &mut self.source_eqs {
+            eq.prepare(self.sample_rate);
+        }
+        self.pre_fx_eq.prepare(self.sample_rate);
+        self.master_out_eq.prepare(self.sample_rate);
+
+        true
+    }
+
+    fn reset(&mut self) {
+        for voice in &mut self.voices {
+            *voice = Voice::default();
+        }
+
+        self.effects.reset();
+        for eq in &mut self.source_eqs {
+            eq.reset();
+        }
+        self.pre_fx_eq.reset();
+        self.master_out_eq.reset();
+    }
+
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        let mut next_event = context.next_event();
+
+        let tempo = context
+            .transport()
+            .tempo
+            .unwrap_or(120.0) as f32;
+
+        // Keep one sample reference for this processing block.
+        let sample_guard = self.sample.load();
+        let sample = sample_guard.as_deref();
+
+        for (sample_index, channel_samples) in buffer.iter_samples().enumerate() {
+            while let Some(event) = next_event {
+                if event.timing() > sample_index as u32 {
+                    break;
+                }
+
+                match event {
+                    NoteEvent::NoteOn { note, velocity, .. } => {
+                        let sample_length = sample.map(SampleData::len).unwrap_or(0);
+                        self.start_voice(note, velocity, sample_length);
+                    }
+
+                    NoteEvent::NoteOff { note, .. } => {
+                        self.release_note(
+                            note,
+                            self.params.release.value(),
+                        );
+                    }
+
+                    _ => {}
+                }
+
+                next_event = context.next_event();
+            }
+
+            let attack_ms = self.params.attack.value();
+
+            let waveforms = [
+                self.params.osc1_waveform.value(),
+                self.params.osc2_waveform.value(),
+                self.params.osc3_waveform.value(),
+                self.params.osc4_waveform.value(),
+            ];
+
+            let pulse_widths = [
+                self.params.osc1_pulse_width.smoothed.next(),
+                self.params.osc2_pulse_width.smoothed.next(),
+                self.params.osc3_pulse_width.smoothed.next(),
+                self.params.osc4_pulse_width.smoothed.next(),
+            ];
+
+            let levels = [
+                self.params.osc1_level.smoothed.next(),
+                self.params.osc2_level.smoothed.next(),
+                self.params.osc3_level.smoothed.next(),
+                self.params.osc4_level.smoothed.next(),
+            ];
+
+            let pans = [
+                self.params.osc1_pan.smoothed.next(),
+                self.params.osc2_pan.smoothed.next(),
+                self.params.osc3_pan.smoothed.next(),
+                self.params.osc4_pan.smoothed.next(),
+            ];
+
+            let detunes = [
+                self.params.osc1_detune.smoothed.next(),
+                self.params.osc2_detune.smoothed.next(),
+                self.params.osc3_detune.smoothed.next(),
+                self.params.osc4_detune.smoothed.next(),
+            ];
+
+            let octaves = [
+                self.params.osc1_octave.value(),
+                self.params.osc2_octave.value(),
+                self.params.osc3_octave.value(),
+                self.params.osc4_octave.value(),
+            ];
+
+            let phases = [
+                self.params.osc1_phase.value(),
+                self.params.osc2_phase.value(),
+                self.params.osc3_phase.value(),
+                self.params.osc4_phase.value(),
+            ];
+
+            let mod_sources = [
+                self.params.osc1_mod_source.smoothed.next(),
+                                self.params.osc2_mod_source.smoothed.next(),
+                                self.params.osc3_mod_source.smoothed.next(),
+                                self.params.osc4_mod_source.smoothed.next(),
+            ];
+            let mod_rates = [
+                self.params.osc1_mod_rate.smoothed.next(),
+                self.params.osc2_mod_rate.smoothed.next(),
+                self.params.osc3_mod_rate.smoothed.next(),
+                self.params.osc4_mod_rate.smoothed.next(),
+            ];
+            let mod_amounts = [
+                self.params.osc1_mod_amount.smoothed.next(),
+                self.params.osc2_mod_amount.smoothed.next(),
+                self.params.osc3_mod_amount.smoothed.next(),
+                self.params.osc4_mod_amount.smoothed.next(),
+            ];
+            let mod_destinations = [
+                self.params.osc1_mod_destination.value(),
+                self.params.osc2_mod_destination.value(),
+                self.params.osc3_mod_destination.value(),
+                self.params.osc4_mod_destination.value(),
+            ];
+
+            // Advance sampler level smoothing once per output sample,
+            // not once per active voice.
+            let sampler_level = self.params.sampler_level.smoothed.next();
+            let sampler_phase_invert = self.params.sampler_phase_invert.value();
+            let sampler_transpose = self.params.sampler_transpose.value();
+            let sampler_octave = self.params.sampler_octave.value();
+
+            let mut source_left = [0.0; 5];
+            let mut source_right = [0.0; 5];
+
+            for voice in &mut self.voices {
+                if voice.active {
+                    let sources = audio::next_voice_sample(
+                        voice,
+                        self.sample_rate,
+                        attack_ms,
+                        waveforms,
+                        pulse_widths,
+                        levels,
+                        pans,
+                        detunes,
+                        octaves,
+                        phases,
+                        mod_sources,
+                        mod_rates,
+                        mod_amounts,
+                        mod_destinations,
+                        sample,
+                        sampler_level,
+                        sampler_phase_invert,
+                        sampler_transpose,
+                        sampler_octave,
+                    );
+
+                    for index in 0..OSCILLATOR_COUNT {
+                        source_left[index] += sources.oscillators[index].0;
+                        source_right[index] += sources.oscillators[index].1;
+                    }
+                    source_left[4] += sources.sampler.0;
+                    source_right[4] += sources.sampler.1;
+                }
+            }
+
+            // Apply one independent EQ to each source bus after all voices
+            // have been summed, then combine the five processed sources.
+            let source_eq_gains = [
+                [
+                    self.params.osc1_eq_low.value(),
+                    self.params.osc1_eq_low_mid.value(),
+                    self.params.osc1_eq_high_mid.value(),
+                    self.params.osc1_eq_high.value(),
+                ],
+                [
+                    self.params.osc2_eq_low.value(),
+                    self.params.osc2_eq_low_mid.value(),
+                    self.params.osc2_eq_high_mid.value(),
+                    self.params.osc2_eq_high.value(),
+                ],
+                [
+                    self.params.osc3_eq_low.value(),
+                    self.params.osc3_eq_low_mid.value(),
+                    self.params.osc3_eq_high_mid.value(),
+                    self.params.osc3_eq_high.value(),
+                ],
+                [
+                    self.params.osc4_eq_low.value(),
+                    self.params.osc4_eq_low_mid.value(),
+                    self.params.osc4_eq_high_mid.value(),
+                    self.params.osc4_eq_high.value(),
+                ],
+                [
+                    self.params.sampler_eq_low.value(),
+                    self.params.sampler_eq_low_mid.value(),
+                    self.params.sampler_eq_high_mid.value(),
+                    self.params.sampler_eq_high.value(),
+                ],
+            ];
+            let source_eq_enabled = [
+                self.params.osc1_eq_enabled.value(),
+                self.params.osc2_eq_enabled.value(),
+                self.params.osc3_eq_enabled.value(),
+                self.params.osc4_eq_enabled.value(),
+                self.params.sampler_eq_enabled.value(),
+            ];
+
+            let mut mixed_left = 0.0;
+            let mut mixed_right = 0.0;
+            for index in 0..5 {
+                // Keep filter memory running while bypassed, but pass the
+                // untouched source through. Re-enabling won't resume stale state.
+                let (filtered_left, filtered_right) = self.source_eqs[index].process(
+                    source_left[index],
+                    source_right[index],
+                    source_eq_gains[index],
+                );
+                if source_eq_enabled[index] {
+                    mixed_left += filtered_left;
+                    mixed_right += filtered_right;
+                } else {
+                    mixed_left += source_left[index];
+                    mixed_right += source_right[index];
+                }
+            }
+
+            // Global Pre-FX EQ shapes the combined instrument before it enters
+            // the shared effects chain. Signal Level remains the pre-FX drive.
+            let pre_fx_eq_gains = [
+                self.params.pre_fx_eq_low.value(),
+                self.params.pre_fx_eq_low_mid.value(),
+                self.params.pre_fx_eq_high_mid.value(),
+                self.params.pre_fx_eq_high.value(),
+            ];
+            let (eq_pre_fx_left, eq_pre_fx_right) =
+                self.pre_fx_eq.process(mixed_left, mixed_right, pre_fx_eq_gains);
+            let (mixed_left, mixed_right) = if self.params.pre_fx_eq_enabled.value() {
+                (eq_pre_fx_left, eq_pre_fx_right)
+            } else {
+                (mixed_left, mixed_right)
+            };
+
+            // Signal Level is the global pre-FX gain stage.
+            let signal_gain =
+                util::db_to_gain_fast(self.params.gain.smoothed.next());
+
+            let pre_fx_left = mixed_left * signal_gain;
+            let pre_fx_right = mixed_right * signal_gain;
+
+            let (fx_left, fx_right) = self.effects.process(
+                pre_fx_left,
+                pre_fx_right,
+                &self.params,
+                tempo,
+            );
+
+            // Master Out EQ is last in the chain, after all shared effects.
+            let master_eq_gains = [
+                self.params.master_out_eq_low.value(),
+                self.params.master_out_eq_low_mid.value(),
+                self.params.master_out_eq_high_mid.value(),
+                self.params.master_out_eq_high.value(),
+            ];
+            let (eq_master_left, eq_master_right) =
+                self.master_out_eq.process(fx_left, fx_right, master_eq_gains);
+            let (output_left, output_right) = if self.params.master_out_eq_enabled.value() {
+                (eq_master_left, eq_master_right)
+            } else {
+                (fx_left, fx_right)
+            };
+
+            for (channel_index, channel) in channel_samples.into_iter().enumerate() {
+                *channel = match channel_index {
+                    0 => output_left,
+                    1 => output_right,
+                    _ => 0.0,
+                };
+            }
+        }
+
+        ProcessStatus::KeepAlive
+    }
+}
+
+impl ClapPlugin for HybridSynth {
+    const CLAP_ID: &'static str = "org.hybridsynth.v001.instrument";
+
+    const CLAP_DESCRIPTION: Option<&'static str> =
+        Some("Dombre by JT - polyphonic synthesizer");
+
+    const CLAP_MANUAL_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::Instrument,
+        ClapFeature::Synthesizer,
+        ClapFeature::Stereo,
+    ];
+}
+
+nih_export_clap!(HybridSynth);
