@@ -89,10 +89,10 @@ impl HybridSynth {
         );
     }
 
-    fn release_note(&mut self, note: u8, release_ms: f32) {
+    fn release_note(&mut self, note: u8, release_ms: f32, filter_release_ms: [f32; OSCILLATOR_COUNT]) {
         for voice in &mut self.voices {
             if voice.active && voice.note == note {
-                voice.release(self.sample_rate, release_ms);
+                voice.release(self.sample_rate, release_ms, filter_release_ms);
             }
         }
     }
@@ -218,6 +218,12 @@ impl Plugin for HybridSynth {
                         self.release_note(
                             note,
                             self.params.release.value(),
+                            [
+                                self.params.osc1_filter_env_release.value(),
+                                self.params.osc2_filter_env_release.value(),
+                                self.params.osc3_filter_env_release.value(),
+                                self.params.osc4_filter_env_release.value(),
+                            ],
                         );
                     }
 
@@ -250,8 +256,8 @@ impl Plugin for HybridSynth {
                 self.params.osc4_pulse_width.smoothed.next(),
             ];
 
-            // Filter coefficients are shared for this output sample, while
-            // each voice keeps its own independent four-filter state array.
+            // Base filter coefficients are shared for this output sample.
+            // Cutoff-target envelopes derive voice-specific coefficients in the DSP loop.
             let filter_enabled = [
                 self.params.osc1_filter_enabled.value(),
                 self.params.osc2_filter_enabled.value(),
@@ -264,17 +270,59 @@ impl Plugin for HybridSynth {
                 self.params.osc3_filter_mode.value(),
                 self.params.osc4_filter_mode.value(),
             ];
+            let filter_cutoffs = [
+                self.params.osc1_filter_cutoff.smoothed.next(),
+                self.params.osc2_filter_cutoff.smoothed.next(),
+                self.params.osc3_filter_cutoff.smoothed.next(),
+                self.params.osc4_filter_cutoff.smoothed.next(),
+            ];
+            let filter_resonances = [
+                self.params.osc1_filter_resonance.smoothed.next(),
+                self.params.osc2_filter_resonance.smoothed.next(),
+                self.params.osc3_filter_resonance.smoothed.next(),
+                self.params.osc4_filter_resonance.smoothed.next(),
+            ];
             let filter_coefficients = [
-                SvfCoefficients::new(self.sample_rate, self.params.osc1_filter_cutoff.smoothed.next(), self.params.osc1_filter_resonance.smoothed.next()),
-                SvfCoefficients::new(self.sample_rate, self.params.osc2_filter_cutoff.smoothed.next(), self.params.osc2_filter_resonance.smoothed.next()),
-                SvfCoefficients::new(self.sample_rate, self.params.osc3_filter_cutoff.smoothed.next(), self.params.osc3_filter_resonance.smoothed.next()),
-                SvfCoefficients::new(self.sample_rate, self.params.osc4_filter_cutoff.smoothed.next(), self.params.osc4_filter_resonance.smoothed.next()),
+                SvfCoefficients::new(self.sample_rate, filter_cutoffs[0], filter_resonances[0]),
+                SvfCoefficients::new(self.sample_rate, filter_cutoffs[1], filter_resonances[1]),
+                SvfCoefficients::new(self.sample_rate, filter_cutoffs[2], filter_resonances[2]),
+                SvfCoefficients::new(self.sample_rate, filter_cutoffs[3], filter_resonances[3]),
             ];
             let filter_mixes = [
                 self.params.osc1_filter_mix.smoothed.next() * 0.01,
                 self.params.osc2_filter_mix.smoothed.next() * 0.01,
                 self.params.osc3_filter_mix.smoothed.next() * 0.01,
                 self.params.osc4_filter_mix.smoothed.next() * 0.01,
+            ];
+            let filter_env_enabled = [
+                self.params.osc1_filter_env_enabled.value(),
+                self.params.osc2_filter_env_enabled.value(),
+                self.params.osc3_filter_env_enabled.value(),
+                self.params.osc4_filter_env_enabled.value(),
+            ];
+            let filter_env_target_cutoff = [
+                self.params.osc1_filter_env_target_cutoff.value(),
+                self.params.osc2_filter_env_target_cutoff.value(),
+                self.params.osc3_filter_env_target_cutoff.value(),
+                self.params.osc4_filter_env_target_cutoff.value(),
+            ];
+            let filter_env_attacks = [
+                self.params.osc1_filter_env_attack.smoothed.next(),
+                self.params.osc2_filter_env_attack.smoothed.next(),
+                self.params.osc3_filter_env_attack.smoothed.next(),
+                self.params.osc4_filter_env_attack.smoothed.next(),
+            ];
+            let filter_env_decays = [
+                self.params.osc1_filter_env_decay.smoothed.next(),
+                self.params.osc2_filter_env_decay.smoothed.next(),
+                self.params.osc3_filter_env_decay.smoothed.next(),
+                self.params.osc4_filter_env_decay.smoothed.next(),
+            ];
+            let filter_env_sustains = [
+                self.params.osc1_filter_env_sustain.smoothed.next() * 0.01,
+                self.params.osc2_filter_env_sustain.smoothed.next() * 0.01,
+                self.params.osc3_filter_env_sustain.smoothed.next() * 0.01,
+                self.params.osc4_filter_env_sustain.smoothed.next() * 0.01,
             ];
 
             let levels = [
@@ -359,7 +407,14 @@ impl Plugin for HybridSynth {
                         filter_enabled,
                         filter_modes,
                         filter_coefficients,
+                        filter_cutoffs,
+                        filter_resonances,
                         filter_mixes,
+                        filter_env_enabled,
+                        filter_env_target_cutoff,
+                        filter_env_attacks,
+                        filter_env_decays,
+                        filter_env_sustains,
                         levels,
                         pans,
                         detunes,

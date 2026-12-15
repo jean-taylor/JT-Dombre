@@ -22,6 +22,11 @@ fn soft_limit_frequency(frequency: f32, sample_rate: f32) -> f32 {
     }
 }
 
+fn envelope_cutoff(maximum_hz: f32, envelope: f32) -> f32 {
+    let maximum = maximum_hz.max(20.0);
+    20.0 * (maximum / 20.0).powf(envelope.clamp(0.0, 1.0))
+}
+
 pub(crate) struct VoiceSources {
     pub(crate) oscillators: [(f32, f32); OSCILLATOR_COUNT],
     pub(crate) sampler: (f32, f32),
@@ -37,7 +42,14 @@ pub(crate) fn next_voice_sample(
     filter_enabled: [bool; OSCILLATOR_COUNT],
     filter_modes: [FilterMode; OSCILLATOR_COUNT],
     filter_coefficients: [SvfCoefficients; OSCILLATOR_COUNT],
+    filter_cutoffs: [f32; OSCILLATOR_COUNT],
+    filter_resonances: [f32; OSCILLATOR_COUNT],
     filter_mixes: [f32; OSCILLATOR_COUNT],
+    filter_env_enabled: [bool; OSCILLATOR_COUNT],
+    filter_env_target_cutoff: [bool; OSCILLATOR_COUNT],
+    filter_env_attacks: [f32; OSCILLATOR_COUNT],
+    filter_env_decays: [f32; OSCILLATOR_COUNT],
+    filter_env_sustains: [f32; OSCILLATOR_COUNT],
     levels: [f32; OSCILLATOR_COUNT],
     pans: [f32; OSCILLATOR_COUNT],
     detunes: [f32; OSCILLATOR_COUNT],
@@ -85,7 +97,16 @@ pub(crate) fn next_voice_sample(
     // --------------------------------------------------
 
     for index in 0..OSCILLATOR_COUNT {
-        // Skip completely silent oscillators.
+        // Advance the filter envelope even while this oscillator's level is
+        // zero, so it remains in sync if the oscillator is brought back in.
+        let filter_envelope = voice.filter_envelopes[index].process(
+            sample_rate,
+            filter_env_attacks[index],
+            filter_env_decays[index],
+            filter_env_sustains[index],
+        );
+
+        // Skip oscillator DSP when its output level is zero.
         if levels[index] <= 0.0 {
             continue;
         }
@@ -130,15 +151,36 @@ pub(crate) fn next_voice_sample(
             ).clamp(-1.0, 1.0);
         }
 
-        // Keep the filter state running even when bypassed. The wet/dry control
-        // is a true blend, so 0% is exactly dry and 100% is fully filtered.
+        // Every oscillator has an independent per-voice filter envelope.
+        // It continues running while modulation is bypassed so enabling it
+        // during a held note does not restart the envelope.
+        let envelope_targets_cutoff =
+            filter_env_enabled[index] && filter_env_target_cutoff[index];
+        let cutoff = if envelope_targets_cutoff {
+            envelope_cutoff(filter_cutoffs[index], filter_envelope)
+        } else {
+            filter_cutoffs[index]
+        };
+        let coefficients = if envelope_targets_cutoff {
+            SvfCoefficients::new(sample_rate, cutoff, filter_resonances[index])
+        } else {
+            filter_coefficients[index]
+        };
+
+        // Keep the filter state running even when bypassed. In Dry/Wet mode,
+        // the envelope scales the wet amount up to the Wet/Dry knob's setting.
         let filtered = voice.filter_states[index].process(
             oscillator,
-            filter_coefficients[index],
+            coefficients,
             filter_modes[index],
         );
+        let envelope_mix = if filter_env_enabled[index] && !filter_env_target_cutoff[index] {
+            filter_mixes[index] * filter_envelope
+        } else {
+            filter_mixes[index]
+        };
         let filter_mix = if filter_enabled[index] {
-            filter_mixes[index].clamp(0.0, 1.0)
+            envelope_mix.clamp(0.0, 1.0)
         } else {
             0.0
         };
@@ -252,4 +294,21 @@ pub(crate) fn next_voice_sample(
     sampler.1 *= envelope_gain;
 
     VoiceSources { oscillators, sampler }
+}
+
+#[cfg(test)]
+mod filter_envelope_mapping_tests {
+    use super::envelope_cutoff;
+
+    #[test]
+    fn exponential_cutoff_mapping_hits_both_endpoints() {
+        assert!((envelope_cutoff(12_000.0, 0.0) - 20.0).abs() < 0.001);
+        assert!((envelope_cutoff(12_000.0, 1.0) - 12_000.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn exponential_cutoff_midpoint_is_geometric() {
+        let midpoint = envelope_cutoff(20_000.0, 0.5);
+        assert!((midpoint - (20.0_f32 * 20_000.0).sqrt()).abs() < 0.1);
+    }
 }

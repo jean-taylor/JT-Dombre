@@ -16,7 +16,7 @@ pub const MODULE_HEADER_HEIGHT: f32 = 22.0;
 pub const MODULE_GRID_HEIGHT: f32 = 250.0;
 
 /// The lower module area is split into three permanent bays:
-/// envelope 1, envelope 2, and the four-band EQ (or other vertical controls).
+/// envelope 1, filter ADSR, and the four-band EQ (or other vertical controls).
 pub const LOWER_ZONE_COUNT: usize = 3;
 
 /// Semantic control identifiers are deliberately separate from parameter
@@ -52,7 +52,7 @@ pub enum ControlSlot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LowerBay {
     EnvelopeOne,
-    EnvelopeTwo,
+    FilterAdsr,
     FourBandEq,
     VerticalControls,
     Reserved,
@@ -230,7 +230,7 @@ mod tests {
     fn empty_blueprint_cells_remain_empty() {
         let blueprint = ModuleBlueprint::new(
             [None; UPPER_CELL_COUNT],
-            [LowerBay::EnvelopeOne, LowerBay::EnvelopeTwo, LowerBay::FourBandEq],
+            [LowerBay::EnvelopeOne, LowerBay::FilterAdsr, LowerBay::FourBandEq],
         );
 
         assert_eq!(

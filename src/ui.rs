@@ -426,7 +426,7 @@ fn oscillator_section(
         ],
         [
             LowerBay::EnvelopeOne,
-            LowerBay::EnvelopeTwo,
+            LowerBay::FilterAdsr,
             LowerBay::FourBandEq,
         ],
     );
@@ -624,8 +624,8 @@ fn oscillator_section(
             screen_skin,
         );
 
-    // The lower bays are reserved now. Their functional ADSR/EQ widgets will
-    // be installed later without changing these three bay coordinates.
+    // The center bay now hosts the filter ADSR; the right-hand EQ bay keeps
+    // its original position and renderer.
     for zone in 0..3 {
         if let Some(rect) = geometry.lower_zone(zone) {
             ui.painter().rect_filled(
@@ -642,13 +642,21 @@ fn oscillator_section(
 
             let label = match blueprint.lower_at(zone) {
                 Some(LowerBay::EnvelopeOne) => "ADSR 1",
-                Some(LowerBay::EnvelopeTwo) => "ADSR 2",
+                Some(LowerBay::FilterAdsr) => "FILTER ADSR",
                 Some(LowerBay::FourBandEq) => "4-BAND EQ",
                 Some(LowerBay::VerticalControls) => "CONTROLS",
                 Some(LowerBay::Reserved) | None => "RESERVED",
             };
 
-            if zone == 2 {
+            if zone == 1 {
+                let adsr = match index {
+                    0 => FilterAdsrBay { enabled: &params.osc1_filter_env_enabled, target_cutoff: &params.osc1_filter_env_target_cutoff, attack: &params.osc1_filter_env_attack, decay: &params.osc1_filter_env_decay, sustain: &params.osc1_filter_env_sustain, release: &params.osc1_filter_env_release, id: "osc1" },
+                    1 => FilterAdsrBay { enabled: &params.osc2_filter_env_enabled, target_cutoff: &params.osc2_filter_env_target_cutoff, attack: &params.osc2_filter_env_attack, decay: &params.osc2_filter_env_decay, sustain: &params.osc2_filter_env_sustain, release: &params.osc2_filter_env_release, id: "osc2" },
+                    2 => FilterAdsrBay { enabled: &params.osc3_filter_env_enabled, target_cutoff: &params.osc3_filter_env_target_cutoff, attack: &params.osc3_filter_env_attack, decay: &params.osc3_filter_env_decay, sustain: &params.osc3_filter_env_sustain, release: &params.osc3_filter_env_release, id: "osc3" },
+                    _ => FilterAdsrBay { enabled: &params.osc4_filter_env_enabled, target_cutoff: &params.osc4_filter_env_target_cutoff, attack: &params.osc4_filter_env_attack, decay: &params.osc4_filter_env_decay, sustain: &params.osc4_filter_env_sustain, release: &params.osc4_filter_env_release, id: "osc4" },
+                };
+                filter_adsr_bay(ui, rect, adsr, setter);
+            } else if zone == 2 {
                 let eq = match index {
                     0 => EqBay { enabled: &params.osc1_eq_enabled, bands: [&params.osc1_eq_low, &params.osc1_eq_low_mid, &params.osc1_eq_high_mid, &params.osc1_eq_high], id: "osc1" },
                     1 => EqBay { enabled: &params.osc2_eq_enabled, bands: [&params.osc2_eq_low, &params.osc2_eq_low_mid, &params.osc2_eq_high_mid, &params.osc2_eq_high], id: "osc2" },
@@ -666,6 +674,133 @@ fn oscillator_section(
                 );
             }
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct FilterAdsrBay<'a> {
+    enabled: &'a BoolParam,
+    target_cutoff: &'a BoolParam,
+    attack: &'a FloatParam,
+    decay: &'a FloatParam,
+    sustain: &'a FloatParam,
+    release: &'a FloatParam,
+    id: &'static str,
+}
+
+fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>, setter: &ParamSetter) {
+    let enabled = adsr.enabled.value();
+    let target_cutoff = adsr.target_cutoff.value();
+    let header = egui::Rect::from_min_size(
+        rect.min + egui::vec2(s(2.0), s(2.0)),
+        egui::vec2((rect.width() - s(4.0)).max(0.0), s(12.0)),
+    );
+    ui.painter().text(
+        header.left_center(), egui::Align2::LEFT_CENTER, "FILTER ADSR",
+        skin_header_font_id(ui, s(5.8)), ui.visuals().text_color(),
+    );
+
+    // Keep the envelope ON/OFF switch at the same top-right position
+    // and footprint as the four-band EQ's bypass switch.
+    let button_size = egui::vec2(s(19.0), s(12.0));
+    let enabled_rect = egui::Rect::from_min_size(
+        egui::pos2(header.right() - button_size.x, header.center().y - button_size.y * 0.5),
+        button_size,
+    );
+    if hardware_button_at(
+        ui, enabled_rect, if enabled { "ON" } else { "OFF" }, s(5.0),
+        egui::vec2(s(2.0), s(2.0)), enabled, false, true,
+        ("filter-adsr-enable", adsr.id),
+    ) {
+        setter.begin_set_parameter(adsr.enabled);
+        setter.set_parameter(adsr.enabled, !enabled);
+        setter.end_set_parameter(adsr.enabled);
+    }
+    let target_rect = egui::Rect::from_min_size(
+        egui::pos2(enabled_rect.left() - s(20.0), enabled_rect.top()),
+        button_size,
+    );
+    if hardware_button_at(
+        ui, target_rect, if target_cutoff { "CUT" } else { "D/W" }, s(4.8),
+        egui::vec2(s(2.0), s(2.0)), target_cutoff, false, true,
+        ("filter-adsr-target", adsr.id),
+    ) {
+        setter.begin_set_parameter(adsr.target_cutoff);
+        setter.set_parameter(adsr.target_cutoff, !target_cutoff);
+        setter.end_set_parameter(adsr.target_cutoff);
+    }
+
+    let controls = [
+        (adsr.attack, "A", 5000.0, "ms"),
+        (adsr.decay, "D", 5000.0, "ms"),
+        (adsr.sustain, "S", 100.0, "%"),
+        (adsr.release, "R", 5000.0, "ms"),
+    ];
+    let content_top = rect.top() + s(15.0);
+    let content_height = (rect.bottom() - content_top - s(1.0)).max(s(10.0));
+    let band_width = (rect.width() - s(8.0)) / 4.0;
+    for (index, (param, label, maximum, unit)) in controls.iter().enumerate() {
+        let param = *param;
+        let label = *label;
+        let maximum = *maximum;
+        let unit = *unit;
+        let band_rect = egui::Rect::from_min_size(
+            egui::pos2(rect.left() + s(4.0) + index as f32 * band_width, content_top),
+            egui::vec2(band_width, content_height),
+        );
+        ui.allocate_ui_at_rect(band_rect, |band_ui| {
+            band_ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            let center_x = band_rect.center().x;
+            let rail_top = band_rect.top() + s(3.0);
+            let rail_bottom = band_rect.bottom() - s(10.0);
+            let rail_height = (rail_bottom - rail_top).max(s(6.0));
+            let rail = egui::Rect::from_min_max(
+                egui::pos2(center_x - s(1.0), rail_top),
+                egui::pos2(center_x + s(1.0), rail_bottom),
+            );
+            let painter = band_ui.painter();
+            let text = band_ui.visuals().text_color();
+            let edge = band_ui.visuals().widgets.noninteractive.bg_stroke.color;
+            let face = band_ui.visuals().widgets.inactive.bg_fill;
+            painter.text(
+                egui::pos2(center_x, band_rect.top()), egui::Align2::CENTER_TOP,
+                label, skin_header_font_id(band_ui, s(5.5)), text,
+            );
+            painter.rect_filled(rail, s(1.0), band_ui.visuals().faint_bg_color);
+            painter.rect_stroke(rail, s(1.0), egui::Stroke::new(s(0.6), edge), egui::StrokeKind::Inside);
+            let normalized = (param.value() / maximum).clamp(0.0, 1.0);
+            let handle_center = egui::pos2(center_x, rail_bottom - normalized * rail_height);
+            let handle = egui::Rect::from_center_size(handle_center, egui::vec2((band_width - s(3.0)).max(s(6.0)), s(5.0)));
+            painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.0))), s(1.0), egui::Color32::from_gray(95));
+            painter.rect_filled(handle, s(1.0), face);
+            painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
+            let shown = format!("{:.0}", param.value());
+            painter.text(
+                egui::pos2(center_x, band_rect.bottom() - s(5.0)),
+                egui::Align2::CENTER_CENTER, shown, skin_header_font_id(band_ui, s(5.0)), text,
+            );
+            let hit = egui::Rect::from_min_max(
+                egui::pos2(band_rect.left(), rail_top),
+                egui::pos2(band_rect.right(), rail_bottom),
+            );
+            let response = band_ui.interact(hit, band_ui.id().with(("filter-adsr-fader", adsr.id, index)), egui::Sense::click_and_drag());
+            let from_pointer = |y: f32| ((rail_bottom - y) / rail_height).clamp(0.0, 1.0) * maximum;
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    setter.begin_set_parameter(param);
+                    setter.set_parameter(param, from_pointer(pointer.y));
+                }
+            }
+            if response.dragged_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    setter.set_parameter(param, from_pointer(pointer.y));
+                }
+            }
+            if response.drag_stopped_by(egui::PointerButton::Primary) {
+                setter.end_set_parameter(param);
+            }
+            response.on_hover_text(format!("{}: 0–{} {}", label, maximum, unit));
+        });
     }
 }
 
