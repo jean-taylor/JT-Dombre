@@ -738,6 +738,10 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
     let content_height = (rect.bottom() - content_top - s(1.0)).max(s(10.0));
     let band_width = (rect.width() - s(8.0)) / 4.0;
     for (index, (param, label, maximum, unit)) in controls.iter().enumerate() {
+        let param = *param;
+        let label = *label;
+        let maximum = *maximum;
+        let unit = *unit;
         let band_rect = egui::Rect::from_min_size(
             egui::pos2(rect.left() + s(4.0) + index as f32 * band_width, content_top),
             egui::vec2(band_width, content_height),
@@ -758,27 +762,27 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
             let face = band_ui.visuals().widgets.inactive.bg_fill;
             painter.text(
                 egui::pos2(center_x, band_rect.top()), egui::Align2::CENTER_TOP,
-                *label, egui::FontId::proportional(s(5.5)), text,
+                label, skin_header_font_id(band_ui, s(5.5)), text,
             );
             painter.rect_filled(rail, s(1.0), band_ui.visuals().faint_bg_color);
             painter.rect_stroke(rail, s(1.0), egui::Stroke::new(s(0.6), edge), egui::StrokeKind::Inside);
-            let normalized = (param.value() / *maximum).clamp(0.0, 1.0);
+            let normalized = (param.value() / maximum).clamp(0.0, 1.0);
             let handle_center = egui::pos2(center_x, rail_bottom - normalized * rail_height);
             let handle = egui::Rect::from_center_size(handle_center, egui::vec2((band_width - s(3.0)).max(s(6.0)), s(5.0)));
             painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.0))), s(1.0), egui::Color32::from_gray(95));
             painter.rect_filled(handle, s(1.0), face);
             painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
-            let shown = if *unit == "%" { format!("{:.0}", param.value()) } else { format!("{:.0}", param.value()) };
+            let shown = format!("{:.0}", param.value());
             painter.text(
                 egui::pos2(center_x, band_rect.bottom() - s(5.0)),
-                egui::Align2::CENTER_CENTER, shown, egui::FontId::proportional(s(5.0)), text,
+                egui::Align2::CENTER_CENTER, shown, skin_header_font_id(band_ui, s(5.0)), text,
             );
             let hit = egui::Rect::from_min_max(
                 egui::pos2(band_rect.left(), rail_top),
                 egui::pos2(band_rect.right(), rail_bottom),
             );
             let response = band_ui.interact(hit, band_ui.id().with(("filter-adsr-fader", adsr.id, index)), egui::Sense::click_and_drag());
-            let from_pointer = |y: f32| ((rail_bottom - y) / rail_height).clamp(0.0, 1.0) * *maximum;
+            let from_pointer = |y: f32| ((rail_bottom - y) / rail_height).clamp(0.0, 1.0) * maximum;
             if response.drag_started_by(egui::PointerButton::Primary) {
                 if let Some(pointer) = response.interact_pointer_pos() {
                     setter.begin_set_parameter(param);
