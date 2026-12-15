@@ -26,11 +26,12 @@ Dombré is not intended to imitate one specific commercial synthesizer. It is a 
 
 ## Current features
 
-The A17 development branch builds on the A14 sound engine and the A15/A16 editor work. Current implemented features include:
+The A21 development branch builds on the A20 oscillator engine and the A15/A16 editor work. Current implemented features include:
 
 - Four independently configurable oscillators.
 - Twelve oscillator waveforms: Sine, Triangle, Square, Saw, Pulse, Reverse Saw, Half Sine, Rectified Sine, Folded Sine, Double Sine, Trapezoid, and Organ.
 - Per-oscillator level, pulse width, pan, detune, phase, and octave controls. Pulse Width is active for the Pulse waveform and defaults to 50%.
+- Four independent per-oscillator TPT state-variable filters, each with low-pass, high-pass, band-pass, and notch modes, cutoff, resonance, wet/dry, and bypass controls. Filter state is independent for every polyphonic voice.
 - A per-oscillator modulation engine with four combined nonlinear periodic curves.
 - Independent modulation rate, source, amount, and destination for each oscillator.
 - Modulation destinations: amplitude, frequency, phase, and wave shape.
@@ -45,7 +46,7 @@ The A17 development branch builds on the A14 sound engine and the A15/A16 editor
 
 The A17 rack establishes consistent module footprints and reserved spaces for future controls. The Explorer and monitoring modules are currently layout scaffolds; their browser and monitoring functions are not implemented. The Sampler includes a fixed-size screen placeholder, not a live waveform display. The EQ bays are reserved visual areas: the four-band EQ described as a future direction has not yet been implemented.
 
-The sampler currently plays one-shot samples; it does not have loop mode. Individual oscillator filters and dual ADSR envelopes are not implemented yet.
+The sampler currently plays one-shot samples; it does not have loop mode. Per-oscillator filter wet/dry envelope control, envelope inversion, and dual ADSR envelopes are not implemented yet.
 
 ## Editor skins
 
