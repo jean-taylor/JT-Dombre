@@ -2390,7 +2390,8 @@ fn oscillator_waveform_screen(
     skin: &crate::ui_theme::SkinPalette,
 ) {
     // Match the recessed display treatment used by Xplorer and Sampler.
-    let painter = ui.painter();
+    // Own a cloned painter so the later interactive buttons can mutably borrow Ui.
+    let painter = ui.painter().clone();
     painter.rect_filled(bounds, s(3.0), skin.screen_bezel);
     painter.rect_stroke(
         bounds,
