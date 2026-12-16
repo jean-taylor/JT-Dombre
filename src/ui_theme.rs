@@ -64,6 +64,10 @@ const DEFAULT_SKIN_FILES: &[(&str,&str)] = &[
     ("Martinique", include_str!("../default_skins/Martinique/skin_martinique.ini")),
     ("Toxic", include_str!("../default_skins/Toxic/skin_toxic.ini")),
     ("Iron Man", include_str!("../default_skins/Iron Man/skin_iron_man.ini")),
+    ("Windombre", include_str!("../default_skins/Windombre/skin_windombre.ini")),
+    ("Windombre Modern", include_str!("../default_skins/Windombre Modern/skin_windombre_modern.ini")),
+    ("Dombrecraft", include_str!("../default_skins/Dombrecraft/skin_dombrecraft.ini")),
+    ("Audombre S1", include_str!("../default_skins/Audombre S1/skin_audombre_s1.ini")),
 ];
 
 const RETIRED_BUILTIN_SKINS: &[(&str,&str)] = &[
