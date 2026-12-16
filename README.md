@@ -26,7 +26,7 @@ Dombré is not intended to imitate one specific commercial synthesizer. It is a 
 
 ## Current features
 
-The A22 development branch builds on the A21 filter engine, A20 oscillator engine, and the A15/A16 editor work. Current implemented features include:
+The A23 development branch builds on the A21 filter engine, A20 oscillator engine, and the A15/A16 editor work. Current implemented features include:
 
 - Four independently configurable oscillators.
 - Twelve oscillator waveforms: Sine, Triangle, Square, Saw, Pulse, Reverse Saw, Half Sine, Rectified Sine, Folded Sine, Double Sine, Trapezoid, and Organ.
@@ -42,7 +42,7 @@ The A22 development branch builds on the A21 filter engine, A20 oscillator engin
 - Global output control.
 - Reverb, delay, drive/saturation, and compressor effects, each with its own enable/bypass control.
 - A custom editor built with egui through NIH-plug.
-- Twenty-two ready-to-use editor colour skins, including Martinique, Toxic, and Iron Man.
+- Twenty-six ready-to-use editor colour skins, including Martinique, Toxic, and Iron Man.
 - A fixed two-column rack layout with four oscillator modules, an Explorer module, a Sampler module, Pre-FX, Pre-FX Monitoring, Saturation, Compressor, Delay, Reverb, Master Out, and Master Out Monitoring.
 
 The A17 rack establishes consistent module footprints and reserved spaces for future controls. The Explorer and monitoring modules are currently layout scaffolds; their browser and monitoring functions are not implemented. The Sampler includes a fixed-size screen placeholder, not a live waveform display. Four-band EQ controls are present in their dedicated bays.
@@ -53,7 +53,7 @@ The sampler currently plays one-shot samples; it does not have loop mode. Filter
 
 The 22 bundled skins include the original collection plus Martinique (red/green/black), Toxic (transparent dark grid cells with neon cyan outlines), and Iron Man (armour-inspired red, gold, and arc-reactor cyan). Each skin has its own global palette and 14 complete module palettes.
 
-The global `[Skin]` section also selects a font. The bundled choices are `Proportional`, `Monospace`, `Roboto`, `Oswald`, `Orbitron`, `Rajdhani`, and `IBM Plex Mono`. Font files are bundled with the plugin, so users do not need to install them. `nil`, missing, or unrecognised values fall back to `Proportional`.
+The global `[Skin]` section also selects a font. The font choices are `Proportional`, `Monospace`, `Roboto`, `Oswald`, `Orbitron`, `Rajdhani`, `IBM Plex Mono`, `Audiowide`, `Chakra Petch`, `Exo 2`, `Share Tech Mono`, `Barlow Condensed`, and `Silkscreen`. Font files are bundled with the plugin, so users do not need to install them. `nil`, missing, or unrecognised values fall back to `Proportional`.
 
 Dombré loads editor skins from the user's Documents folder:
 
@@ -73,13 +73,13 @@ Documents/
 
 On first editor creation, Dombré creates the folder structure and installs any missing default INI files using descriptive names such as `skin_default.ini`, `skin_jungle.ini`, and `skin_vintage.ini`. Files are created without overwriting existing files. When upgrading an earlier A19 installation, an existing default `skin.ini` is renamed to the corresponding descriptive filename if that target does not already exist; its contents and any user edits are preserved. Other INI files are left untouched. The default palettes are supplied as starter INI templates; after installation, the editor reads its active palettes from disk. Every skin has a global `[Palette]` section and matching per-module sections (`[OSC1]`, `[OSC2]`, `[OSC3]`, `[OSC4]`, `[Explorer]`, `[Sampler]`, `[PreFX]`, `[PreFXMonitoring]`, `[Saturation]`, `[Compressor]`, `[Delay]`, `[Reverb]`, `[MasterOut]`, and `[MasterOutMonitoring]`). Each module section exposes the same twelve colour keys. A module value can be a colour to override that one property, or `nil` to inherit that property from `[Palette]`; omitted or invalid values also safely inherit. The supplied skins initialize all module values to `nil`.
 
-The selectable collection contains the original fourteen skins plus four additional variants: Analog Cream, Icebound, Pastel Arcade, and Sakura. The **Industrial Gold** skin adds a hardware-inspired look: dark graphite and black plastic across the instrument, gold accents, MPC-inspired oscillator bays, modern cool-toned Explorer and Sampler modules, a metallic DJ-hardware-inspired Saturation module, and a red modern-studio-inspired Compressor module. Each module has its own complete palette, so the intended visual differences appear immediately without editing INI files.
+The 26 bundled skins include the original collection, Analog Cream, Icebound, Pastel Arcade, Sakura, and four new themes: **Windombre** (Windows XP-inspired blue Luna styling), **Windombre Modern** (Windows 7 Aero-inspired glass and cool blues), **Dombrecraft** (Minecraft-inspired blocky greens), and **Audombre S1** (Audi Quattro S1 rally colours in white, red, yellow, and black). The **Industrial Gold** skin adds a hardware-inspired look: dark graphite and black plastic across the instrument, gold accents, MPC-inspired oscillator bays, modern cool-toned Explorer and Sampler modules, a metallic DJ-hardware-inspired Saturation module, and a red modern-studio-inspired Compressor module. Each module has its own complete palette, so the intended visual differences appear immediately without editing INI files.
 
 Retired bundled skins are no longer installed or shown in the selector. On existing installations, only the old canonical INI file for each retired built-in skin is ignored; other custom INI files in those folders remain available. No user files are deleted.
 
 Each subfolder is a skin folder. Every `.ini` file directly inside that folder is treated as a separate selectable skin, so a folder can contain multiple variants. The display name comes from `[Skin] Name`; if omitted, the folder and INI filename identify it. Invalid or unreadable files are skipped independently and cannot prevent other INIs from loading.
 
-Palette colours use hexadecimal values: `#RRGGBB` (opaque) or `#RRGGBBAA` (with alpha). Supported `[Palette]` keys are `Panel`, `Module`, `Cell`, `CellEdge`, `Knob`, `KnobEdge`, `Ink`, `Accent`, `ScreenBezel`, `Screen`, `ScreenHighlight`, and `ScreenInk`. The optional global `[Skin] Font` value accepts `nil`, `Proportional`, `Monospace`, `Roboto`, `Oswald`, `Orbitron`, `Rajdhani`, or `IBMPlexMono`. Each skin INI includes a commented list of valid values. `nil`, a missing field, or an unrecognized value falls back to the default proportional font. The five additional fonts are bundled into the plugin at build time, so users do not need to install them or keep font files in their skin folders. They are distributed under the SIL Open Font License; the corresponding licence notices are included in `assets/fonts/`.
+Palette colours use hexadecimal values: `#RRGGBB` (opaque) or `#RRGGBBAA` (with alpha). Supported `[Palette]` keys are `Panel`, `Module`, `Cell`, `CellEdge`, `Knob`, `KnobEdge`, `Ink`, `Accent`, `ScreenBezel`, `Screen`, `ScreenHighlight`, and `ScreenInk`. The optional global `[Skin] Font` value accepts `nil`, `Proportional`, `Monospace`, `Roboto`, `Oswald`, `Orbitron`, `Rajdhani`, or `IBMPlexMono`. Each skin INI includes a commented list of valid values. `nil`, a missing field, or an unrecognized value falls back to the default proportional font. All eleven bundled font families are included in the plugin at build time, so users do not need to install them or keep font files in their skin folders. The six new families (Audiowide, Chakra Petch, Exo 2, Share Tech Mono, Barlow Condensed, and Silkscreen) are distributed under the SIL Open Font License 1.1; their full licence notices are included in `assets/fonts/`.
 
 ### Skin-maker starter kit
 
@@ -90,6 +90,10 @@ These are authoring templates only. PNG skin artwork is not yet loaded by the ed
 The library is scanned when the editor is created. Changes made while an editor is open are picked up the next time its editor is opened.
 
 Skin changes affect appearance only; they do not alter module geometry, parameter behaviour, or audio processing.
+
+## First-launch PDF manual
+
+On first editor creation, Dombré generates a versioned PDF user manual in `Documents/Dombre/manual/`. The A23 file is `Dombre_User_Manual_A23.pdf`. The manual is created with exclusive file creation and is never overwritten if it already exists, so users can annotate or replace their copy without the plugin silently erasing it. The manual is generated locally and does not require an internet connection.
 
 ## AI-assisted development disclosure
 
@@ -112,7 +116,7 @@ Dombré is built with:
 - [hound](https://github.com/ruuda/hound) for WAV decoding
 - [rfd](https://github.com/PolyMeilex/rfd) for the native file picker
 - [arc-swap](https://github.com/vorner/arc-swap) for safe publication of loaded sample data
-- [Google Fonts](https://github.com/google/fonts) for the bundled OFL-licensed Roboto, Oswald, Orbitron, Rajdhani, and IBM Plex Mono typefaces
+- [Google Fonts](https://github.com/google/fonts) for the bundled OFL-licensed Roboto, Oswald, Orbitron, Rajdhani, IBM Plex Mono, Audiowide, Chakra Petch, Exo 2, Share Tech Mono, Barlow Condensed, and Silkscreen typefaces
 
 The project is currently configured as MIT-licensed in `Cargo.toml`. See [LICENSE](LICENSE) for the applicable license text.
 
