@@ -768,7 +768,13 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
             );
             painter.rect_filled(rail, s(1.0), band_ui.visuals().faint_bg_color);
             painter.rect_stroke(rail, s(1.0), egui::Stroke::new(s(0.6), edge), egui::StrokeKind::Inside);
-            let normalized = (param.value() / maximum).clamp(0.0, 1.0);
+            // Time controls use a power curve so the useful short-time range
+            // gets more physical fader travel. Sustain remains linear.
+            let normalized = if index == 2 {
+                (param.value() / maximum).clamp(0.0, 1.0)
+            } else {
+                (param.value() / maximum).clamp(0.0, 1.0).powf(1.0 / 2.5)
+            };
             let handle_center = egui::pos2(center_x, rail_bottom - normalized * rail_height);
             let handle = egui::Rect::from_center_size(handle_center, egui::vec2((band_width - s(3.0)).max(s(6.0)), s(5.0)));
             painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.0))), s(1.0), egui::Color32::from_gray(95));
@@ -784,7 +790,14 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
                 egui::pos2(band_rect.right(), rail_bottom),
             );
             let response = band_ui.interact(hit, band_ui.id().with(("filter-adsr-fader", adsr.id, index)), egui::Sense::click_and_drag());
-            let from_pointer = |y: f32| ((rail_bottom - y) / rail_height).clamp(0.0, 1.0) * maximum;
+            let from_pointer = |y: f32| {
+                let position = ((rail_bottom - y) / rail_height).clamp(0.0, 1.0);
+                if index == 2 {
+                    position * maximum
+                } else {
+                    position.powf(2.5) * maximum
+                }
+            };
             if response.drag_started_by(egui::PointerButton::Primary) {
                 if let Some(pointer) = response.interact_pointer_pos() {
                     setter.begin_set_parameter(param);
