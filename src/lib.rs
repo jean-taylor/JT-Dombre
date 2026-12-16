@@ -15,6 +15,7 @@ mod ui;
 mod ui_theme;
 mod ui_layout;
 mod skin_templates;
+mod user_manual;
 mod voice;
 
 use eq::FourBandEq;
@@ -147,6 +148,7 @@ impl Plugin for HybridSynth {
         async_executor: AsyncExecutor<Self>,
     ) -> Option<Box<dyn Editor>> {
         skin_templates::install_template_kit();
+        user_manual::install_user_manual();
         ui::create_editor(
             self.params.clone(),
             async_executor,

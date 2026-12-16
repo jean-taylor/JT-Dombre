@@ -9,6 +9,12 @@ fn main() {
         ("orbitron", "assets/fonts/orbitron.ttf.b64"),
         ("rajdhani", "assets/fonts/rajdhani.ttf.b64"),
         ("ibm-plex-mono", "assets/fonts/ibm-plex-mono.ttf.b64"),
+        ("audiowide", "assets/fonts/audiowide.ttf.b64"),
+        ("chakra-petch", "assets/fonts/chakra-petch.ttf.b64"),
+        ("exo2", "assets/fonts/exo2.ttf.b64"),
+        ("share-tech-mono", "assets/fonts/share-tech-mono.ttf.b64"),
+        ("barlow-condensed", "assets/fonts/barlow-condensed.ttf.b64"),
+        ("silkscreen", "assets/fonts/silkscreen.ttf.b64"),
     ];
     for (name, path) in fonts {
         println!("cargo:rerun-if-changed={path}");
