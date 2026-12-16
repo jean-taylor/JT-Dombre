@@ -77,12 +77,6 @@ pub fn create_editor(
                 ("Orbitron", include_bytes!(concat!(env!("OUT_DIR"), "/orbitron.ttf")).as_slice()),
                 ("Rajdhani", include_bytes!(concat!(env!("OUT_DIR"), "/rajdhani.ttf")).as_slice()),
                 ("IBM Plex Mono", include_bytes!(concat!(env!("OUT_DIR"), "/ibm-plex-mono.ttf")).as_slice()),
-                ("Audiowide", include_bytes!(concat!(env!("OUT_DIR"), "/audiowide.ttf")).as_slice()),
-                ("Chakra Petch", include_bytes!(concat!(env!("OUT_DIR"), "/chakra-petch.ttf")).as_slice()),
-                ("Exo 2", include_bytes!(concat!(env!("OUT_DIR"), "/exo2.ttf")).as_slice()),
-                ("Share Tech Mono", include_bytes!(concat!(env!("OUT_DIR"), "/share-tech-mono.ttf")).as_slice()),
-                ("Barlow Condensed", include_bytes!(concat!(env!("OUT_DIR"), "/barlow-condensed.ttf")).as_slice()),
-                ("Silkscreen", include_bytes!(concat!(env!("OUT_DIR"), "/silkscreen.ttf")).as_slice()),
             ];
             for (name, bytes) in bundled {
                 definitions.font_data.insert(

@@ -178,12 +178,6 @@ fn parse_skin(path:&Path,folder:&str,source:&str)->Option<LoadedSkin>{
         "orbitron"=>FontFamily::Name(std::sync::Arc::from("Orbitron")),
         "rajdhani"=>FontFamily::Name(std::sync::Arc::from("Rajdhani")),
         "ibmplexmono" | "ibm plex mono"=>FontFamily::Name(std::sync::Arc::from("IBM Plex Mono")),
-        "audiowide"=>FontFamily::Name(std::sync::Arc::from("Audiowide")),
-        "chakrapetch" | "chakra petch"=>FontFamily::Name(std::sync::Arc::from("Chakra Petch")),
-        "exo2" | "exo 2"=>FontFamily::Name(std::sync::Arc::from("Exo 2")),
-        "sharetechmono" | "share tech mono"=>FontFamily::Name(std::sync::Arc::from("Share Tech Mono")),
-        "barlowcondensed" | "barlow condensed"=>FontFamily::Name(std::sync::Arc::from("Barlow Condensed")),
-        "silkscreen"=>FontFamily::Name(std::sync::Arc::from("Silkscreen")),
         _=>FontFamily::Proportional,
     };
     Some(LoadedSkin{name,palette,font_family,module_palettes})
