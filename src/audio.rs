@@ -64,6 +64,17 @@ pub(crate) fn next_voice_sample(
     sampler_phase_invert: bool,
     sampler_transpose: f32,
     sampler_octave: f32,
+    sampler_filter_enabled: bool,
+    sampler_filter_mode: FilterMode,
+    sampler_filter_coefficients: SvfCoefficients,
+    sampler_filter_cutoff: f32,
+    sampler_filter_resonance: f32,
+    sampler_filter_mix: f32,
+    sampler_filter_env_enabled: bool,
+    sampler_filter_env_target_cutoff: bool,
+    sampler_filter_env_attack: f32,
+    sampler_filter_env_decay: f32,
+    sampler_filter_env_sustain: f32,
 ) -> VoiceSources {
     if !voice.active {
         return VoiceSources { oscillators: [(0.0, 0.0); OSCILLATOR_COUNT], sampler: (0.0, 0.0) };
@@ -91,6 +102,12 @@ pub(crate) fn next_voice_sample(
 
     let mut oscillators = [(0.0, 0.0); OSCILLATOR_COUNT];
     let mut sampler = (0.0, 0.0);
+    let sampler_filter_envelope = voice.sampler_filter_envelope.process(
+        sample_rate,
+        sampler_filter_env_attack,
+        sampler_filter_env_decay,
+        sampler_filter_env_sustain,
+    );
 
     // --------------------------------------------------
     // FOUR OSCILLATORS
@@ -285,7 +302,41 @@ pub(crate) fn next_voice_sample(
                     sample_left
                 };
 
-                // These controls affect the sampler only, not the oscillators.
+                // The sampler filter is independent of the four oscillator filters.
+                // Its envelope can modulate either cutoff or wet/dry amount.
+                let envelope_targets_cutoff =
+                    sampler_filter_env_enabled && sampler_filter_env_target_cutoff;
+                let cutoff = if envelope_targets_cutoff {
+                    envelope_cutoff(sampler_filter_cutoff, sampler_filter_envelope)
+                } else {
+                    sampler_filter_cutoff
+                };
+                let coefficients = if envelope_targets_cutoff {
+                    SvfCoefficients::new(sample_rate, cutoff, sampler_filter_resonance)
+                } else {
+                    sampler_filter_coefficients
+                };
+                let filtered_left = voice.sampler_filter_states[0].process(
+                    sample_left, coefficients, sampler_filter_mode,
+                );
+                let filtered_right = voice.sampler_filter_states[1].process(
+                    sample_right, coefficients, sampler_filter_mode,
+                );
+                let envelope_mix = if sampler_filter_env_enabled && !sampler_filter_env_target_cutoff {
+                    sampler_filter_mix * sampler_filter_envelope
+                } else {
+                    sampler_filter_mix
+                };
+                let filter_mix = if sampler_filter_enabled {
+                    envelope_mix.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                sample_left += (filtered_left - sample_left) * filter_mix;
+                sample_right += (filtered_right - sample_right) * filter_mix;
+
+                // Phase inversion is a live polarity control; reverse is captured
+                // per note in Voice::start and remains completely independent.
                 let polarity = if sampler_phase_invert { -1.0 } else { 1.0 };
                 let sample_gain = sampler_level.clamp(0.0, 100.0) * 0.01 * polarity;
                 sample_left *= sample_gain;
