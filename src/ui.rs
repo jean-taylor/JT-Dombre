@@ -2337,7 +2337,19 @@ fn sampler_module(
                 });
             }
             4 => {
-                if sampler_switch(ui, rect, "REVERSE", params.sampler_reverse.value()) {
+                let half = (rect.height() - s(1.0)) * 0.5;
+                let phase_rect = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), half));
+                let reverse_rect = egui::Rect::from_min_size(
+                    egui::pos2(rect.left(), rect.top() + half + s(1.0)),
+                    egui::vec2(rect.width(), half),
+                );
+                if sampler_switch(ui, phase_rect, "PHASE INVERT", params.sampler_phase_invert.value()) {
+                    let enabled = !params.sampler_phase_invert.value();
+                    setter.begin_set_parameter(&params.sampler_phase_invert);
+                    setter.set_parameter(&params.sampler_phase_invert, enabled);
+                    setter.end_set_parameter(&params.sampler_phase_invert);
+                }
+                if sampler_switch(ui, reverse_rect, "REVERSE", params.sampler_reverse.value()) {
                     let enabled = !params.sampler_reverse.value();
                     setter.begin_set_parameter(&params.sampler_reverse);
                     setter.set_parameter(&params.sampler_reverse, enabled);
@@ -2358,15 +2370,39 @@ fn sampler_module(
         );
         draw_cell(ui, rect);
 
-        if column == 0 {
-            if sampler_switch(ui, rect, "PHASE INVERT", params.sampler_phase_invert.value()) {
-                let enabled = !params.sampler_phase_invert.value();
-                setter.begin_set_parameter(&params.sampler_phase_invert);
-                setter.set_parameter(&params.sampler_phase_invert, enabled);
-                setter.end_set_parameter(&params.sampler_phase_invert);
+        match column {
+            0 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    cell_ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    filter_controls_cell(
+                        cell_ui,
+                        &params.sampler_filter_enabled,
+                        &params.sampler_filter_mode,
+                        setter,
+                        5,
+                    );
+                });
             }
+            1 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    float_knob(cell_ui, &params.sampler_filter_cutoff, setter, state, 34,
+                        "CUTOFF", 20.0, 20_000.0, 12_000.0, " Hz", "20  1k  20k", 1.0);
+                });
+            }
+            2 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    float_knob(cell_ui, &params.sampler_filter_resonance, setter, state, 35,
+                        "RESONANCE", 0.5, 12.0, 0.707, " Q", ".5  6  12", 1.0);
+                });
+            }
+            3 => {
+                ui.allocate_ui_at_rect(rect.shrink(s(1.0)), |cell_ui| {
+                    float_knob(cell_ui, &params.sampler_filter_mix, setter, state, 36,
+                        "WET / DRY", 0.0, 100.0, 100.0, " %", "0  50  100", 1.0);
+                });
+            }
+            _ => {}
         }
-        // Remaining four cells are deliberately reserved for future controls.
     }
 
     // Fixed-size waveform placeholder. It now sits above the two control rows.
@@ -2424,7 +2460,7 @@ fn sampler_module(
         egui::vec2(inner.width(), lower_height),
     );
     let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
-    for (index, label) in ["ADSR 1", "ADSR 2", "4-BAND EQ"].iter().enumerate() {
+    for (index, label) in ["ADSR 1", "FILTER ADSR", "4-BAND EQ"].iter().enumerate() {
         let rect = egui::Rect::from_min_size(
             egui::pos2(
                 lower_rect.left() + index as f32 * (bay_width + cell_gap),
@@ -2433,7 +2469,17 @@ fn sampler_module(
             egui::vec2(bay_width, lower_rect.height()),
         );
         draw_cell(ui, rect);
-        if index == 2 {
+        if index == 1 {
+            filter_adsr_bay(ui, rect, FilterAdsrBay {
+                enabled: &params.sampler_filter_env_enabled,
+                target_cutoff: &params.sampler_filter_env_target_cutoff,
+                attack: &params.sampler_filter_env_attack,
+                decay: &params.sampler_filter_env_decay,
+                sustain: &params.sampler_filter_env_sustain,
+                release: &params.sampler_filter_env_release,
+                id: "sampler",
+            }, setter);
+        } else if index == 2 {
             four_band_eq_bay(ui, rect, EqBay {
                 enabled: &params.sampler_eq_enabled,
                 bands: [&params.sampler_eq_low, &params.sampler_eq_low_mid, &params.sampler_eq_high_mid, &params.sampler_eq_high],
@@ -2441,12 +2487,12 @@ fn sampler_module(
             }, setter);
         } else {
             ui.painter().text(
-                        rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        *label,
-                        skin_header_font_id(ui, s(8.0)),
-                        ui.visuals().text_color(),
-                    );
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                *label,
+                skin_header_font_id(ui, s(8.0)),
+                ui.visuals().text_color(),
+            );
         }
     }
 }
