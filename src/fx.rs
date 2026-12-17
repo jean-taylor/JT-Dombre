@@ -270,13 +270,13 @@ impl Effects {
         let drive_amount = params.drive_amount.smoothed.next();
         let drive_mix = params.drive_mix.smoothed.next() * 0.01;
 
-        let drive_gain = 10.0_f32.powf(drive_amount / 20.0);
-        let normalization = drive_gain.tanh().max(0.0001);
-
-        let driven_left = (left * drive_gain).tanh() / normalization;
-        let driven_right = (right * drive_gain).tanh() / normalization;
-
         if params.drive_enabled.value() {
+            let drive_gain = 10.0_f32.powf(drive_amount / 20.0);
+            let normalization = drive_gain.tanh().max(0.0001);
+
+            let driven_left = (left * drive_gain).tanh() / normalization;
+            let driven_right = (right * drive_gain).tanh() / normalization;
+
             left += (driven_left - left) * drive_mix;
             right += (driven_right - right) * drive_mix;
         }
@@ -288,41 +288,42 @@ impl Effects {
         let compressor_mix =
             params.compressor_mix.smoothed.next() * 0.01;
 
-        let detector = left.abs().max(right.abs());
-
-        let attack_coefficient = (-1.0 / (0.010 * sample_rate)).exp();
-        let release_coefficient = (-1.0 / (0.120 * sample_rate)).exp();
-
-        let coefficient = if detector > self.compressor_envelope {
-            attack_coefficient
-        } else {
-            release_coefficient
-        };
-
-        self.compressor_envelope =
-            coefficient * self.compressor_envelope
-            + (1.0 - coefficient) * detector;
-
-        let threshold_db = -6.0 - compressor_amount * 24.0;
-        let ratio = 1.0 + compressor_amount * 7.0;
-
-        let level_db = 20.0
-            * self.compressor_envelope.max(0.000001).log10();
-
-        let over_threshold = level_db - threshold_db;
-
-        let reduction_db = if over_threshold > 0.0 {
-            over_threshold * (1.0 - 1.0 / ratio)
-        } else {
-            0.0
-        };
-
-        let compressor_gain =
-            10.0_f32.powf(-reduction_db / 20.0);
-
         if params.compressor_enabled.value() {
+            let detector = left.abs().max(right.abs());
+
+            let attack_coefficient = (-1.0 / (0.010 * sample_rate)).exp();
+            let release_coefficient = (-1.0 / (0.120 * sample_rate)).exp();
+
+            let coefficient = if detector > self.compressor_envelope {
+                attack_coefficient
+            } else {
+                release_coefficient
+            };
+
+            self.compressor_envelope =
+                coefficient * self.compressor_envelope
+                + (1.0 - coefficient) * detector;
+
+            let threshold_db = -6.0 - compressor_amount * 24.0;
+            let ratio = 1.0 + compressor_amount * 7.0;
+            let level_db = 20.0
+                * self.compressor_envelope.max(0.000001).log10();
+            let over_threshold = level_db - threshold_db;
+
+            let reduction_db = if over_threshold > 0.0 {
+                over_threshold * (1.0 - 1.0 / ratio)
+            } else {
+                0.0
+            };
+
+            let compressor_gain =
+                10.0_f32.powf(-reduction_db / 20.0);
+
             left += (left * compressor_gain - left) * compressor_mix;
             right += (right * compressor_gain - right) * compressor_mix;
+        } else {
+            // Do not resume a stale detector envelope when re-enabled.
+            self.compressor_envelope = 0.0;
         }
 
         // REVERB
