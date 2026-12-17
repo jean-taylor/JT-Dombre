@@ -654,7 +654,15 @@ fn oscillator_section(
                 Some(LowerBay::Reserved) | None => "RESERVED",
             };
 
-            if zone == 1 {
+            if zone == 0 {
+                let adsr = match index {
+                    0 => AmplitudeAdsrBay { enabled: &params.osc1_amp_env_enabled, attack: &params.osc1_amp_env_attack, decay: &params.osc1_amp_env_decay, sustain: &params.osc1_amp_env_sustain, release: &params.osc1_amp_env_release, id: "osc1" },
+                    1 => AmplitudeAdsrBay { enabled: &params.osc2_amp_env_enabled, attack: &params.osc2_amp_env_attack, decay: &params.osc2_amp_env_decay, sustain: &params.osc2_amp_env_sustain, release: &params.osc2_amp_env_release, id: "osc2" },
+                    2 => AmplitudeAdsrBay { enabled: &params.osc3_amp_env_enabled, attack: &params.osc3_amp_env_attack, decay: &params.osc3_amp_env_decay, sustain: &params.osc3_amp_env_sustain, release: &params.osc3_amp_env_release, id: "osc3" },
+                    _ => AmplitudeAdsrBay { enabled: &params.osc4_amp_env_enabled, attack: &params.osc4_amp_env_attack, decay: &params.osc4_amp_env_decay, sustain: &params.osc4_amp_env_sustain, release: &params.osc4_amp_env_release, id: "osc4" },
+                };
+                amplitude_adsr_bay(ui, rect, adsr, setter, state, 90 + index * 4);
+            } else if zone == 1 {
                 let adsr = match index {
                     0 => FilterAdsrBay { enabled: &params.osc1_filter_env_enabled, target_cutoff: &params.osc1_filter_env_target_cutoff, attack: &params.osc1_filter_env_attack, decay: &params.osc1_filter_env_decay, sustain: &params.osc1_filter_env_sustain, release: &params.osc1_filter_env_release, id: "osc1" },
                     1 => FilterAdsrBay { enabled: &params.osc2_filter_env_enabled, target_cutoff: &params.osc2_filter_env_target_cutoff, attack: &params.osc2_filter_env_attack, decay: &params.osc2_filter_env_decay, sustain: &params.osc2_filter_env_sustain, release: &params.osc2_filter_env_release, id: "osc2" },
@@ -820,6 +828,78 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
             }
             response.on_hover_text(format!("{}: 0–{} {}", label, maximum, unit));
         });
+    }
+}
+
+#[derive(Clone, Copy)]
+struct AmplitudeAdsrBay<'a> {
+    enabled: &'a BoolParam,
+    attack: &'a FloatParam,
+    decay: &'a FloatParam,
+    sustain: &'a FloatParam,
+    release: &'a FloatParam,
+    id: &'static str,
+}
+
+fn amplitude_adsr_bay(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    adsr: AmplitudeAdsrBay<'_>,
+    setter: &ParamSetter,
+    state: &mut EditorState,
+    knob_base: usize,
+) {
+    let enabled = adsr.enabled.value();
+    let header = egui::Rect::from_min_size(
+        rect.min + egui::vec2(s(2.0), s(2.0)),
+        egui::vec2((rect.width() - s(4.0)).max(0.0), s(12.0)),
+    );
+    ui.painter().text(
+        header.left_center(), egui::Align2::LEFT_CENTER, "AMP ADSR",
+        skin_header_font_id(ui, s(5.8)), ui.visuals().text_color(),
+    );
+    let button_size = egui::vec2(s(19.0), s(12.0));
+    let enabled_rect = egui::Rect::from_min_size(
+        egui::pos2(header.right() - button_size.x, header.center().y - button_size.y * 0.5),
+        button_size,
+    );
+    if hardware_button_at(
+        ui, enabled_rect, if enabled { "ON" } else { "OFF" }, s(5.0),
+        egui::vec2(s(2.0), s(2.0)), enabled, false, true,
+        ("amp-adsr-enable", adsr.id),
+    ) {
+        setter.begin_set_parameter(adsr.enabled);
+        setter.set_parameter(adsr.enabled, !enabled);
+        setter.end_set_parameter(adsr.enabled);
+    }
+
+    let controls = [
+        (adsr.attack, "A", 5000.0, "ms"),
+        (adsr.decay, "D", 5000.0, "ms"),
+        (adsr.sustain, "S", 100.0, "%"),
+        (adsr.release, "R", 5000.0, "ms"),
+    ];
+    let content = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + s(1.0), rect.top() + s(15.0)),
+        egui::pos2(rect.right() - s(1.0), rect.bottom() - s(1.0)),
+    );
+    let width = content.width() / 4.0;
+    for (index, (param, label, maximum, unit)) in controls.iter().enumerate() {
+        let control_rect = egui::Rect::from_min_size(
+            egui::pos2(content.left() + index as f32 * width, content.top()),
+            egui::vec2(width, content.height()),
+        );
+        ui.allocate_ui_at_rect(control_rect, |control_ui| {
+            control_ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            float_knob(
+                control_ui, param, setter, state, knob_base + index,
+                label, 0.0, *maximum, if index == 2 { 100.0 } else { 0.0 },
+                if index == 2 { "%" } else { " ms" },
+                if index == 2 { "0  50  100" } else { "0  2500  5000" },
+                1.0,
+            );
+        });
+        let _ = unit;
     }
 }
 
@@ -1131,7 +1211,16 @@ fn global_section(
             egui::Stroke::new(s(0.5), ui.visuals().widgets.noninteractive.bg_stroke.color),
             egui::StrokeKind::Inside,
         );
-        if index == 2 {
+        if index == 0 {
+            amplitude_adsr_bay(ui, rect, AmplitudeAdsrBay {
+                enabled: &params.global_amp_env_enabled,
+                attack: &params.global_amp_env_attack,
+                decay: &params.global_amp_env_decay,
+                sustain: &params.global_amp_env_sustain,
+                release: &params.global_amp_env_release,
+                id: "global",
+            }, setter, state, 110);
+        } else if index == 2 {
             four_band_eq_bay(ui, rect, EqBay {
                 enabled: &params.pre_fx_eq_enabled,
                 bands: [&params.pre_fx_eq_low, &params.pre_fx_eq_low_mid, &params.pre_fx_eq_high_mid, &params.pre_fx_eq_high],
@@ -2493,7 +2582,16 @@ fn sampler_module(
             egui::vec2(bay_width, lower_rect.height()),
         );
         draw_cell(ui, rect);
-        if index == 1 {
+        if index == 0 {
+            amplitude_adsr_bay(ui, rect, AmplitudeAdsrBay {
+                enabled: &params.sampler_amp_env_enabled,
+                attack: &params.sampler_amp_env_attack,
+                decay: &params.sampler_amp_env_decay,
+                sustain: &params.sampler_amp_env_sustain,
+                release: &params.sampler_amp_env_release,
+                id: "sampler",
+            }, setter, state, 120);
+        } else if index == 1 {
             filter_adsr_bay(ui, rect, FilterAdsrBay {
                 enabled: &params.sampler_filter_env_enabled,
                 target_cutoff: &params.sampler_filter_env_target_cutoff,
