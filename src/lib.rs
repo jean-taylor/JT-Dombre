@@ -20,7 +20,7 @@ mod voice;
 
 use eq::FourBandEq;
 use fx::Effects;
-use filter::{FilterMode, SvfCoefficients};
+use filter::SvfCoefficients;
 use parameters::HybridSynthParams;
 use sampler::{SampleData, SamplerTask};
 use voice::Voice;
@@ -90,10 +90,21 @@ impl HybridSynth {
         );
     }
 
-    fn release_note(&mut self, note: u8, release_ms: f32, filter_release_ms: [f32; OSCILLATOR_COUNT]) {
+    fn release_note(
+        &mut self,
+        note: u8,
+        release_ms: f32,
+        filter_release_ms: [f32; OSCILLATOR_COUNT],
+        sampler_filter_release_ms: f32,
+    ) {
         for voice in &mut self.voices {
             if voice.active && voice.note == note {
-                voice.release(self.sample_rate, release_ms, filter_release_ms, sampler_filter_release_ms);
+                voice.release(
+                    self.sample_rate,
+                    release_ms,
+                    filter_release_ms,
+                    sampler_filter_release_ms,
+                );
             }
         }
     }
