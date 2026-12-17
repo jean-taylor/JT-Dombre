@@ -661,7 +661,7 @@ fn oscillator_section(
                     2 => AmplitudeAdsrBay { enabled: &params.osc3_amp_env_enabled, attack: &params.osc3_amp_env_attack, decay: &params.osc3_amp_env_decay, sustain: &params.osc3_amp_env_sustain, release: &params.osc3_amp_env_release, id: "osc3" },
                     _ => AmplitudeAdsrBay { enabled: &params.osc4_amp_env_enabled, attack: &params.osc4_amp_env_attack, decay: &params.osc4_amp_env_decay, sustain: &params.osc4_amp_env_sustain, release: &params.osc4_amp_env_release, id: "osc4" },
                 };
-                amplitude_adsr_bay(ui, rect, adsr, setter, state, 90 + index * 4);
+                amplitude_adsr_bay(ui, rect, adsr, setter);
             } else if zone == 1 {
                 let adsr = match index {
                     0 => FilterAdsrBay { enabled: &params.osc1_filter_env_enabled, target_cutoff: &params.osc1_filter_env_target_cutoff, attack: &params.osc1_filter_env_attack, decay: &params.osc1_filter_env_decay, sustain: &params.osc1_filter_env_sustain, release: &params.osc1_filter_env_release, id: "osc1" },
@@ -846,8 +846,6 @@ fn amplitude_adsr_bay(
     rect: egui::Rect,
     adsr: AmplitudeAdsrBay<'_>,
     setter: &ParamSetter,
-    state: &mut EditorState,
-    knob_base: usize,
 ) {
     let enabled = adsr.enabled.value();
     let header = egui::Rect::from_min_size(
@@ -858,6 +856,7 @@ fn amplitude_adsr_bay(
         header.left_center(), egui::Align2::LEFT_CENTER, "AMP ADSR",
         skin_header_font_id(ui, s(5.8)), ui.visuals().text_color(),
     );
+
     let button_size = egui::vec2(s(19.0), s(12.0));
     let enabled_rect = egui::Rect::from_min_size(
         egui::pos2(header.right() - button_size.x, header.center().y - button_size.y * 0.5),
@@ -879,27 +878,85 @@ fn amplitude_adsr_bay(
         (adsr.sustain, "S", 100.0, "%"),
         (adsr.release, "R", 5000.0, "ms"),
     ];
-    let content = egui::Rect::from_min_max(
-        egui::pos2(rect.left() + s(1.0), rect.top() + s(15.0)),
-        egui::pos2(rect.right() - s(1.0), rect.bottom() - s(1.0)),
-    );
-    let width = content.width() / 4.0;
+    let content_top = rect.top() + s(15.0);
+    let content_height = (rect.bottom() - content_top - s(1.0)).max(s(10.0));
+    let band_width = (rect.width() - s(8.0)) / 4.0;
     for (index, (param, label, maximum, unit)) in controls.iter().enumerate() {
-        let control_rect = egui::Rect::from_min_size(
-            egui::pos2(content.left() + index as f32 * width, content.top()),
-            egui::vec2(width, content.height()),
+        let param = *param;
+        let label = *label;
+        let maximum = *maximum;
+        let unit = *unit;
+        let band_rect = egui::Rect::from_min_size(
+            egui::pos2(rect.left() + s(4.0) + index as f32 * band_width, content_top),
+            egui::vec2(band_width, content_height),
         );
-        ui.allocate_ui_at_rect(control_rect, |control_ui| {
-            control_ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-            float_knob(
-                control_ui, param, setter, state, knob_base + index,
-                label, 0.0, *maximum, if index == 2 { 100.0 } else { 0.0 },
-                if index == 2 { "%" } else { " ms" },
-                if index == 2 { "0  50  100" } else { "0  2500  5000" },
-                1.0,
+        ui.allocate_ui_at_rect(band_rect, |band_ui| {
+            band_ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            let center_x = band_rect.center().x;
+            let rail_top = band_rect.top() + s(3.0);
+            let rail_bottom = band_rect.bottom() - s(10.0);
+            let rail_height = (rail_bottom - rail_top).max(s(6.0));
+            let rail = egui::Rect::from_min_max(
+                egui::pos2(center_x - s(1.0), rail_top),
+                egui::pos2(center_x + s(1.0), rail_bottom),
             );
+            let painter = band_ui.painter();
+            let text = band_ui.visuals().text_color();
+            let edge = band_ui.visuals().widgets.noninteractive.bg_stroke.color;
+            let face = band_ui.visuals().widgets.inactive.bg_fill;
+            painter.text(
+                egui::pos2(center_x, band_rect.top()), egui::Align2::CENTER_TOP,
+                label, skin_header_font_id(band_ui, s(5.5)), text,
+            );
+            painter.rect_filled(rail, s(1.0), band_ui.visuals().faint_bg_color);
+            painter.rect_stroke(rail, s(1.0), egui::Stroke::new(s(0.6), edge), egui::StrokeKind::Inside);
+            let normalized = if index == 2 {
+                (param.value() / maximum).clamp(0.0, 1.0)
+            } else {
+                (param.value() / maximum).clamp(0.0, 1.0).powf(1.0 / 2.5)
+            };
+            let handle_center = egui::pos2(center_x, rail_bottom - normalized * rail_height);
+            let handle = egui::Rect::from_center_size(
+                handle_center,
+                egui::vec2((band_width - s(3.0)).max(s(6.0)), s(5.0)),
+            );
+            painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.0))), s(1.0), egui::Color32::from_gray(95));
+            painter.rect_filled(handle, s(1.0), face);
+            painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
+            let shown = format!("{:.0}", param.value());
+            painter.text(
+                egui::pos2(center_x, band_rect.bottom() - s(5.0)),
+                egui::Align2::CENTER_CENTER, shown, skin_header_font_id(band_ui, s(5.0)), text,
+            );
+            let hit = egui::Rect::from_min_max(
+                egui::pos2(band_rect.left(), rail_top),
+                egui::pos2(band_rect.right(), rail_bottom),
+            );
+            let response = band_ui.interact(
+                hit,
+                band_ui.id().with(("amp-adsr-fader", adsr.id, index)),
+                egui::Sense::click_and_drag(),
+            );
+            let from_pointer = |y: f32| {
+                let position = ((rail_bottom - y) / rail_height).clamp(0.0, 1.0);
+                if index == 2 { position * maximum } else { position.powf(2.5) * maximum }
+            };
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    setter.begin_set_parameter(param);
+                    setter.set_parameter(param, from_pointer(pointer.y));
+                }
+            }
+            if response.dragged_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    setter.set_parameter(param, from_pointer(pointer.y));
+                }
+            }
+            if response.drag_stopped_by(egui::PointerButton::Primary) {
+                setter.end_set_parameter(param);
+            }
+            response.on_hover_text(format!("{}: 0–{} {}", label, maximum, unit));
         });
-        let _ = unit;
     }
 }
 
@@ -1219,7 +1276,7 @@ fn global_section(
                 sustain: &params.global_amp_env_sustain,
                 release: &params.global_amp_env_release,
                 id: "global",
-            }, setter, state, 110);
+            }, setter);
         } else if index == 2 {
             four_band_eq_bay(ui, rect, EqBay {
                 enabled: &params.pre_fx_eq_enabled,
@@ -2590,7 +2647,7 @@ fn sampler_module(
                 sustain: &params.sampler_amp_env_sustain,
                 release: &params.sampler_amp_env_release,
                 id: "sampler",
-            }, setter, state, 120);
+            }, setter);
         } else if index == 1 {
             filter_adsr_bay(ui, rect, FilterAdsrBay {
                 enabled: &params.sampler_filter_env_enabled,
