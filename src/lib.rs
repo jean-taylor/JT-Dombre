@@ -93,7 +93,7 @@ impl HybridSynth {
     fn release_note(&mut self, note: u8, release_ms: f32, filter_release_ms: [f32; OSCILLATOR_COUNT]) {
         for voice in &mut self.voices {
             if voice.active && voice.note == note {
-                voice.release(self.sample_rate, release_ms, filter_release_ms);
+                voice.release(self.sample_rate, release_ms, filter_release_ms, sampler_filter_release_ms);
             }
         }
     }
@@ -226,6 +226,7 @@ impl Plugin for HybridSynth {
                                 self.params.osc3_filter_env_release.value(),
                                 self.params.osc4_filter_env_release.value(),
                             ],
+                            self.params.sampler_filter_env_release.value(),
                         );
                     }
 
@@ -393,6 +394,19 @@ impl Plugin for HybridSynth {
             let sampler_phase_invert = self.params.sampler_phase_invert.value();
             let sampler_transpose = self.params.sampler_transpose.value();
             let sampler_octave = self.params.sampler_octave.value();
+            let sampler_filter_enabled = self.params.sampler_filter_enabled.value();
+            let sampler_filter_mode = self.params.sampler_filter_mode.value();
+            let sampler_filter_cutoff = self.params.sampler_filter_cutoff.smoothed.next();
+            let sampler_filter_resonance = self.params.sampler_filter_resonance.smoothed.next();
+            let sampler_filter_coefficients = SvfCoefficients::new(
+                self.sample_rate, sampler_filter_cutoff, sampler_filter_resonance,
+            );
+            let sampler_filter_mix = self.params.sampler_filter_mix.smoothed.next() * 0.01;
+            let sampler_filter_env_enabled = self.params.sampler_filter_env_enabled.value();
+            let sampler_filter_env_target_cutoff = self.params.sampler_filter_env_target_cutoff.value();
+            let sampler_filter_env_attack = self.params.sampler_filter_env_attack.smoothed.next();
+            let sampler_filter_env_decay = self.params.sampler_filter_env_decay.smoothed.next();
+            let sampler_filter_env_sustain = self.params.sampler_filter_env_sustain.smoothed.next() * 0.01;
 
             let mut source_left = [0.0; 5];
             let mut source_right = [0.0; 5];
@@ -431,6 +445,17 @@ impl Plugin for HybridSynth {
                         sampler_phase_invert,
                         sampler_transpose,
                         sampler_octave,
+                        sampler_filter_enabled,
+                        sampler_filter_mode,
+                        sampler_filter_coefficients,
+                        sampler_filter_cutoff,
+                        sampler_filter_resonance,
+                        sampler_filter_mix,
+                        sampler_filter_env_enabled,
+                        sampler_filter_env_target_cutoff,
+                        sampler_filter_env_attack,
+                        sampler_filter_env_decay,
+                        sampler_filter_env_sustain,
                     );
 
                     for index in 0..OSCILLATOR_COUNT {
