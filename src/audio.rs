@@ -50,6 +50,14 @@ pub(crate) fn next_voice_sample(
     filter_env_attacks: [f32; OSCILLATOR_COUNT],
     filter_env_decays: [f32; OSCILLATOR_COUNT],
     filter_env_sustains: [f32; OSCILLATOR_COUNT],
+    amplitude_env_enabled: [bool; 5],
+    amplitude_env_attacks: [f32; 5],
+    amplitude_env_decays: [f32; 5],
+    amplitude_env_sustains: [f32; 5],
+    global_amplitude_env_enabled: bool,
+    global_amplitude_env_attack: f32,
+    global_amplitude_env_decay: f32,
+    global_amplitude_env_sustain: f32,
     levels: [f32; OSCILLATOR_COUNT],
     pans: [f32; OSCILLATOR_COUNT],
     detunes: [f32; OSCILLATOR_COUNT],
@@ -102,6 +110,17 @@ pub(crate) fn next_voice_sample(
 
     let mut oscillators = [(0.0, 0.0); OSCILLATOR_COUNT];
     let mut sampler = (0.0, 0.0);
+    let mut amplitude_gains = [1.0; 5];
+    for index in 0..5 {
+        let level = voice.amplitude_envelopes[index].process(
+            sample_rate, amplitude_env_attacks[index], amplitude_env_decays[index], amplitude_env_sustains[index],
+        );
+        if amplitude_env_enabled[index] { amplitude_gains[index] = level; }
+    }
+    let global_amplitude_level = voice.global_amplitude_envelope.process(
+        sample_rate, global_amplitude_env_attack, global_amplitude_env_decay, global_amplitude_env_sustain,
+    );
+    let global_amplitude_gain = if global_amplitude_env_enabled { global_amplitude_level } else { 1.0 };
     let sampler_filter_envelope = voice.sampler_filter_envelope.process(
         sample_rate,
         sampler_filter_env_attack,
@@ -229,7 +248,7 @@ pub(crate) fn next_voice_sample(
         } else {
             1.0
         };
-        let signal = oscillator * levels[index] * amplitude_gain
+        let signal = oscillator * levels[index] * amplitude_gain * amplitude_gains[index]
             * if enabled[index] { 1.0 } else { 0.0 };
 
         // Linear panning.
@@ -338,7 +357,7 @@ pub(crate) fn next_voice_sample(
                 // Phase inversion is a live polarity control; reverse is captured
                 // per note in Voice::start and remains completely independent.
                 let polarity = if sampler_phase_invert { -1.0 } else { 1.0 };
-                let sample_gain = sampler_level.clamp(0.0, 100.0) * 0.01 * polarity;
+                let sample_gain = sampler_level.clamp(0.0, 100.0) * 0.01 * polarity * amplitude_gains[4];
                 sample_left *= sample_gain;
                 sample_right *= sample_gain;
 
@@ -361,7 +380,7 @@ pub(crate) fn next_voice_sample(
     }
 
     // Shared velocity and envelope affect oscillators and sampler.
-    let envelope_gain = voice.envelope * voice.velocity;
+    let envelope_gain = voice.envelope * voice.velocity * global_amplitude_gain;
 
     for source in &mut oscillators {
         source.0 *= envelope_gain;
