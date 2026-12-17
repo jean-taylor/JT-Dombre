@@ -136,6 +136,30 @@ pub struct HybridSynthParams {
     #[id = "sampler_octave"]
     pub sampler_octave: FloatParam,
 
+    // Sampler's independent state-variable filter and filter envelope.
+    #[id = "sampler_filter_enabled"]
+    pub sampler_filter_enabled: BoolParam,
+    #[id = "sampler_filter_mode"]
+    pub sampler_filter_mode: EnumParam<FilterMode>,
+    #[id = "sampler_filter_cutoff"]
+    pub sampler_filter_cutoff: FloatParam,
+    #[id = "sampler_filter_resonance"]
+    pub sampler_filter_resonance: FloatParam,
+    #[id = "sampler_filter_mix"]
+    pub sampler_filter_mix: FloatParam,
+    #[id = "sampler_filter_env_enabled"]
+    pub sampler_filter_env_enabled: BoolParam,
+    #[id = "sampler_filter_env_target_cutoff"]
+    pub sampler_filter_env_target_cutoff: BoolParam,
+    #[id = "sampler_filter_env_attack"]
+    pub sampler_filter_env_attack: FloatParam,
+    #[id = "sampler_filter_env_decay"]
+    pub sampler_filter_env_decay: FloatParam,
+    #[id = "sampler_filter_env_sustain"]
+    pub sampler_filter_env_sustain: FloatParam,
+    #[id = "sampler_filter_env_release"]
+    pub sampler_filter_env_release: FloatParam,
+
     // Independent oscillator enable switches.
     #[id = "osc1_enabled"]
     pub osc1_enabled: BoolParam,
@@ -560,6 +584,19 @@ impl Default for HybridSynthParams {
             )
             .with_step_size(1.0)
             .with_unit(" oct"),
+
+            sampler_filter_enabled: BoolParam::new("Sampler Filter On", false),
+            sampler_filter_mode: EnumParam::new("Sampler Filter Type", FilterMode::LowPass),
+            sampler_filter_cutoff: FloatParam::new("Sampler Filter Frequency", 12_000.0, FloatRange::Skewed { min: 20.0, max: 20_000.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Hz"),
+            sampler_filter_resonance: FloatParam::new("Sampler Filter Resonance", 0.707, FloatRange::Skewed { min: 0.5, max: 12.0, factor: FloatRange::skew_factor(-2.0) }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" Q"),
+            sampler_filter_mix: FloatParam::new("Sampler Filter Wet Dry", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+
+            sampler_filter_env_enabled: BoolParam::new("Sampler Filter Envelope On", false),
+            sampler_filter_env_target_cutoff: BoolParam::new("Sampler Filter Envelope Target Cutoff", false),
+            sampler_filter_env_attack: FloatParam::new("Sampler Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            sampler_filter_env_decay: FloatParam::new("Sampler Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            sampler_filter_env_sustain: FloatParam::new("Sampler Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            sampler_filter_env_release: FloatParam::new("Sampler Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             // Oscillator enable switches (all enabled by default).
             osc1_enabled: BoolParam::new("OSC 1 On", true),
