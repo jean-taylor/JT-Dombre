@@ -2337,13 +2337,13 @@ fn sampler_module(
                 });
             }
             4 => {
-                let half = (rect.height() - s(1.0)) * 0.5;
-                let phase_rect = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), half));
+                let half = (rect.width() - s(1.0)) * 0.5;
+                let phase_rect = egui::Rect::from_min_size(rect.min, egui::vec2(half, rect.height()));
                 let reverse_rect = egui::Rect::from_min_size(
-                    egui::pos2(rect.left(), rect.top() + half + s(1.0)),
-                    egui::vec2(rect.width(), half),
+                    egui::pos2(rect.left() + half + s(1.0), rect.top()),
+                    egui::vec2(half, rect.height()),
                 );
-                if sampler_switch(ui, phase_rect, "PHASE INVERT", params.sampler_phase_invert.value()) {
+                if sampler_switch(ui, phase_rect, "PHASE", params.sampler_phase_invert.value()) {
                     let enabled = !params.sampler_phase_invert.value();
                     setter.begin_set_parameter(&params.sampler_phase_invert);
                     setter.set_parameter(&params.sampler_phase_invert, enabled);
