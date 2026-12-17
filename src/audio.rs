@@ -139,6 +139,8 @@ pub(crate) fn next_voice_sample(
         let phase_increment = frequency / sample_rate.max(1.0);
 
         if !should_render {
+            // Do not resume a stale filter tail when this oscillator becomes audible again.
+            voice.filter_states[index].reset();
             voice.phases[index] += phase_increment;
             voice.modulation_phases[index] +=
                 mod_rates[index].clamp(0.05, 20.0) / sample_rate.max(1.0);
