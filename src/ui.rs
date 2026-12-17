@@ -1638,10 +1638,24 @@ fn explorer_module(
 
     let cell_gap = s(1.0);
     let row_gap = s(2.0);
-    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let display_gap = s(6.0);
+    let lower_gap = s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let original_row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let display_height = original_row_height * 2.0 + row_gap;
+    let display_top = inner.top() + s(MODULE_HEADER_HEIGHT);
+    let screen_bounds = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), display_top),
+        egui::vec2(inner.width(), display_height),
+    );
+    let rows_top = screen_bounds.bottom() + display_gap;
+    let rows_bottom = inner.bottom() - lower_height - lower_gap;
+    let row_height = ((rows_bottom - rows_top - row_gap) * 0.5).max(0.0);
     let row_width = (inner.width() - cell_gap * 4.0) / 5.0;
     let first_row = egui::Rect::from_min_size(
-        egui::pos2(inner.left(), inner.top() + s(MODULE_HEADER_HEIGHT)),
+        egui::pos2(inner.left(), rows_top),
         egui::vec2(inner.width(), row_height),
     );
     let second_row = egui::Rect::from_min_size(
@@ -1672,17 +1686,8 @@ fn explorer_module(
         }
     }
 
-    // Same recessed, skin-adaptive display footprint as the Sampler.
-    let lower_height = s(
-        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
-    );
-    let screen_top = second_row.bottom() + s(6.0);
-    let lower_gap = s(6.0);
-    let screen_height = (inner.bottom() - screen_top - lower_gap - lower_height).max(0.0);
-    let screen_bounds = egui::Rect::from_min_size(
-        egui::pos2(inner.left(), screen_top),
-        egui::vec2(inner.width(), screen_height),
-    );
+    // Same recessed, skin-adaptive display footprint as the Sampler,
+    // now positioned above the two five-cell control rows.
     let painter = ui.painter();
     painter.rect_filled(screen_bounds, s(3.0), skin.screen_bezel);
     painter.rect_stroke(
@@ -1718,7 +1723,7 @@ fn explorer_module(
 
     // Three lower bays remain empty until Explorer functions are designed.
     let lower = egui::Rect::from_min_size(
-        egui::pos2(inner.left(), screen_bounds.bottom() + lower_gap),
+        egui::pos2(inner.left(), inner.bottom() - lower_height),
         egui::vec2(inner.width(), lower_height),
     );
     let bay_width = (lower.width() - cell_gap * 2.0) / 3.0;
@@ -2235,12 +2240,27 @@ fn sampler_module(
         });
     });
 
-    // Match the height of one oscillator grid cell. The sampler uses two
-    // five-cell rows instead of the oscillator's four rows.
-    let row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    // The recessed display occupies the former two-row control area.
+    // The two five-cell rows move below it; all three lower bays retain their
+    // original bottom alignment and the module footprint remains unchanged.
+    let original_row_height = (s(MODULE_GRID_HEIGHT) - cell_gap * 3.0) / 4.0;
+    let display_height = original_row_height * 2.0 + row_gap;
+    let display_gap = s(6.0);
+    let lower_height = s(
+        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
+    );
+    let lower_gap = s(6.0);
+    let display_top = inner.top() + header_height;
+    let waveform_rect = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), display_top),
+        egui::vec2(inner.width(), display_height),
+    );
     let row_width = (inner.width() - cell_gap * 4.0) / 5.0;
+    let rows_top = waveform_rect.bottom() + display_gap;
+    let rows_bottom = inner.bottom() - lower_height - lower_gap;
+    let row_height = ((rows_bottom - rows_top - row_gap) * 0.5).max(0.0);
     let first_row = egui::Rect::from_min_size(
-        egui::pos2(inner.left(), inner.top() + header_height),
+        egui::pos2(inner.left(), rows_top),
         egui::vec2(inner.width(), row_height),
     );
     let second_row = egui::Rect::from_min_size(
@@ -2349,21 +2369,7 @@ fn sampler_module(
         // Remaining four cells are deliberately reserved for future controls.
     }
 
-    // Fixed-size waveform placeholder. No waveform decoding or drawing is
-    // introduced here; the future Explorer will provide sample details.
-    let waveform_gap = s(6.0);
-    let waveform_top = second_row.bottom() + waveform_gap;
-    let lower_height = s(
-        MODULE_HEIGHT - 12.0 - MODULE_HEADER_HEIGHT - MODULE_GRID_HEIGHT - 6.0,
-    );
-    let lower_gap = s(6.0);
-    let waveform_height = (
-        inner.bottom() - waveform_top - lower_gap - lower_height
-    ).max(0.0);
-    let waveform_rect = egui::Rect::from_min_size(
-        egui::pos2(inner.left(), waveform_top),
-        egui::vec2(inner.width(), waveform_height),
-    );
+    // Fixed-size waveform placeholder. It now sits above the two control rows.
     // A recessed, hardware-style screen. Its colors are explicit skin
     // properties so each palette can give the display its own character.
     let painter = ui.painter();
@@ -2413,9 +2419,8 @@ fn sampler_module(
 
     // Lower bays keep the same height and proportions as the oscillator,
     // Global and compact effect modules.
-    let lower_top = waveform_rect.bottom() + lower_gap;
     let lower_rect = egui::Rect::from_min_size(
-        egui::pos2(inner.left(), lower_top),
+        egui::pos2(inner.left(), inner.bottom() - lower_height),
         egui::vec2(inner.width(), lower_height),
     );
     let bay_width = (lower_rect.width() - cell_gap * 2.0) / 3.0;
