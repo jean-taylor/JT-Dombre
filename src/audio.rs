@@ -111,17 +111,24 @@ pub(crate) fn next_voice_sample(
             continue;
         }
 
-        // Generate one combined modulation signal from four distinct curves.
-        let modulation = modulator::signal(
-            voice.modulation_phases[index],
-            mod_sources[index],
-        );
         let amount = mod_amounts[index].clamp(0.0, 1.0);
+        let needs_pitch_modulation =
+            amount > 0.0 && mod_destinations[index] == ModDestination::Frequency;
+        let should_render = enabled[index] && levels[index] > 0.0;
+
+        // A silent/disabled oscillator still advances its phase clock. Only
+        // evaluate the modulation curve when it changes pitch; other
+        // modulation destinations cannot affect an inaudible oscillator.
+        let modulation = if should_render || needs_pitch_modulation {
+            modulator::signal(voice.modulation_phases[index], mod_sources[index])
+        } else {
+            0.0
+        };
 
         // Detune is measured in cents. Frequency modulation spans up to +/- 2 octaves.
         let detune_ratio = 2.0_f32.powf(detunes[index] / 1200.0);
         let octave_ratio = 2.0_f32.powf(octaves[index]);
-        let modulation_frequency = if mod_destinations[index] == ModDestination::Frequency {
+        let modulation_frequency = if needs_pitch_modulation {
             2.0_f32.powf(modulation * amount * 2.0)
         } else {
             1.0
@@ -130,6 +137,18 @@ pub(crate) fn next_voice_sample(
             base_frequency * detune_ratio * octave_ratio * modulation_frequency;
         let frequency = soft_limit_frequency(raw_frequency, sample_rate);
         let phase_increment = frequency / sample_rate.max(1.0);
+
+        if !should_render {
+            voice.phases[index] += phase_increment;
+            voice.modulation_phases[index] +=
+                mod_rates[index].clamp(0.05, 20.0) / sample_rate.max(1.0);
+            voice.modulation_phases[index] =
+                voice.modulation_phases[index].rem_euclid(1.0);
+            if voice.phases[index] >= 1.0 {
+                voice.phases[index] -= 1.0;
+            }
+            continue;
+        }
 
         // Phase destination offsets the oscillator position by up to half a cycle.
         let phase_offset = (phases[index] / 360.0).rem_euclid(1.0);
@@ -242,37 +261,37 @@ pub(crate) fn next_voice_sample(
                 (sample.sample_rate as f64 / sample_rate.max(1.0) as f64)
                     * semitone_ratio;
 
-            let position = voice.sample_position;
-            let index = position.floor() as usize;
-            let fraction = (position - index as f64) as f32;
+            // A muted sampler still advances its playback cursor so that
+            // restoring its level does not restart the note at an old position.
+            if sampler_level > 0.0 {
+                let position = voice.sample_position;
+                let index = position.floor() as usize;
+                let fraction = (position - index as f64) as f32;
+                let next_index = (index + 1).min(sample_length - 1);
 
-            let next_index = (index + 1).min(sample_length - 1);
+                // Linear interpolation works in either playback direction.
+                let left_a = sample.left[index];
+                let left_b = sample.left[next_index];
+                let mut sample_left = left_a + (left_b - left_a) * fraction;
 
-            // Linear interpolation works in either playback direction.
-            let left_a = sample.left[index];
-            let left_b = sample.left[next_index];
+                let mut sample_right = if sample.is_stereo() {
+                    let right_a = sample.right[index];
+                    let right_b = sample.right[next_index];
+                    right_a + (right_b - right_a) * fraction
+                } else {
+                    // Mono WAV: duplicate the signal to both channels.
+                    sample_left
+                };
 
-            let mut sample_left =
-                left_a + (left_b - left_a) * fraction;
+                // These controls affect the sampler only, not the oscillators.
+                let polarity = if sampler_phase_invert { -1.0 } else { 1.0 };
+                let sample_gain = sampler_level.clamp(0.0, 100.0) * 0.01 * polarity;
+                sample_left *= sample_gain;
+                sample_right *= sample_gain;
 
-            let mut sample_right = if sample.is_stereo() {
-                let right_a = sample.right[index];
-                let right_b = sample.right[next_index];
-
-                right_a + (right_b - right_a) * fraction
-            } else {
-                // Mono WAV: duplicate the signal to both channels.
-                sample_left
-            };
-
-            // These controls affect the sampler only, not the oscillators.
-            let polarity = if sampler_phase_invert { -1.0 } else { 1.0 };
-            let sample_gain = sampler_level.clamp(0.0, 100.0) * 0.01 * polarity;
-            sample_left *= sample_gain;
-            sample_right *= sample_gain;
-
-            sampler.0 += sample_left;
-            sampler.1 += sample_right;
+                sampler.0 += sample_left;
+                sampler.1 += sample_right;
+            }
 
             // Each voice advances independently through the WAV.
             if voice.sample_reverse {
