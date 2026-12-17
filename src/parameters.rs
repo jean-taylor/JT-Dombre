@@ -262,6 +262,68 @@ pub struct HybridSynthParams {
     #[id = "osc4_filter_env_release"]
     pub osc4_filter_env_release: FloatParam,
 
+    // Independent per-note amplitude ADSRs for each source and the global voice output.
+    #[id = "osc1_amp_env_enabled"]
+    pub osc1_amp_env_enabled: BoolParam,
+    #[id = "osc1_amp_env_attack"]
+    pub osc1_amp_env_attack: FloatParam,
+    #[id = "osc1_amp_env_decay"]
+    pub osc1_amp_env_decay: FloatParam,
+    #[id = "osc1_amp_env_sustain"]
+    pub osc1_amp_env_sustain: FloatParam,
+    #[id = "osc1_amp_env_release"]
+    pub osc1_amp_env_release: FloatParam,
+    #[id = "osc2_amp_env_enabled"]
+    pub osc2_amp_env_enabled: BoolParam,
+    #[id = "osc2_amp_env_attack"]
+    pub osc2_amp_env_attack: FloatParam,
+    #[id = "osc2_amp_env_decay"]
+    pub osc2_amp_env_decay: FloatParam,
+    #[id = "osc2_amp_env_sustain"]
+    pub osc2_amp_env_sustain: FloatParam,
+    #[id = "osc2_amp_env_release"]
+    pub osc2_amp_env_release: FloatParam,
+    #[id = "osc3_amp_env_enabled"]
+    pub osc3_amp_env_enabled: BoolParam,
+    #[id = "osc3_amp_env_attack"]
+    pub osc3_amp_env_attack: FloatParam,
+    #[id = "osc3_amp_env_decay"]
+    pub osc3_amp_env_decay: FloatParam,
+    #[id = "osc3_amp_env_sustain"]
+    pub osc3_amp_env_sustain: FloatParam,
+    #[id = "osc3_amp_env_release"]
+    pub osc3_amp_env_release: FloatParam,
+    #[id = "osc4_amp_env_enabled"]
+    pub osc4_amp_env_enabled: BoolParam,
+    #[id = "osc4_amp_env_attack"]
+    pub osc4_amp_env_attack: FloatParam,
+    #[id = "osc4_amp_env_decay"]
+    pub osc4_amp_env_decay: FloatParam,
+    #[id = "osc4_amp_env_sustain"]
+    pub osc4_amp_env_sustain: FloatParam,
+    #[id = "osc4_amp_env_release"]
+    pub osc4_amp_env_release: FloatParam,
+    #[id = "sampler_amp_env_enabled"]
+    pub sampler_amp_env_enabled: BoolParam,
+    #[id = "sampler_amp_env_attack"]
+    pub sampler_amp_env_attack: FloatParam,
+    #[id = "sampler_amp_env_decay"]
+    pub sampler_amp_env_decay: FloatParam,
+    #[id = "sampler_amp_env_sustain"]
+    pub sampler_amp_env_sustain: FloatParam,
+    #[id = "sampler_amp_env_release"]
+    pub sampler_amp_env_release: FloatParam,
+    #[id = "global_amp_env_enabled"]
+    pub global_amp_env_enabled: BoolParam,
+    #[id = "global_amp_env_attack"]
+    pub global_amp_env_attack: FloatParam,
+    #[id = "global_amp_env_decay"]
+    pub global_amp_env_decay: FloatParam,
+    #[id = "global_amp_env_sustain"]
+    pub global_amp_env_sustain: FloatParam,
+    #[id = "global_amp_env_release"]
+    pub global_amp_env_release: FloatParam,
+
     // Oscillator waveforms
     #[id = "waveform"]
     pub osc1_waveform: EnumParam<Waveform>,
@@ -657,6 +719,38 @@ impl Default for HybridSynthParams {
             osc4_filter_env_decay: FloatParam::new("OSC 4 Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc4_filter_env_sustain: FloatParam::new("OSC 4 Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
             osc4_filter_env_release: FloatParam::new("OSC 4 Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+
+            // Per-note amplitude envelopes. All are bypassed by default to preserve existing patches.
+            osc1_amp_env_enabled: BoolParam::new("OSC 1 Amplitude Envelope On", false),
+            osc1_amp_env_attack: FloatParam::new("OSC 1 Amplitude Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc1_amp_env_decay: FloatParam::new("OSC 1 Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc1_amp_env_sustain: FloatParam::new("OSC 1 Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc1_amp_env_release: FloatParam::new("OSC 1 Amplitude Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc2_amp_env_enabled: BoolParam::new("OSC 2 Amplitude Envelope On", false),
+            osc2_amp_env_attack: FloatParam::new("OSC 2 Amplitude Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc2_amp_env_decay: FloatParam::new("OSC 2 Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc2_amp_env_sustain: FloatParam::new("OSC 2 Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc2_amp_env_release: FloatParam::new("OSC 2 Amplitude Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc3_amp_env_enabled: BoolParam::new("OSC 3 Amplitude Envelope On", false),
+            osc3_amp_env_attack: FloatParam::new("OSC 3 Amplitude Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc3_amp_env_decay: FloatParam::new("OSC 3 Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc3_amp_env_sustain: FloatParam::new("OSC 3 Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc3_amp_env_release: FloatParam::new("OSC 3 Amplitude Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc4_amp_env_enabled: BoolParam::new("OSC 4 Amplitude Envelope On", false),
+            osc4_amp_env_attack: FloatParam::new("OSC 4 Amplitude Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc4_amp_env_decay: FloatParam::new("OSC 4 Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc4_amp_env_sustain: FloatParam::new("OSC 4 Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            osc4_amp_env_release: FloatParam::new("OSC 4 Amplitude Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            sampler_amp_env_enabled: BoolParam::new("Sampler Amplitude Envelope On", false),
+            sampler_amp_env_attack: FloatParam::new("Sampler Amplitude Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            sampler_amp_env_decay: FloatParam::new("Sampler Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            sampler_amp_env_sustain: FloatParam::new("Sampler Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            sampler_amp_env_release: FloatParam::new("Sampler Amplitude Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            global_amp_env_enabled: BoolParam::new("Global Amplitude Envelope On", false),
+            global_amp_env_attack: FloatParam::new("Global Amplitude Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            global_amp_env_decay: FloatParam::new("Global Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            global_amp_env_sustain: FloatParam::new("Global Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            global_amp_env_release: FloatParam::new("Global Amplitude Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
