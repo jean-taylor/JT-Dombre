@@ -35,9 +35,9 @@ struct EditorState {
 
     // 20 oscillator knobs, 12 modulation knobs, 4 pulse-width controls,
     // 3 filter controls per oscillator, 3 global, 12 FX, and 4 sampler controls.
-    knob_start_value: [f32; 66],
-    knob_start_pointer: [egui::Pos2; 66],
-    knob_active: [bool; 66],
+    knob_start_value: [f32; 128],
+    knob_start_pointer: [egui::Pos2; 128],
+    knob_active: [bool; 128],
     skin_index: usize,
 }
 
@@ -49,9 +49,9 @@ impl Default for EditorState {
             drag_start_angle: [0.0; OSCILLATOR_COUNT],
             drag_mode: [0; OSCILLATOR_COUNT],
             drag_active: [false; OSCILLATOR_COUNT],
-            knob_start_value: [0.0; 66],
-            knob_start_pointer: [egui::Pos2::ZERO; 66],
-            knob_active: [false; 66],
+            knob_start_value: [0.0; 128],
+            knob_start_pointer: [egui::Pos2::ZERO; 128],
+            knob_active: [false; 128],
             skin_index: 0,
         }
     }
