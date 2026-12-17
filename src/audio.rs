@@ -379,15 +379,31 @@ pub(crate) fn next_voice_sample(
         }
     }
 
-    // Shared velocity and envelope affect oscillators and sampler.
-    let envelope_gain = voice.envelope * voice.velocity * global_amplitude_gain;
-
-    for source in &mut oscillators {
-        source.0 *= envelope_gain;
-        source.1 *= envelope_gain;
+    // A source ADSR replaces the legacy voice contour for that source.
+    // The global ADSR, when enabled, replaces the legacy contour across the
+    // combined voice while preserving each source's own envelope if enabled.
+    for index in 0..OSCILLATOR_COUNT {
+        let source_envelope = if amplitude_env_enabled[index] {
+            amplitude_gains[index]
+        } else if global_amplitude_env_enabled {
+            1.0
+        } else {
+            voice.envelope
+        };
+        let gain = source_envelope * global_amplitude_gain * voice.velocity;
+        oscillators[index].0 *= gain;
+        oscillators[index].1 *= gain;
     }
-    sampler.0 *= envelope_gain;
-    sampler.1 *= envelope_gain;
+    let sampler_envelope = if amplitude_env_enabled[4] {
+        amplitude_gains[4]
+    } else if global_amplitude_env_enabled {
+        1.0
+    } else {
+        voice.envelope
+    };
+    let sampler_gain = sampler_envelope * global_amplitude_gain * voice.velocity;
+    sampler.0 *= sampler_gain;
+    sampler.1 *= sampler_gain;
 
     VoiceSources { oscillators, sampler }
 }
