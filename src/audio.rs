@@ -344,6 +344,11 @@ pub(crate) fn next_voice_sample(
 
                 sampler.0 += sample_left;
                 sampler.1 += sample_right;
+            } else {
+                // A muted sampler does not retain a stale filter tail to
+                // reappear when its level is raised again.
+                voice.sampler_filter_states[0].reset();
+                voice.sampler_filter_states[1].reset();
             }
 
             // Each voice advances independently through the WAV.
