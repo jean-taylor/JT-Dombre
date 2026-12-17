@@ -232,9 +232,34 @@ impl Plugin for HybridSynth {
                     }
 
                     NoteEvent::NoteOff { note, .. } => {
+                        let amplitude_release_ms = [
+                            self.params.osc1_amp_env_release.value(),
+                            self.params.osc2_amp_env_release.value(),
+                            self.params.osc3_amp_env_release.value(),
+                            self.params.osc4_amp_env_release.value(),
+                            self.params.sampler_amp_env_release.value(),
+                        ];
+                        let amplitude_enabled = [
+                            self.params.osc1_amp_env_enabled.value(),
+                            self.params.osc2_amp_env_enabled.value(),
+                            self.params.osc3_amp_env_enabled.value(),
+                            self.params.osc4_amp_env_enabled.value(),
+                            self.params.sampler_amp_env_enabled.value(),
+                        ];
+                        let mut voice_release_ms = self.params.release.value();
+                        for index in 0..5 {
+                            if amplitude_enabled[index] {
+                                voice_release_ms = voice_release_ms.max(amplitude_release_ms[index]);
+                            }
+                        }
+                        let global_amp_enabled = self.params.global_amp_env_enabled.value();
+                        let global_amp_release_ms = self.params.global_amp_env_release.value();
+                        if global_amp_enabled {
+                            voice_release_ms = voice_release_ms.max(global_amp_release_ms);
+                        }
                         self.release_note(
                             note,
-                            self.params.release.value(),
+                            voice_release_ms,
                             [
                                 self.params.osc1_filter_env_release.value(),
                                 self.params.osc2_filter_env_release.value(),
@@ -242,14 +267,8 @@ impl Plugin for HybridSynth {
                                 self.params.osc4_filter_env_release.value(),
                             ],
                             self.params.sampler_filter_env_release.value(),
-                            [
-                                self.params.osc1_amp_env_release.value(),
-                                self.params.osc2_amp_env_release.value(),
-                                self.params.osc3_amp_env_release.value(),
-                                self.params.osc4_amp_env_release.value(),
-                                self.params.sampler_amp_env_release.value(),
-                            ],
-                            self.params.global_amp_env_release.value(),
+                            amplitude_release_ms,
+                            global_amp_release_ms,
                         );
                     }
 
