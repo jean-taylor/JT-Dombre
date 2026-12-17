@@ -75,6 +75,75 @@ impl FilterEnvelope {
     }
 }
 
+#[derive(Clone, Copy)]
+enum AmplitudeEnvelopeStage { Idle, Attack, Decay, Sustain, Release }
+
+#[derive(Clone, Copy)]
+pub(crate) struct AmplitudeEnvelope {
+    level: f32,
+    stage: AmplitudeEnvelopeStage,
+    release_step: f32,
+}
+impl Default for AmplitudeEnvelope {
+    fn default() -> Self {
+        Self { level: 0.0, stage: AmplitudeEnvelopeStage::Idle, release_step: 0.0 }
+    }
+}
+impl AmplitudeEnvelope {
+    pub(crate) fn note_on(&mut self) {
+        self.level = 0.0;
+        self.stage = AmplitudeEnvelopeStage::Attack;
+        self.release_step = 0.0;
+    }
+    pub(crate) fn note_off(&mut self, sample_rate: f32, release_ms: f32) {
+        if !matches!(self.stage, AmplitudeEnvelopeStage::Idle | AmplitudeEnvelopeStage::Release) {
+            if release_ms <= 0.0 {
+                self.level = 0.0;
+                self.stage = AmplitudeEnvelopeStage::Idle;
+                self.release_step = 0.0;
+            } else {
+                let samples = (release_ms * 0.001 * sample_rate.max(1.0)).max(1.0);
+                self.release_step = self.level / samples;
+                self.stage = AmplitudeEnvelopeStage::Release;
+            }
+        }
+    }
+    pub(crate) fn process(&mut self, sample_rate: f32, attack_ms: f32, decay_ms: f32, sustain: f32) -> f32 {
+        let sr = sample_rate.max(1.0);
+        let sustain = sustain.clamp(0.0, 1.0);
+        match self.stage {
+            AmplitudeEnvelopeStage::Idle => self.level = 0.0,
+            AmplitudeEnvelopeStage::Attack => {
+                if attack_ms <= 0.0 {
+                    self.level = 1.0;
+                    self.stage = if decay_ms <= 0.0 { AmplitudeEnvelopeStage::Sustain } else { AmplitudeEnvelopeStage::Decay };
+                } else {
+                    self.level = (self.level + 1.0 / (attack_ms * 0.001 * sr)).min(1.0);
+                    if self.level >= 1.0 {
+                        self.stage = if decay_ms <= 0.0 { AmplitudeEnvelopeStage::Sustain } else { AmplitudeEnvelopeStage::Decay };
+                    }
+                }
+            }
+            AmplitudeEnvelopeStage::Decay => {
+                if decay_ms <= 0.0 {
+                    self.level = sustain;
+                    self.stage = AmplitudeEnvelopeStage::Sustain;
+                } else {
+                    let step = (1.0 - sustain) / (decay_ms * 0.001 * sr);
+                    self.level = (self.level - step).max(sustain);
+                    if self.level <= sustain { self.stage = AmplitudeEnvelopeStage::Sustain; }
+                }
+            }
+            AmplitudeEnvelopeStage::Sustain => self.level = sustain,
+            AmplitudeEnvelopeStage::Release => {
+                self.level = (self.level - self.release_step).max(0.0);
+                if self.level <= 0.000001 { self.level = 0.0; self.stage = AmplitudeEnvelopeStage::Idle; }
+            }
+        }
+        self.level.clamp(0.0, 1.0)
+    }
+}
+
 pub(crate) struct Voice {
     pub(crate) active: bool,
     pub(crate) releasing: bool,
@@ -91,6 +160,10 @@ pub(crate) struct Voice {
     // The sampler has its own stereo filter memory and independent envelope.
     pub(crate) sampler_filter_states: [SvfState; 2],
     pub(crate) sampler_filter_envelope: FilterEnvelope,
+
+    // Per-note amplitude envelopes: OSC 1-4, sampler, then global voice output.
+    pub(crate) amplitude_envelopes: [AmplitudeEnvelope; 5],
+    pub(crate) global_amplitude_envelope: AmplitudeEnvelope,
 
     // Independent modulation phase for each oscillator and voice.
     pub(crate) modulation_phases: [f32; OSCILLATOR_COUNT],
@@ -116,6 +189,8 @@ impl Default for Voice {
             filter_envelopes: [FilterEnvelope::default(); OSCILLATOR_COUNT],
             sampler_filter_states: [SvfState::default(); 2],
             sampler_filter_envelope: FilterEnvelope::default(),
+            amplitude_envelopes: [AmplitudeEnvelope::default(); 5],
+            global_amplitude_envelope: AmplitudeEnvelope::default(),
             modulation_phases: [0.0; OSCILLATOR_COUNT],
             sample_position: 0.0,
             sample_reverse: false,
@@ -148,6 +223,10 @@ impl Voice {
         self.sampler_filter_states = [SvfState::default(); 2];
         self.sampler_filter_envelope = FilterEnvelope::default();
         self.sampler_filter_envelope.note_on();
+        self.amplitude_envelopes = [AmplitudeEnvelope::default(); 5];
+        for envelope in &mut self.amplitude_envelopes { envelope.note_on(); }
+        self.global_amplitude_envelope = AmplitudeEnvelope::default();
+        self.global_amplitude_envelope.note_on();
         self.modulation_phases = [0.0; OSCILLATOR_COUNT];
 
         let offset = start_offset.clamp(0.0, 1.0) as f64;
@@ -170,6 +249,8 @@ impl Voice {
         release_ms: f32,
         filter_release_ms: [f32; OSCILLATOR_COUNT],
         sampler_filter_release_ms: f32,
+        amplitude_release_ms: [f32; 5],
+        global_amplitude_release_ms: f32,
     ) {
         if self.active && !self.releasing {
             self.releasing = true;
@@ -177,6 +258,10 @@ impl Voice {
                 envelope.note_off(sample_rate, filter_release_ms[index]);
             }
             self.sampler_filter_envelope.note_off(sample_rate, sampler_filter_release_ms);
+            for (index, envelope) in self.amplitude_envelopes.iter_mut().enumerate() {
+                envelope.note_off(sample_rate, amplitude_release_ms[index]);
+            }
+            self.global_amplitude_envelope.note_off(sample_rate, global_amplitude_release_ms);
 
             let release_samples =
                 (release_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
