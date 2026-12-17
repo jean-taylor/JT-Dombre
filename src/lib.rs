@@ -96,6 +96,8 @@ impl HybridSynth {
         release_ms: f32,
         filter_release_ms: [f32; OSCILLATOR_COUNT],
         sampler_filter_release_ms: f32,
+        amplitude_release_ms: [f32; 5],
+        global_amplitude_release_ms: f32,
     ) {
         for voice in &mut self.voices {
             if voice.active && voice.note == note {
@@ -104,6 +106,8 @@ impl HybridSynth {
                     release_ms,
                     filter_release_ms,
                     sampler_filter_release_ms,
+                    amplitude_release_ms,
+                    global_amplitude_release_ms,
                 );
             }
         }
@@ -238,6 +242,14 @@ impl Plugin for HybridSynth {
                                 self.params.osc4_filter_env_release.value(),
                             ],
                             self.params.sampler_filter_env_release.value(),
+                            [
+                                self.params.osc1_amp_env_release.value(),
+                                self.params.osc2_amp_env_release.value(),
+                                self.params.osc3_amp_env_release.value(),
+                                self.params.osc4_amp_env_release.value(),
+                                self.params.sampler_amp_env_release.value(),
+                            ],
+                            self.params.global_amp_env_release.value(),
                         );
                     }
 
@@ -338,6 +350,39 @@ impl Plugin for HybridSynth {
                 self.params.osc3_filter_env_sustain.smoothed.next() * 0.01,
                 self.params.osc4_filter_env_sustain.smoothed.next() * 0.01,
             ];
+
+            let amplitude_env_enabled = [
+                self.params.osc1_amp_env_enabled.value(),
+                self.params.osc2_amp_env_enabled.value(),
+                self.params.osc3_amp_env_enabled.value(),
+                self.params.osc4_amp_env_enabled.value(),
+                self.params.sampler_amp_env_enabled.value(),
+            ];
+            let amplitude_env_attacks = [
+                self.params.osc1_amp_env_attack.smoothed.next(),
+                self.params.osc2_amp_env_attack.smoothed.next(),
+                self.params.osc3_amp_env_attack.smoothed.next(),
+                self.params.osc4_amp_env_attack.smoothed.next(),
+                self.params.sampler_amp_env_attack.smoothed.next(),
+            ];
+            let amplitude_env_decays = [
+                self.params.osc1_amp_env_decay.smoothed.next(),
+                self.params.osc2_amp_env_decay.smoothed.next(),
+                self.params.osc3_amp_env_decay.smoothed.next(),
+                self.params.osc4_amp_env_decay.smoothed.next(),
+                self.params.sampler_amp_env_decay.smoothed.next(),
+            ];
+            let amplitude_env_sustains = [
+                self.params.osc1_amp_env_sustain.smoothed.next() * 0.01,
+                self.params.osc2_amp_env_sustain.smoothed.next() * 0.01,
+                self.params.osc3_amp_env_sustain.smoothed.next() * 0.01,
+                self.params.osc4_amp_env_sustain.smoothed.next() * 0.01,
+                self.params.sampler_amp_env_sustain.smoothed.next() * 0.01,
+            ];
+            let global_amplitude_env_enabled = self.params.global_amp_env_enabled.value();
+            let global_amplitude_env_attack = self.params.global_amp_env_attack.smoothed.next();
+            let global_amplitude_env_decay = self.params.global_amp_env_decay.smoothed.next();
+            let global_amplitude_env_sustain = self.params.global_amp_env_sustain.smoothed.next() * 0.01;
 
             let levels = [
                 self.params.osc1_level.smoothed.next(),
@@ -442,6 +487,14 @@ impl Plugin for HybridSynth {
                         filter_env_attacks,
                         filter_env_decays,
                         filter_env_sustains,
+                        amplitude_env_enabled,
+                        amplitude_env_attacks,
+                        amplitude_env_decays,
+                        amplitude_env_sustains,
+                        global_amplitude_env_enabled,
+                        global_amplitude_env_attack,
+                        global_amplitude_env_decay,
+                        global_amplitude_env_sustain,
                         levels,
                         pans,
                         detunes,
