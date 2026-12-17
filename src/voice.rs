@@ -25,13 +25,13 @@ impl Default for FilterEnvelope {
 }
 
 impl FilterEnvelope {
-    fn note_on(&mut self) {
+    pub(crate) fn note_on(&mut self) {
         self.level = 0.0;
         self.stage = FilterEnvelopeStage::Attack;
         self.release_step = 0.0;
     }
 
-    fn note_off(&mut self, sample_rate: f32, release_ms: f32) {
+    pub(crate) fn note_off(&mut self, sample_rate: f32, release_ms: f32) {
         if !matches!(self.stage, FilterEnvelopeStage::Idle | FilterEnvelopeStage::Release) {
             let samples = (release_ms.max(0.0) * 0.001 * sample_rate).max(1.0);
             self.release_step = self.level / samples;
@@ -88,6 +88,10 @@ pub(crate) struct Voice {
     pub(crate) filter_states: [SvfState; OSCILLATOR_COUNT],
     pub(crate) filter_envelopes: [FilterEnvelope; OSCILLATOR_COUNT],
 
+    // The sampler has its own stereo filter memory and independent envelope.
+    pub(crate) sampler_filter_states: [SvfState; 2],
+    pub(crate) sampler_filter_envelope: FilterEnvelope,
+
     // Independent modulation phase for each oscillator and voice.
     pub(crate) modulation_phases: [f32; OSCILLATOR_COUNT],
 
@@ -110,6 +114,8 @@ impl Default for Voice {
             phases: [0.0; OSCILLATOR_COUNT],
             filter_states: [SvfState::default(); OSCILLATOR_COUNT],
             filter_envelopes: [FilterEnvelope::default(); OSCILLATOR_COUNT],
+            sampler_filter_states: [SvfState::default(); 2],
+            sampler_filter_envelope: FilterEnvelope::default(),
             modulation_phases: [0.0; OSCILLATOR_COUNT],
             sample_position: 0.0,
             sample_reverse: false,
@@ -139,6 +145,9 @@ impl Voice {
         self.filter_states = [SvfState::default(); OSCILLATOR_COUNT];
         self.filter_envelopes = [FilterEnvelope::default(); OSCILLATOR_COUNT];
         for envelope in &mut self.filter_envelopes { envelope.note_on(); }
+        self.sampler_filter_states = [SvfState::default(); 2];
+        self.sampler_filter_envelope = FilterEnvelope::default();
+        self.sampler_filter_envelope.note_on();
         self.modulation_phases = [0.0; OSCILLATOR_COUNT];
 
         let offset = start_offset.clamp(0.0, 1.0) as f64;
@@ -160,12 +169,14 @@ impl Voice {
         sample_rate: f32,
         release_ms: f32,
         filter_release_ms: [f32; OSCILLATOR_COUNT],
+        sampler_filter_release_ms: f32,
     ) {
         if self.active && !self.releasing {
             self.releasing = true;
             for (index, envelope) in self.filter_envelopes.iter_mut().enumerate() {
                 envelope.note_off(sample_rate, filter_release_ms[index]);
             }
+            self.sampler_filter_envelope.note_off(sample_rate, sampler_filter_release_ms);
 
             let release_samples =
                 (release_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
