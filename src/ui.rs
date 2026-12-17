@@ -2337,19 +2337,43 @@ fn sampler_module(
                 });
             }
             4 => {
-                let half = (rect.width() - s(1.0)) * 0.5;
-                let phase_rect = egui::Rect::from_min_size(rect.min, egui::vec2(half, rect.height()));
-                let reverse_rect = egui::Rect::from_min_size(
-                    egui::pos2(rect.left() + half + s(1.0), rect.top()),
-                    egui::vec2(half, rect.height()),
+                // Stack the two independent sampler switches vertically, matching
+                // the Filter ON/OFF and TYPE layout used by oscillator modules.
+                let gap = s(0.5);
+                let half_height = (rect.height() - gap) * 0.5;
+                let phase_rect = egui::Rect::from_min_size(
+                    rect.min,
+                    egui::vec2(rect.width(), half_height),
                 );
-                if sampler_switch(ui, phase_rect, "PHASE", params.sampler_phase_invert.value()) {
+                let reverse_rect = egui::Rect::from_min_size(
+                    egui::pos2(rect.left(), phase_rect.bottom() + gap),
+                    egui::vec2(rect.width(), half_height),
+                );
+
+                if sampler_switch_value(
+                    ui,
+                    phase_rect,
+                    "PHASE",
+                    if params.sampler_phase_invert.value() { "ON" } else { "OFF" },
+                    params.sampler_phase_invert.value(),
+                    false,
+                    "sampler-phase-invert",
+                ) {
                     let enabled = !params.sampler_phase_invert.value();
                     setter.begin_set_parameter(&params.sampler_phase_invert);
                     setter.set_parameter(&params.sampler_phase_invert, enabled);
                     setter.end_set_parameter(&params.sampler_phase_invert);
                 }
-                if sampler_switch(ui, reverse_rect, "REVERSE", params.sampler_reverse.value()) {
+
+                if sampler_switch_value(
+                    ui,
+                    reverse_rect,
+                    "REVERSE",
+                    if params.sampler_reverse.value() { "ON" } else { "OFF" },
+                    params.sampler_reverse.value(),
+                    false,
+                    "sampler-reverse",
+                ) {
                     let enabled = !params.sampler_reverse.value();
                     setter.begin_set_parameter(&params.sampler_reverse);
                     setter.set_parameter(&params.sampler_reverse, enabled);
