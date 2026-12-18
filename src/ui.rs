@@ -784,19 +784,17 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
             painter.rect_stroke(rail, s(1.0), egui::Stroke::new(s(0.6), edge), egui::StrokeKind::Inside);
             // Time controls use a power curve so the useful short-time range
             // gets more physical fader travel. Sustain remains linear.
-            let minimum = if index == 0 || index == 3 { 2.0 } else { 0.0 };
-            let normalized_value = ((param.value() - minimum) / (maximum - minimum)).clamp(0.0, 1.0);
             let normalized = if index == 2 {
-                normalized_value
+                (param.value() / maximum).clamp(0.0, 1.0)
             } else {
-                normalized_value.powf(1.0 / 2.5)
+                (param.value() / maximum).clamp(0.0, 1.0).powf(1.0 / 2.5)
             };
             let handle_center = egui::pos2(center_x, rail_bottom - normalized * rail_height);
             let handle = egui::Rect::from_center_size(handle_center, egui::vec2((band_width - s(3.0)).max(s(6.0)), s(5.0)));
             painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.0))), s(1.0), egui::Color32::from_gray(95));
             painter.rect_filled(handle, s(1.0), face);
             painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
-            let shown = format!("{:.0}", logical_value);
+            let shown = format!("{:.0}", param.value());
             painter.text(
                 egui::pos2(center_x, band_rect.bottom() - s(5.0)),
                 egui::Align2::CENTER_CENTER, shown, skin_header_font_id(band_ui, s(5.0)), text,
@@ -828,7 +826,7 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
             if response.drag_stopped_by(egui::PointerButton::Primary) {
                 setter.end_set_parameter(param);
             }
-            response.on_hover_text(format!("{}: {}–{} {}", label, minimum, maximum, unit));
+            response.on_hover_text(format!("{}: 0–{} {}", label, maximum, unit));
         });
     }
 }
@@ -928,7 +926,7 @@ fn amplitude_adsr_bay(
             painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.0))), s(1.0), egui::Color32::from_gray(95));
             painter.rect_filled(handle, s(1.0), face);
             painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
-            let shown = format!("{:.0}", param.value());
+            let shown = format!("{:.0}", logical_value);
             painter.text(
                 egui::pos2(center_x, band_rect.bottom() - s(5.0)),
                 egui::Align2::CENTER_CENTER, shown, skin_header_font_id(band_ui, s(5.0)), text,
