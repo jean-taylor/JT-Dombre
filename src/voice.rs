@@ -150,6 +150,7 @@ impl AmplitudeEnvelope {
 
 pub(crate) struct Voice {
     pub(crate) active: bool,
+    pub(crate) releasing: bool,
     pub(crate) note: u8,
     pub(crate) velocity: f32,
 
@@ -182,6 +183,7 @@ impl Default for Voice {
     fn default() -> Self {
         Self {
             active: false,
+            releasing: false,
             note: 0,
             velocity: 0.0,
             phases: [0.0; OSCILLATOR_COUNT],
@@ -210,6 +212,7 @@ impl Voice {
         reverse: bool,
     ) {
         self.active = true;
+        self.releasing = false;
         self.note = note;
         self.velocity = velocity.clamp(0.0, 1.0);
 
@@ -246,7 +249,8 @@ impl Voice {
         amplitude_release_ms: [f32; 5],
         global_amplitude_release_ms: f32,
     ) {
-        if self.active {
+        if self.active && !self.releasing {
+            self.releasing = true;
             for (index, envelope) in self.filter_envelopes.iter_mut().enumerate() {
                 envelope.note_off(sample_rate, filter_release_ms[index]);
             }
