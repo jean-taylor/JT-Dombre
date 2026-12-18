@@ -70,6 +70,18 @@ impl HybridSynth {
         velocity: f32,
         sample_length: usize,
     ) {
+        // A different pitch played while another note is held inherits its
+        // amplitude envelope stages. Same-pitch retriggers and non-overlapping
+        // notes always start fresh envelopes.
+        let legato_state = if self.params.legato.value() {
+            self.voices.iter()
+                .filter(|voice| voice.active && !voice.releasing && !voice.stealing && voice.note != note)
+                .max_by_key(|voice| voice.age)
+                .map(|voice| (voice.amplitude_envelopes, voice.global_amplitude_envelope))
+        } else {
+            None
+        };
+
         self.next_age = self.next_age.wrapping_add(1);
         let max_notes = self.params.max_polyphony.value().value();
         let sounding_notes = self.voices.iter()
@@ -103,6 +115,10 @@ impl HybridSynth {
             self.params.sampler_start_offset.value() * 0.01,
             self.params.sampler_reverse.value(),
         );
+        if let Some((amplitude_envelopes, global_amplitude_envelope)) = legato_state {
+            self.voices[slot].amplitude_envelopes = amplitude_envelopes;
+            self.voices[slot].global_amplitude_envelope = global_amplitude_envelope;
+        }
     }
 
     fn release_note(
