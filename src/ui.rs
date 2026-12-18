@@ -656,10 +656,10 @@ fn oscillator_section(
 
             if zone == 0 {
                 let adsr = match index {
-                    0 => AmplitudeAdsrBay { enabled: &params.osc1_amp_env_enabled, attack: &params.osc1_amp_env_attack, decay: &params.osc1_amp_env_decay, sustain: &params.osc1_amp_env_sustain, release: &params.osc1_amp_env_release, id: "osc1" },
-                    1 => AmplitudeAdsrBay { enabled: &params.osc2_amp_env_enabled, attack: &params.osc2_amp_env_attack, decay: &params.osc2_amp_env_decay, sustain: &params.osc2_amp_env_sustain, release: &params.osc2_amp_env_release, id: "osc2" },
-                    2 => AmplitudeAdsrBay { enabled: &params.osc3_amp_env_enabled, attack: &params.osc3_amp_env_attack, decay: &params.osc3_amp_env_decay, sustain: &params.osc3_amp_env_sustain, release: &params.osc3_amp_env_release, id: "osc3" },
-                    _ => AmplitudeAdsrBay { enabled: &params.osc4_amp_env_enabled, attack: &params.osc4_amp_env_attack, decay: &params.osc4_amp_env_decay, sustain: &params.osc4_amp_env_sustain, release: &params.osc4_amp_env_release, id: "osc4" },
+                    0 => AmplitudeAdsrBay { enabled: Some(&params.osc1_amp_env_enabled, attack: &params.osc1_amp_env_attack, decay: &params.osc1_amp_env_decay, sustain: &params.osc1_amp_env_sustain, release: &params.osc1_amp_env_release, id: "osc1" },
+                    1 => AmplitudeAdsrBay { enabled: Some(&params.osc2_amp_env_enabled, attack: &params.osc2_amp_env_attack, decay: &params.osc2_amp_env_decay, sustain: &params.osc2_amp_env_sustain, release: &params.osc2_amp_env_release, id: "osc2" },
+                    2 => AmplitudeAdsrBay { enabled: Some(&params.osc3_amp_env_enabled, attack: &params.osc3_amp_env_attack, decay: &params.osc3_amp_env_decay, sustain: &params.osc3_amp_env_sustain, release: &params.osc3_amp_env_release, id: "osc3" },
+                    _ => AmplitudeAdsrBay { enabled: Some(&params.osc4_amp_env_enabled, attack: &params.osc4_amp_env_attack, decay: &params.osc4_amp_env_decay, sustain: &params.osc4_amp_env_sustain, release: &params.osc4_amp_env_release, id: "osc4" },
                 };
                 amplitude_adsr_bay(ui, rect, adsr, setter);
             } else if zone == 1 {
@@ -833,7 +833,7 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
 
 #[derive(Clone, Copy)]
 struct AmplitudeAdsrBay<'a> {
-    enabled: &'a BoolParam,
+    enabled: Option<&'a BoolParam>,
     attack: &'a FloatParam,
     decay: &'a FloatParam,
     sustain: &'a FloatParam,
@@ -847,29 +847,28 @@ fn amplitude_adsr_bay(
     adsr: AmplitudeAdsrBay<'_>,
     setter: &ParamSetter,
 ) {
-    let enabled = adsr.enabled.value();
     let header = egui::Rect::from_min_size(
         rect.min + egui::vec2(s(2.0), s(2.0)),
         egui::vec2((rect.width() - s(4.0)).max(0.0), s(12.0)),
     );
     ui.painter().text(
-        header.left_center(), egui::Align2::LEFT_CENTER, "AMP ADSR",
+        header.left_center(), egui::Align2::LEFT_CENTER,
+        if adsr.enabled.is_some() { "AMP ADSR" } else { "AMP ADSR — ALWAYS ON" },
         skin_header_font_id(ui, s(5.8)), ui.visuals().text_color(),
     );
-
-    let button_size = egui::vec2(s(19.0), s(12.0));
-    let enabled_rect = egui::Rect::from_min_size(
-        egui::pos2(header.right() - button_size.x, header.center().y - button_size.y * 0.5),
-        button_size,
-    );
-    if hardware_button_at(
-        ui, enabled_rect, if enabled { "ON" } else { "OFF" }, s(5.0),
-        egui::vec2(s(2.0), s(2.0)), enabled, false, true,
-        ("amp-adsr-enable", adsr.id),
-    ) {
-        setter.begin_set_parameter(adsr.enabled);
-        setter.set_parameter(adsr.enabled, !enabled);
-        setter.end_set_parameter(adsr.enabled);
+    if let Some(enabled_param) = adsr.enabled {
+        let enabled = enabled_param.value();
+        let button_size = egui::vec2(s(19.0), s(12.0));
+        let enabled_rect = egui::Rect::from_min_size(
+            egui::pos2(header.right() - button_size.x, header.center().y - button_size.y * 0.5),
+            button_size,
+        );
+        if hardware_button_at(ui, enabled_rect, if enabled { "ON" } else { "OFF" }, s(5.0),
+            egui::vec2(s(2.0), s(2.0)), enabled, false, true, ("amp-adsr-enable", adsr.id)) {
+            setter.begin_set_parameter(enabled_param);
+            setter.set_parameter(enabled_param, !enabled);
+            setter.end_set_parameter(enabled_param);
+        }
     }
 
     let controls = [
@@ -1198,8 +1197,8 @@ fn global_section(
     let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
     let controls = [
         Some((&params.gain, 16, "SIGNAL LEVEL", -36.0, 6.0, -12.0, " dB", "-36  0  +6")),
-        Some((&params.attack, 17, "ATTACK", 1.0, 1000.0, 5.0, " ms", "1  500  1000")),
-        Some((&params.release, 18, "RELEASE", 5.0, 3000.0, 120.0, " ms", "5  1500  3000")),
+        None,
+        None,
         None,
         None,
     ];
@@ -1270,7 +1269,7 @@ fn global_section(
         );
         if index == 0 {
             amplitude_adsr_bay(ui, rect, AmplitudeAdsrBay {
-                enabled: &params.global_amp_env_enabled,
+                enabled: None,
                 attack: &params.global_amp_env_attack,
                 decay: &params.global_amp_env_decay,
                 sustain: &params.global_amp_env_sustain,
@@ -2641,7 +2640,7 @@ fn sampler_module(
         draw_cell(ui, rect);
         if index == 0 {
             amplitude_adsr_bay(ui, rect, AmplitudeAdsrBay {
-                enabled: &params.sampler_amp_env_enabled,
+                enabled: Some(&params.sampler_amp_env_enabled,
                 attack: &params.sampler_amp_env_attack,
                 decay: &params.sampler_amp_env_decay,
                 sustain: &params.sampler_amp_env_sustain,
