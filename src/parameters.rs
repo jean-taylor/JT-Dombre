@@ -7,6 +7,72 @@ use crate::filter::FilterMode;
 use crate::oscillator::Waveform;
 use crate::modulator::ModDestination;
 
+/// Maximum number of MIDI note instances allowed to sound simultaneously.
+#[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaxPolyphony {
+    #[id = "poly_1"]
+    One,
+    #[id = "poly_2"]
+    Two,
+    #[id = "poly_3"]
+    Three,
+    #[id = "poly_4"]
+    Four,
+    #[id = "poly_5"]
+    Five,
+    #[id = "poly_6"]
+    Six,
+    #[id = "poly_7"]
+    Seven,
+    #[id = "poly_8"]
+    Eight,
+    #[id = "poly_9"]
+    Nine,
+    #[id = "poly_10"]
+    Ten,
+    #[id = "poly_11"]
+    Eleven,
+    #[id = "poly_12"]
+    Twelve,
+    #[id = "poly_13"]
+    Thirteen,
+    #[id = "poly_14"]
+    Fourteen,
+    #[id = "poly_15"]
+    Fifteen,
+    #[id = "poly_16"]
+    Sixteen,
+    #[id = "poly_32"]
+    ThirtyTwo,
+    #[id = "poly_64"]
+    SixtyFour,
+}
+
+impl MaxPolyphony {
+    pub fn value(self) -> usize {
+        match self {
+            Self::One => 1,
+            Self::Two => 2,
+            Self::Three => 3,
+            Self::Four => 4,
+            Self::Five => 5,
+            Self::Six => 6,
+            Self::Seven => 7,
+            Self::Eight => 8,
+            Self::Nine => 9,
+            Self::Ten => 10,
+            Self::Eleven => 11,
+            Self::Twelve => 12,
+            Self::Thirteen => 13,
+            Self::Fourteen => 14,
+            Self::Fifteen => 15,
+            Self::Sixteen => 16,
+            Self::ThirtyTwo => 32,
+            Self::SixtyFour => 64,
+        }
+    }
+}
+
 #[derive(Params)]
 pub struct HybridSynthParams {
     #[persist = "editor-state"]
@@ -107,6 +173,8 @@ pub struct HybridSynthParams {
     pub master_out_eq_high: FloatParam,
 
     // Global controls
+    #[id = "max_polyphony"]
+    pub max_polyphony: EnumParam<MaxPolyphony>,
     #[id = "gain"]
     pub gain: FloatParam,
 
@@ -719,6 +787,8 @@ impl Default for HybridSynthParams {
             global_amp_env_decay: FloatParam::new("Global Amplitude Envelope Decay", 5000.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             global_amp_env_sustain: FloatParam::new("Global Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
             global_amp_env_release: FloatParam::new("Global Amplitude Envelope Release", 250.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+
+            max_polyphony: EnumParam::new("Maximum MIDI Polyphony", MaxPolyphony::SixtyFour),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
