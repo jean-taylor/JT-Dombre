@@ -748,7 +748,7 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
         (adsr.attack, "A", 5000.0, "ms"),
         (adsr.decay, "D", 5000.0, "ms"),
         (adsr.sustain, "S", 100.0, "%"),
-        (adsr.release, "R", 5000.0, "ms"),
+        (adsr.release, "R", 1500.0, "ms"),
     ];
     let content_top = rect.top() + s(15.0);
     let content_height = (rect.bottom() - content_top - s(1.0)).max(s(10.0));
@@ -1285,27 +1285,37 @@ fn global_section(
             });
         } else if index == 2 {
             // Stack both global switches in one cell, like Phase Invert and Reverse.
-            let switch_gap = s(2.0);
+            let switch_gap = s(0.5);
             let switch_height = (rect.height() - switch_gap) * 0.5;
-            let switch_width = rect.width() - s(4.0);
-            let switch_left = rect.left() + s(2.0);
-            let switches = [
-                (&params.legato, "LEG", params.legato.value(), "global-legato"),
-                (&params.portamento_enabled, "PORTA", params.portamento_enabled.value(), "global-porta"),
-            ];
-            for (switch_index, (param, label, enabled, id)) in switches.into_iter().enumerate() {
-                let switch_rect = egui::Rect::from_min_size(
-                    egui::pos2(switch_left, rect.top() + switch_index as f32 * (switch_height + switch_gap)),
-                    egui::vec2(switch_width, switch_height),
-                );
-                if hardware_button_at(
-                    ui, switch_rect, label, s(5.0), egui::vec2(s(2.0), s(1.0)),
-                    enabled, false, true, (id, "global"),
-                ) {
-                    setter.begin_set_parameter(param);
-                    setter.set_parameter(param, !enabled);
-                    setter.end_set_parameter(param);
-                }
+            let legato_rect = egui::Rect::from_min_size(
+                rect.min,
+                egui::vec2(rect.width(), switch_height),
+            );
+            let porta_rect = egui::Rect::from_min_size(
+                egui::pos2(rect.left(), legato_rect.bottom() + switch_gap),
+                egui::vec2(rect.width(), switch_height),
+            );
+
+            if sampler_switch_value(
+                ui, legato_rect, "LEGATO",
+                if params.legato.value() { "ON" } else { "OFF" },
+                params.legato.value(), false, "global-legato",
+            ) {
+                let enabled = !params.legato.value();
+                setter.begin_set_parameter(&params.legato);
+                setter.set_parameter(&params.legato, enabled);
+                setter.end_set_parameter(&params.legato);
+            }
+
+            if sampler_switch_value(
+                ui, porta_rect, "PORTA",
+                if params.portamento_enabled.value() { "ON" } else { "OFF" },
+                params.portamento_enabled.value(), false, "global-porta",
+            ) {
+                let enabled = !params.portamento_enabled.value();
+                setter.begin_set_parameter(&params.portamento_enabled);
+                setter.set_parameter(&params.portamento_enabled, enabled);
+                setter.end_set_parameter(&params.portamento_enabled);
             }
         }
     }
