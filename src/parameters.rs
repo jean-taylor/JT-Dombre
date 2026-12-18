@@ -627,7 +627,7 @@ impl Default for HybridSynthParams {
             sampler_filter_env_attack: FloatParam::new("Sampler Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             sampler_filter_env_decay: FloatParam::new("Sampler Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             sampler_filter_env_sustain: FloatParam::new("Sampler Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            sampler_filter_env_release: FloatParam::new("Sampler Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            sampler_filter_env_release: FloatParam::new("Sampler Filter Envelope Release",  2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             // Oscillator enable switches (all enabled by default).
             osc1_enabled: BoolParam::new("OSC 1 On", true),
@@ -666,28 +666,28 @@ impl Default for HybridSynthParams {
             osc1_filter_env_attack: FloatParam::new("OSC 1 Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc1_filter_env_decay: FloatParam::new("OSC 1 Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc1_filter_env_sustain: FloatParam::new("OSC 1 Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            osc1_filter_env_release: FloatParam::new("OSC 1 Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc1_filter_env_release: FloatParam::new("OSC 1 Filter Envelope Release",  2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             osc2_filter_env_enabled: BoolParam::new("OSC 2 Filter Envelope On", false),
             osc2_filter_env_target_cutoff: BoolParam::new("OSC 2 Filter Envelope Target Cutoff", false),
             osc2_filter_env_attack: FloatParam::new("OSC 2 Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc2_filter_env_decay: FloatParam::new("OSC 2 Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc2_filter_env_sustain: FloatParam::new("OSC 2 Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            osc2_filter_env_release: FloatParam::new("OSC 2 Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc2_filter_env_release: FloatParam::new("OSC 2 Filter Envelope Release",  2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             osc3_filter_env_enabled: BoolParam::new("OSC 3 Filter Envelope On", false),
             osc3_filter_env_target_cutoff: BoolParam::new("OSC 3 Filter Envelope Target Cutoff", false),
             osc3_filter_env_attack: FloatParam::new("OSC 3 Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc3_filter_env_decay: FloatParam::new("OSC 3 Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc3_filter_env_sustain: FloatParam::new("OSC 3 Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            osc3_filter_env_release: FloatParam::new("OSC 3 Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc3_filter_env_release: FloatParam::new("OSC 3 Filter Envelope Release",  2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             osc4_filter_env_enabled: BoolParam::new("OSC 4 Filter Envelope On", false),
             osc4_filter_env_target_cutoff: BoolParam::new("OSC 4 Filter Envelope Target Cutoff", false),
             osc4_filter_env_attack: FloatParam::new("OSC 4 Filter Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc4_filter_env_decay: FloatParam::new("OSC 4 Filter Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc4_filter_env_sustain: FloatParam::new("OSC 4 Filter Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            osc4_filter_env_release: FloatParam::new("OSC 4 Filter Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc4_filter_env_release: FloatParam::new("OSC 4 Filter Envelope Release",  2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             // Per-note amplitude envelopes. Attack and release have a 2 ms minimum to prevent abrupt discontinuities.
             osc1_amp_env_enabled: BoolParam::new("OSC 1 Amplitude Envelope On", false),
