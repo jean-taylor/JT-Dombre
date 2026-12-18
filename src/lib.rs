@@ -85,7 +85,7 @@ impl HybridSynth {
         };
 
         let slide_time_ms = self.params.portamento_time.value().max(0.0);
-        let monophonic_portamento = slide_time_ms > 0.0;
+        let monophonic_portamento = self.params.portamento_enabled.value() && slide_time_ms > 0.0;
         // In mono mode, start gliding from the currently sounding pitch. If the
         // previous note has fully ended, retain its last target for the next note.
         let glide_start = if monophonic_portamento {
