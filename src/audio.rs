@@ -35,7 +35,6 @@ pub(crate) struct VoiceSources {
 pub(crate) fn next_voice_sample(
     voice: &mut Voice,
     sample_rate: f32,
-    attack_ms: f32,
     waveforms: [Waveform; OSCILLATOR_COUNT],
     enabled: [bool; OSCILLATOR_COUNT],
     pulse_widths: [f32; OSCILLATOR_COUNT],
@@ -54,7 +53,6 @@ pub(crate) fn next_voice_sample(
     amplitude_env_attacks: [f32; 5],
     amplitude_env_decays: [f32; 5],
     amplitude_env_sustains: [f32; 5],
-    global_amplitude_env_enabled: bool,
     global_amplitude_env_attack: f32,
     global_amplitude_env_decay: f32,
     global_amplitude_env_sustain: f32,
@@ -88,23 +86,6 @@ pub(crate) fn next_voice_sample(
         return VoiceSources { oscillators: [(0.0, 0.0); OSCILLATOR_COUNT], sampler: (0.0, 0.0) };
     }
 
-    // One shared envelope controls the entire voice.
-    if voice.releasing {
-        voice.envelope =
-            (voice.envelope - voice.release_step).max(0.0);
-
-        if voice.envelope <= 0.00001 {
-            voice.active = false;
-            return VoiceSources { oscillators: [(0.0, 0.0); OSCILLATOR_COUNT], sampler: (0.0, 0.0) };
-        }
-    } else {
-        let attack_samples =
-            (attack_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
-
-        voice.envelope =
-            (voice.envelope + 1.0 / attack_samples).min(1.0);
-    }
-
     let base_frequency =
         nih_plug::prelude::util::midi_note_to_freq(voice.note);
 
@@ -120,7 +101,7 @@ pub(crate) fn next_voice_sample(
     let global_amplitude_level = voice.global_amplitude_envelope.process(
         sample_rate, global_amplitude_env_attack, global_amplitude_env_decay, global_amplitude_env_sustain,
     );
-    let global_amplitude_gain = if global_amplitude_env_enabled { global_amplitude_level } else { 1.0 };
+    let global_amplitude_gain = global_amplitude_level;
     let sampler_filter_envelope = voice.sampler_filter_envelope.process(
         sample_rate,
         sampler_filter_env_attack,
@@ -379,31 +360,20 @@ pub(crate) fn next_voice_sample(
         }
     }
 
-    // A source ADSR replaces the legacy voice contour for that source.
-    // The global ADSR, when enabled, replaces the legacy contour across the
-    // combined voice while preserving each source's own envelope if enabled.
+    // Source envelopes scale their own Level controls; Global then shapes the
+    // complete per-note OSC + sampler output.
     for index in 0..OSCILLATOR_COUNT {
-        let source_envelope = if amplitude_env_enabled[index] {
-            amplitude_gains[index]
-        } else if global_amplitude_env_enabled {
-            1.0
-        } else {
-            voice.envelope
-        };
-        let gain = source_envelope * global_amplitude_gain * voice.velocity;
+        let gain = amplitude_gains[index] * global_amplitude_gain * voice.velocity;
         oscillators[index].0 *= gain;
         oscillators[index].1 *= gain;
     }
-    let sampler_envelope = if amplitude_env_enabled[4] {
-        amplitude_gains[4]
-    } else if global_amplitude_env_enabled {
-        1.0
-    } else {
-        voice.envelope
-    };
-    let sampler_gain = sampler_envelope * global_amplitude_gain * voice.velocity;
+    let sampler_gain = amplitude_gains[4] * global_amplitude_gain * voice.velocity;
     sampler.0 *= sampler_gain;
     sampler.1 *= sampler_gain;
+
+    if voice.global_amplitude_envelope.is_idle() {
+        voice.active = false;
+    }
 
     VoiceSources { oscillators, sampler }
 }
