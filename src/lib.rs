@@ -71,7 +71,7 @@ impl HybridSynth {
     ) {
         self.next_age = self.next_age.wrapping_add(1);
 
-        let slot = self.voices.iter().position(|v| v.active && v.note == note)
+        let slot = self.voices.iter().position(|v| v.active && v.note == note && v.releasing)
             .or_else(|| self.voices.iter().position(|v| !v.active))
             .unwrap_or_else(|| {
                 self.voices.iter().enumerate().min_by_key(|(_, v)| v.age)
@@ -96,11 +96,12 @@ impl HybridSynth {
         amplitude_release_ms: [f32; 5],
         global_amplitude_release_ms: f32,
     ) {
-        for voice in &mut self.voices {
-            if voice.active && voice.note == note {
-                voice.release(self.sample_rate, filter_release_ms, sampler_filter_release_ms,
-                    amplitude_release_ms, global_amplitude_release_ms);
-            }
+        if let Some(voice) = self.voices.iter_mut()
+            .filter(|voice| voice.active && voice.note == note && !voice.releasing)
+            .min_by_key(|voice| voice.age)
+        {
+            voice.release(self.sample_rate, filter_release_ms, sampler_filter_release_ms,
+                amplitude_release_ms, global_amplitude_release_ms);
         }
     }
 }
