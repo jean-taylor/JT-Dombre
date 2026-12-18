@@ -656,10 +656,10 @@ fn oscillator_section(
 
             if zone == 0 {
                 let adsr = match index {
-                    0 => AmplitudeAdsrBay { enabled: Some(&params.osc1_amp_env_enabled, attack: &params.osc1_amp_env_attack, decay: &params.osc1_amp_env_decay, sustain: &params.osc1_amp_env_sustain, release: &params.osc1_amp_env_release, id: "osc1" },
-                    1 => AmplitudeAdsrBay { enabled: Some(&params.osc2_amp_env_enabled, attack: &params.osc2_amp_env_attack, decay: &params.osc2_amp_env_decay, sustain: &params.osc2_amp_env_sustain, release: &params.osc2_amp_env_release, id: "osc2" },
-                    2 => AmplitudeAdsrBay { enabled: Some(&params.osc3_amp_env_enabled, attack: &params.osc3_amp_env_attack, decay: &params.osc3_amp_env_decay, sustain: &params.osc3_amp_env_sustain, release: &params.osc3_amp_env_release, id: "osc3" },
-                    _ => AmplitudeAdsrBay { enabled: Some(&params.osc4_amp_env_enabled, attack: &params.osc4_amp_env_attack, decay: &params.osc4_amp_env_decay, sustain: &params.osc4_amp_env_sustain, release: &params.osc4_amp_env_release, id: "osc4" },
+                    0 => AmplitudeAdsrBay { enabled: Some(&params.osc1_amp_env_enabled), attack: &params.osc1_amp_env_attack, decay: &params.osc1_amp_env_decay, sustain: &params.osc1_amp_env_sustain, release: &params.osc1_amp_env_release, id: "osc1" },
+                    1 => AmplitudeAdsrBay { enabled: Some(&params.osc2_amp_env_enabled), attack: &params.osc2_amp_env_attack, decay: &params.osc2_amp_env_decay, sustain: &params.osc2_amp_env_sustain, release: &params.osc2_amp_env_release, id: "osc2" },
+                    2 => AmplitudeAdsrBay { enabled: Some(&params.osc3_amp_env_enabled), attack: &params.osc3_amp_env_attack, decay: &params.osc3_amp_env_decay, sustain: &params.osc3_amp_env_sustain, release: &params.osc3_amp_env_release, id: "osc3" },
+                    _ => AmplitudeAdsrBay { enabled: Some(&params.osc4_amp_env_enabled), attack: &params.osc4_amp_env_attack, decay: &params.osc4_amp_env_decay, sustain: &params.osc4_amp_env_sustain, release: &params.osc4_amp_env_release, id: "osc4" },
                 };
                 amplitude_adsr_bay(ui, rect, adsr, setter);
             } else if zone == 1 {
@@ -2640,7 +2640,7 @@ fn sampler_module(
         draw_cell(ui, rect);
         if index == 0 {
             amplitude_adsr_bay(ui, rect, AmplitudeAdsrBay {
-                enabled: Some(&params.sampler_amp_env_enabled,
+                enabled: Some(&params.sampler_amp_env_enabled),
                 attack: &params.sampler_amp_env_attack,
                 decay: &params.sampler_amp_env_decay,
                 sustain: &params.sampler_amp_env_sustain,
