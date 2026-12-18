@@ -1265,7 +1265,7 @@ fn global_section(
     let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
     let controls = [
         Some((&params.gain, 16, "SIGNAL LEVEL", -36.0, 6.0, -12.0, " dB", "-36  0  +6")),
-        Some((&params.portamento_time, 28, "SLIDE TIME", 0.0, 2000.0, 0.0, " ms", "0  1000  2000")),
+        Some((&params.portamento_time, 57, "SLIDE TIME", 0.0, 2000.0, 0.0, " ms", "0  1000  2000")),
         None,
         None,
         None,
