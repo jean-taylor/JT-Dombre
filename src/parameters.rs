@@ -6,7 +6,6 @@ use std::sync::Arc;
 use crate::filter::FilterMode;
 use crate::oscillator::Waveform;
 use crate::modulator::ModDestination;
-use crate::{DEFAULT_ATTACK_MS, DEFAULT_RELEASE_MS};
 
 #[derive(Params)]
 pub struct HybridSynthParams {
@@ -110,12 +109,6 @@ pub struct HybridSynthParams {
     // Global controls
     #[id = "gain"]
     pub gain: FloatParam,
-
-    #[id = "attack"]
-    pub attack: FloatParam,
-
-    #[id = "release"]
-    pub release: FloatParam,
 
     // WAV sampler controls
     #[id = "sampler_level"]
@@ -313,8 +306,6 @@ pub struct HybridSynthParams {
     pub sampler_amp_env_sustain: FloatParam,
     #[id = "sampler_amp_env_release"]
     pub sampler_amp_env_release: FloatParam,
-    #[id = "global_amp_env_enabled"]
-    pub global_amp_env_enabled: BoolParam,
     #[id = "global_amp_env_attack"]
     pub global_amp_env_attack: FloatParam,
     #[id = "global_amp_env_decay"]
@@ -583,28 +574,6 @@ impl Default for HybridSynthParams {
             .with_smoother(SmoothingStyle::Linear(10.0))
             .with_unit(" dB"),
 
-            attack: FloatParam::new(
-                "Attack",
-                DEFAULT_ATTACK_MS,
-                FloatRange::Skewed {
-                    min: 1.0,
-                    max: 1000.0,
-                    factor: FloatRange::skew_factor(-2.0),
-                },
-            )
-            .with_unit(" ms"),
-
-            release: FloatParam::new(
-                "Release",
-                DEFAULT_RELEASE_MS,
-                FloatRange::Skewed {
-                    min: 5.0,
-                    max: 3000.0,
-                    factor: FloatRange::skew_factor(-2.0),
-                },
-            )
-            .with_unit(" ms"),
-
             // WAV sampler
             sampler_level: FloatParam::new(
                 "Sampler Level",
@@ -746,11 +715,10 @@ impl Default for HybridSynthParams {
             sampler_amp_env_decay: FloatParam::new("Sampler Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             sampler_amp_env_sustain: FloatParam::new("Sampler Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
             sampler_amp_env_release: FloatParam::new("Sampler Amplitude Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
-            global_amp_env_enabled: BoolParam::new("Global Amplitude Envelope On", false),
             global_amp_env_attack: FloatParam::new("Global Amplitude Envelope Attack", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
-            global_amp_env_decay: FloatParam::new("Global Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            global_amp_env_decay: FloatParam::new("Global Amplitude Envelope Decay", 5000.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             global_amp_env_sustain: FloatParam::new("Global Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            global_amp_env_release: FloatParam::new("Global Amplitude Envelope Release", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            global_amp_env_release: FloatParam::new("Global Amplitude Envelope Release", 250.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
