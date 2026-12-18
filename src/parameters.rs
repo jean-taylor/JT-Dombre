@@ -177,6 +177,8 @@ pub struct HybridSynthParams {
     pub max_polyphony: EnumParam<MaxPolyphony>,
     #[id = "legato"]
     pub legato: BoolParam,
+    #[id = "portamento_time"]
+    pub portamento_time: FloatParam,
     #[id = "gain"]
     pub gain: FloatParam,
 
@@ -792,6 +794,7 @@ impl Default for HybridSynthParams {
 
             max_polyphony: EnumParam::new("Maximum MIDI Polyphony", MaxPolyphony::SixtyFour),
             legato: BoolParam::new("Legato", false),
+            portamento_time: FloatParam::new("Portamento Time", 0.0, FloatRange::Linear { min: 0.0, max: 2000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
