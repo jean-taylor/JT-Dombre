@@ -259,7 +259,11 @@ impl Voice {
             self.active = false;
             return 0.0;
         }
-        let gain = self.steal_fade_remaining as f32 / self.steal_fade_total.max(1) as f32;
+        let gain = if self.steal_fade_total <= 1 {
+            0.0
+        } else {
+            (self.steal_fade_remaining - 1) as f32 / (self.steal_fade_total - 1) as f32
+        };
         self.steal_fade_remaining -= 1;
         if self.steal_fade_remaining == 0 { self.active = false; }
         gain
