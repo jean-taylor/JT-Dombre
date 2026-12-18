@@ -71,11 +71,22 @@ impl HybridSynth {
     ) {
         self.next_age = self.next_age.wrapping_add(1);
 
-        let slot = self.voices.iter().position(|v| v.active && v.note == note && v.releasing)
-            .or_else(|| self.voices.iter().position(|v| !v.active))
+        // Never replace a same-note release while an unused voice slot exists.
+        // Let the old voice finish its tail and start the retrigger in a fresh voice.
+        let slot = self.voices.iter().position(|voice| !voice.active)
             .unwrap_or_else(|| {
-                self.voices.iter().enumerate().min_by_key(|(_, v)| v.age)
-                    .map(|(i, _)| i).unwrap_or(0)
+                // If the pool is full, reclaim the oldest releasing voice first.
+                // Only steal a held voice when no release tail can be reclaimed.
+                self.voices.iter().enumerate()
+                    .filter(|(_, voice)| voice.releasing)
+                    .min_by_key(|(_, voice)| voice.age)
+                    .map(|(index, _)| index)
+                    .unwrap_or_else(|| {
+                        self.voices.iter().enumerate()
+                            .min_by_key(|(_, voice)| voice.age)
+                            .map(|(index, _)| index)
+                            .unwrap_or(0)
+                    })
             });
 
         self.voices[slot].start(
