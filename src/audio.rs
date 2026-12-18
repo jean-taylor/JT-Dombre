@@ -86,8 +86,8 @@ pub(crate) fn next_voice_sample(
         return VoiceSources { oscillators: [(0.0, 0.0); OSCILLATOR_COUNT], sampler: (0.0, 0.0) };
     }
 
-    let base_frequency =
-        nih_plug::prelude::util::midi_note_to_freq(voice.note);
+    let midi_pitch = voice.advance_pitch();
+    let base_frequency = 440.0_f32 * 2.0_f32.powf((midi_pitch - 69.0) / 12.0);
 
     let mut oscillators = [(0.0, 0.0); OSCILLATOR_COUNT];
     let mut sampler = (0.0, 0.0);
