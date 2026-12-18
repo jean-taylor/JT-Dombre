@@ -111,7 +111,15 @@ impl HybridSynth {
         // Portamento temporarily overrides the MIDI polyphony selector to one.
         // The outgoing note gets the same dedicated 4 ms fade used by the normal
         // polyphony limiter, while the replacement glides from its last pitch.
-        if sounding_notes >= max_notes {
+        if monophonic_portamento {
+            // If portamento is enabled while polyphonic notes are already held,
+            // retire every old note so the next state is genuinely monophonic.
+            for voice in self.voices.iter_mut()
+                .filter(|voice| voice.active && !voice.stealing)
+            {
+                voice.begin_steal(self.sample_rate);
+            }
+        } else if sounding_notes >= max_notes {
             if let Some(oldest) = self.voices.iter_mut()
                 .filter(|voice| voice.active && !voice.stealing)
                 .min_by_key(|voice| voice.age)
