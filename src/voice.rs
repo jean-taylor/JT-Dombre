@@ -35,10 +35,11 @@ impl FilterEnvelope {
 
     pub(crate) fn note_off(&mut self, sample_rate: f32, release_ms: f32) {
         if !matches!(self.stage, FilterEnvelopeStage::Idle | FilterEnvelopeStage::Release) {
-            let samples = (release_ms.max(0.0) * 0.001 * sample_rate).max(1.0);
+            const MIN_RELEASE_MS: f32 = 2.0;
+            let safe_release_ms = release_ms.max(MIN_RELEASE_MS);
+            let samples = (safe_release_ms * 0.001 * sample_rate.max(1.0)).max(1.0);
             self.release_step = self.level / samples;
-            if release_ms <= 0.0 { self.level = 0.0; self.stage = FilterEnvelopeStage::Idle; }
-            else { self.stage = FilterEnvelopeStage::Release; }
+            self.stage = FilterEnvelopeStage::Release;
         }
     }
 
