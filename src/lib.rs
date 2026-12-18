@@ -75,8 +75,9 @@ impl HybridSynth {
         // notes always start fresh envelopes.
         let legato_state = if self.params.legato.value() {
             self.voices.iter()
-                .filter(|voice| voice.active && !voice.releasing && !voice.stealing && voice.note != note)
+                .filter(|voice| voice.active && !voice.releasing && !voice.stealing)
                 .max_by_key(|voice| voice.age)
+                .filter(|voice| voice.note != note)
                 .map(|voice| (voice.amplitude_envelopes, voice.global_amplitude_envelope))
         } else {
             None
