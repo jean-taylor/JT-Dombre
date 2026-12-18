@@ -71,14 +71,12 @@ impl HybridSynth {
     ) {
         self.next_age = self.next_age.wrapping_add(1);
 
-        let slot = self.voices.iter().position(|v| !v.active).unwrap_or_else(|| {
-            self.voices
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, v)| v.age)
-                .map(|(i, _)| i)
-                .unwrap_or(0)
-        });
+        let slot = self.voices.iter().position(|v| v.active && v.note == note)
+            .or_else(|| self.voices.iter().position(|v| !v.active))
+            .unwrap_or_else(|| {
+                self.voices.iter().enumerate().min_by_key(|(_, v)| v.age)
+                    .map(|(i, _)| i).unwrap_or(0)
+            });
 
         self.voices[slot].start(
             note,
@@ -93,7 +91,6 @@ impl HybridSynth {
     fn release_note(
         &mut self,
         note: u8,
-        release_ms: f32,
         filter_release_ms: [f32; OSCILLATOR_COUNT],
         sampler_filter_release_ms: f32,
         amplitude_release_ms: [f32; 5],
@@ -101,14 +98,8 @@ impl HybridSynth {
     ) {
         for voice in &mut self.voices {
             if voice.active && voice.note == note {
-                voice.release(
-                    self.sample_rate,
-                    release_ms,
-                    filter_release_ms,
-                    sampler_filter_release_ms,
-                    amplitude_release_ms,
-                    global_amplitude_release_ms,
-                );
+                voice.release(self.sample_rate, filter_release_ms, sampler_filter_release_ms,
+                    amplitude_release_ms, global_amplitude_release_ms);
             }
         }
     }
@@ -239,27 +230,8 @@ impl Plugin for HybridSynth {
                             self.params.osc4_amp_env_release.value(),
                             self.params.sampler_amp_env_release.value(),
                         ];
-                        let amplitude_enabled = [
-                            self.params.osc1_amp_env_enabled.value(),
-                            self.params.osc2_amp_env_enabled.value(),
-                            self.params.osc3_amp_env_enabled.value(),
-                            self.params.osc4_amp_env_enabled.value(),
-                            self.params.sampler_amp_env_enabled.value(),
-                        ];
-                        let mut voice_release_ms = self.params.release.value();
-                        for index in 0..5 {
-                            if amplitude_enabled[index] {
-                                voice_release_ms = voice_release_ms.max(amplitude_release_ms[index]);
-                            }
-                        }
-                        let global_amp_enabled = self.params.global_amp_env_enabled.value();
-                        let global_amp_release_ms = self.params.global_amp_env_release.value();
-                        if global_amp_enabled {
-                            voice_release_ms = voice_release_ms.max(global_amp_release_ms);
-                        }
                         self.release_note(
                             note,
-                            voice_release_ms,
                             [
                                 self.params.osc1_filter_env_release.value(),
                                 self.params.osc2_filter_env_release.value(),
@@ -268,7 +240,7 @@ impl Plugin for HybridSynth {
                             ],
                             self.params.sampler_filter_env_release.value(),
                             amplitude_release_ms,
-                            global_amp_release_ms,
+                            self.params.global_amp_env_release.value(),
                         );
                     }
 
@@ -278,7 +250,6 @@ impl Plugin for HybridSynth {
                 next_event = context.next_event();
             }
 
-            let attack_ms = self.params.attack.value();
 
             let waveforms = [
                 self.params.osc1_waveform.value(),
@@ -398,7 +369,6 @@ impl Plugin for HybridSynth {
                 self.params.osc4_amp_env_sustain.smoothed.next() * 0.01,
                 self.params.sampler_amp_env_sustain.smoothed.next() * 0.01,
             ];
-            let global_amplitude_env_enabled = self.params.global_amp_env_enabled.value();
             let global_amplitude_env_attack = self.params.global_amp_env_attack.smoothed.next();
             let global_amplitude_env_decay = self.params.global_amp_env_decay.smoothed.next();
             let global_amplitude_env_sustain = self.params.global_amp_env_sustain.smoothed.next() * 0.01;
@@ -491,7 +461,6 @@ impl Plugin for HybridSynth {
                     let sources = audio::next_voice_sample(
                         voice,
                         self.sample_rate,
-                        attack_ms,
                         waveforms,
                         oscillator_enabled,
                         pulse_widths,
@@ -510,7 +479,6 @@ impl Plugin for HybridSynth {
                         amplitude_env_attacks,
                         amplitude_env_decays,
                         amplitude_env_sustains,
-                        global_amplitude_env_enabled,
                         global_amplitude_env_attack,
                         global_amplitude_env_decay,
                         global_amplitude_env_sustain,
