@@ -321,6 +321,33 @@ impl Plugin for HybridSynth {
             }
 
 
+            // Apply polyphony changes immediately, including while notes are
+            // already sounding. Excess note instances are retired oldest-first
+            // with the dedicated anti-click fade rather than being hard-cut.
+            let active_limit = if self.params.portamento_enabled.value()
+                && self.params.portamento_time.value() > 0.0
+            {
+                1
+            } else {
+                self.params.max_polyphony.value().value()
+            };
+            loop {
+                let active_count = self.voices.iter()
+                    .filter(|voice| voice.active && !voice.stealing)
+                    .count();
+                if active_count <= active_limit {
+                    break;
+                }
+                if let Some(oldest) = self.voices.iter_mut()
+                    .filter(|voice| voice.active && !voice.stealing)
+                    .min_by_key(|voice| voice.age)
+                {
+                    oldest.begin_steal(self.sample_rate);
+                } else {
+                    break;
+                }
+            }
+
             let waveforms = [
                 self.params.osc1_waveform.value(),
                 self.params.osc2_waveform.value(),
