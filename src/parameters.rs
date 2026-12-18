@@ -175,6 +175,8 @@ pub struct HybridSynthParams {
     // Global controls
     #[id = "max_polyphony"]
     pub max_polyphony: EnumParam<MaxPolyphony>,
+    #[id = "legato"]
+    pub legato: BoolParam,
     #[id = "gain"]
     pub gain: FloatParam,
 
@@ -789,6 +791,7 @@ impl Default for HybridSynthParams {
             global_amp_env_release: FloatParam::new("Global Amplitude Envelope Release", 250.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
             max_polyphony: EnumParam::new("Maximum MIDI Polyphony", MaxPolyphony::SixtyFour),
+            legato: BoolParam::new("Legato", false),
 
             // Waveforms
             osc1_waveform: EnumParam::new(
