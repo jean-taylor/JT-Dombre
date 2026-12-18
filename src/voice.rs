@@ -171,6 +171,9 @@ pub(crate) struct Voice {
     pub(crate) sample_reverse: bool,
 
     pub(crate) age: u64,
+    pub(crate) stealing: bool,
+    steal_fade_remaining: u32,
+    steal_fade_total: u32,
 }
 
 impl Default for Voice {
@@ -191,6 +194,9 @@ impl Default for Voice {
             sample_position: 0.0,
             sample_reverse: false,
             age: 0,
+            stealing: false,
+            steal_fade_remaining: 0,
+            steal_fade_total: 0,
         }
     }
 }
@@ -207,6 +213,9 @@ impl Voice {
     ) {
         self.active = true;
         self.releasing = false;
+        self.stealing = false;
+        self.steal_fade_remaining = 0;
+        self.steal_fade_total = 0;
         self.note = note;
         self.velocity = velocity.clamp(0.0, 1.0);
 
@@ -233,6 +242,27 @@ impl Voice {
         };
 
         self.age = age;
+    }
+
+    /// Start a dedicated 4 ms anti-click fade when a MIDI note is replaced.
+    pub(crate) fn begin_steal(&mut self, sample_rate: f32) {
+        if self.active && !self.stealing {
+            self.stealing = true;
+            self.steal_fade_total = (sample_rate.max(1.0) * 0.004).round().max(1.0) as u32;
+            self.steal_fade_remaining = self.steal_fade_total;
+        }
+    }
+
+    pub(crate) fn steal_fade_gain(&mut self) -> f32 {
+        if !self.stealing { return 1.0; }
+        if self.steal_fade_remaining == 0 {
+            self.active = false;
+            return 0.0;
+        }
+        let gain = self.steal_fade_remaining as f32 / self.steal_fade_total.max(1) as f32;
+        self.steal_fade_remaining -= 1;
+        if self.steal_fade_remaining == 0 { self.active = false; }
+        gain
     }
 
     pub(crate) fn release(
