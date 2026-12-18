@@ -784,10 +784,12 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
             painter.rect_stroke(rail, s(1.0), egui::Stroke::new(s(0.6), edge), egui::StrokeKind::Inside);
             // Time controls use a power curve so the useful short-time range
             // gets more physical fader travel. Sustain remains linear.
+            let minimum = if index == 0 || index == 3 { 2.0 } else { 0.0 };
+            let normalized_value = ((param.value() - minimum) / (maximum - minimum)).clamp(0.0, 1.0);
             let normalized = if index == 2 {
-                (param.value() / maximum).clamp(0.0, 1.0)
+                normalized_value
             } else {
-                (param.value() / maximum).clamp(0.0, 1.0).powf(1.0 / 2.5)
+                normalized_value.powf(1.0 / 2.5)
             };
             let handle_center = egui::pos2(center_x, rail_bottom - normalized * rail_height);
             let handle = egui::Rect::from_center_size(handle_center, egui::vec2((band_width - s(3.0)).max(s(6.0)), s(5.0)));
@@ -826,7 +828,7 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
             if response.drag_stopped_by(egui::PointerButton::Primary) {
                 setter.end_set_parameter(param);
             }
-            response.on_hover_text(format!("{}: 0–{} {}", label, maximum, unit));
+            response.on_hover_text(format!("{}: {}–{} {}", label, minimum, maximum, unit));
         });
     }
 }
@@ -938,7 +940,12 @@ fn amplitude_adsr_bay(
             );
             let from_pointer = |y: f32| {
                 let position = ((rail_bottom - y) / rail_height).clamp(0.0, 1.0);
-                if index == 2 { position * maximum } else { position.powf(2.5) * maximum }
+                let minimum = if index == 0 || index == 3 { 2.0 } else { 0.0 };
+                minimum + if index == 2 {
+                    position * (maximum - minimum)
+                } else {
+                    position.powf(2.5) * (maximum - minimum)
+                }
             };
             if response.drag_started_by(egui::PointerButton::Primary) {
                 if let Some(pointer) = response.interact_pointer_pos() {
