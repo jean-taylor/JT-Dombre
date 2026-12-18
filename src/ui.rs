@@ -1199,22 +1199,6 @@ fn global_section(
         skin_header_font_id(ui, s(11.0)),
         ui.visuals().text_color(),
     );
-    // One global legato switch for all amplitude envelopes.
-    let legato_enabled = params.legato.value();
-    let legato_size = egui::vec2(s(19.0), s(12.0));
-    let legato_rect = egui::Rect::from_min_size(
-        egui::pos2(header_rect.right() - s(40.0), header_rect.center().y - legato_size.y * 0.5),
-        legato_size,
-    );
-    if hardware_button_at(
-        ui, legato_rect, "LEG", s(5.0), egui::vec2(s(2.0), s(1.0)),
-        legato_enabled, false, true, ("global-legato", "global"),
-    ) {
-        setter.begin_set_parameter(&params.legato);
-        setter.set_parameter(&params.legato, !legato_enabled);
-        setter.end_set_parameter(&params.legato);
-    }
-
     // Match the compact 19 x 12 px footprint of the module bypass switches.
     let poly_button_size = egui::vec2(s(19.0), s(12.0));
     let poly_button_rect = egui::Rect::from_min_size(
@@ -1265,7 +1249,7 @@ fn global_section(
     let cell_width = (row_rect.width() - cell_gap * 4.0) / 5.0;
     let controls = [
         Some((&params.gain, 16, "SIGNAL LEVEL", -36.0, 6.0, -12.0, " dB", "-36  0  +6")),
-        Some((&params.portamento_time, 57, "SLIDE TIME", 0.0, 2000.0, 0.0, " ms", "0  1000  2000")),
+        Some((&params.portamento_time, 57, "SLIDE TIME", 0.0, 100.0, 0.0, " ms", "0  50  100")),
         None,
         None,
         None,
@@ -1299,6 +1283,30 @@ fn global_section(
                     min, max, default, suffix, hint, 1.0,
                 );
             });
+        } else if index == 2 {
+            // Stack both global switches in one cell, like Phase Invert and Reverse.
+            let switch_gap = s(2.0);
+            let switch_height = (rect.height() - switch_gap) * 0.5;
+            let switch_width = rect.width() - s(4.0);
+            let switch_left = rect.left() + s(2.0);
+            let switches = [
+                (&params.legato, "LEG", params.legato.value(), "global-legato"),
+                (&params.portamento_enabled, "PORTA", params.portamento_enabled.value(), "global-porta"),
+            ];
+            for (switch_index, (param, label, enabled, id)) in switches.into_iter().enumerate() {
+                let switch_rect = egui::Rect::from_min_size(
+                    egui::pos2(switch_left, rect.top() + switch_index as f32 * (switch_height + switch_gap)),
+                    egui::vec2(switch_width, switch_height),
+                );
+                if hardware_button_at(
+                    ui, switch_rect, label, s(5.0), egui::vec2(s(2.0), s(1.0)),
+                    enabled, false, true, (id, "global"),
+                ) {
+                    setter.begin_set_parameter(param);
+                    setter.set_parameter(param, !enabled);
+                    setter.end_set_parameter(param);
+                }
+            }
         }
     }
 
