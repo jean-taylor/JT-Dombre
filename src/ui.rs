@@ -784,17 +784,22 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
             painter.rect_stroke(rail, s(1.0), egui::Stroke::new(s(0.6), edge), egui::StrokeKind::Inside);
             // Time controls use a power curve so the useful short-time range
             // gets more physical fader travel. Sustain remains linear.
+            // The filter release has a hidden 2 ms DSP safety floor.
+            // Keep the visual scale starting at 0 ms, matching the AMP ADSRs.
+            let minimum = if index == 3 { 2.0 } else { 0.0 };
+            let logical_value = ((param.value() - minimum) / (maximum - minimum))
+                .clamp(0.0, 1.0) * maximum;
             let normalized = if index == 2 {
-                (param.value() / maximum).clamp(0.0, 1.0)
+                (logical_value / maximum).clamp(0.0, 1.0)
             } else {
-                (param.value() / maximum).clamp(0.0, 1.0).powf(1.0 / 2.5)
+                (logical_value / maximum).clamp(0.0, 1.0).powf(1.0 / 2.5)
             };
             let handle_center = egui::pos2(center_x, rail_bottom - normalized * rail_height);
             let handle = egui::Rect::from_center_size(handle_center, egui::vec2((band_width - s(3.0)).max(s(6.0)), s(5.0)));
             painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.0))), s(1.0), egui::Color32::from_gray(95));
             painter.rect_filled(handle, s(1.0), face);
             painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
-            let shown = format!("{:.0}", param.value());
+            let shown = format!("{:.0}", logical_value);
             painter.text(
                 egui::pos2(center_x, band_rect.bottom() - s(5.0)),
                 egui::Align2::CENTER_CENTER, shown, skin_header_font_id(band_ui, s(5.0)), text,
@@ -809,7 +814,7 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
                 if index == 2 {
                     position * maximum
                 } else {
-                    position.powf(2.5) * maximum
+                    minimum + position.powf(2.5) * (maximum - minimum)
                 }
             };
             if response.drag_started_by(egui::PointerButton::Primary) {
