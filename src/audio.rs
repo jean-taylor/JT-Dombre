@@ -375,6 +375,14 @@ pub(crate) fn next_voice_sample(
         voice.active = false;
     }
 
+    let steal_gain = voice.steal_fade_gain();
+    for source in &mut oscillators {
+        source.0 *= steal_gain;
+        source.1 *= steal_gain;
+    }
+    sampler.0 *= steal_gain;
+    sampler.1 *= steal_gain;
+
     VoiceSources { oscillators, sampler }
 }
 
