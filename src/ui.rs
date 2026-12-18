@@ -796,7 +796,7 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
             painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.0))), s(1.0), egui::Color32::from_gray(95));
             painter.rect_filled(handle, s(1.0), face);
             painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
-            let shown = format!("{:.0}", param.value());
+            let shown = format!("{:.0}", logical_value);
             painter.text(
                 egui::pos2(center_x, band_rect.bottom() - s(5.0)),
                 egui::Align2::CENTER_CENTER, shown, skin_header_font_id(band_ui, s(5.0)), text,
@@ -911,10 +911,14 @@ fn amplitude_adsr_bay(
             );
             painter.rect_filled(rail, s(1.0), band_ui.visuals().faint_bg_color);
             painter.rect_stroke(rail, s(1.0), egui::Stroke::new(s(0.6), edge), egui::StrokeKind::Inside);
+            // Display the protected 2 ms floor as the user's logical zero.
+            // The DSP parameter remains >= 2 ms; only the UI scale is offset.
+            let minimum = if index == 0 || index == 3 { 2.0 } else { 0.0 };
+            let logical_value = ((param.value() - minimum) / (maximum - minimum)).clamp(0.0, 1.0) * maximum;
             let normalized = if index == 2 {
-                (param.value() / maximum).clamp(0.0, 1.0)
+                (logical_value / maximum).clamp(0.0, 1.0)
             } else {
-                (param.value() / maximum).clamp(0.0, 1.0).powf(1.0 / 2.5)
+                (logical_value / maximum).clamp(0.0, 1.0).powf(1.0 / 2.5)
             };
             let handle_center = egui::pos2(center_x, rail_bottom - normalized * rail_height);
             let handle = egui::Rect::from_center_size(
