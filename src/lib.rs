@@ -45,6 +45,7 @@ pub struct HybridSynth {
 
     sample_rate: f32,
     next_age: u64,
+    last_pitch: Option<f32>,
 }
 
 impl Default for HybridSynth {
@@ -59,6 +60,7 @@ impl Default for HybridSynth {
             sample: Arc::new(ArcSwapOption::empty()),
             sample_rate: 44_100.0,
             next_age: 0,
+            last_pitch: None,
         }
     }
 }
@@ -70,9 +72,8 @@ impl HybridSynth {
         velocity: f32,
         sample_length: usize,
     ) {
-        // A different pitch played while another note is held inherits its
-        // amplitude envelope stages. Same-pitch retriggers and non-overlapping
-        // notes always start fresh envelopes.
+        // Legato inherits the current amplitude-envelope stages only from the
+        // newest held note of a different pitch. Filter envelopes still retrigger.
         let legato_state = if self.params.legato.value() {
             self.voices.iter()
                 .filter(|voice| voice.active && !voice.releasing && !voice.stealing)
@@ -83,14 +84,33 @@ impl HybridSynth {
             None
         };
 
+        let slide_time_ms = self.params.portamento_time.value().max(0.0);
+        let monophonic_portamento = slide_time_ms > 0.0;
+        // In mono mode, start gliding from the currently sounding pitch. If the
+        // previous note has fully ended, retain its last target for the next note.
+        let glide_start = if monophonic_portamento {
+            self.voices.iter()
+                .filter(|voice| voice.active && !voice.stealing)
+                .max_by_key(|voice| voice.age)
+                .map(|voice| voice.pitch)
+                .or(self.last_pitch)
+        } else {
+            None
+        };
+
         self.next_age = self.next_age.wrapping_add(1);
-        let max_notes = self.params.max_polyphony.value().value();
+        let max_notes = if monophonic_portamento {
+            1
+        } else {
+            self.params.max_polyphony.value().value()
+        };
         let sounding_notes = self.voices.iter()
             .filter(|voice| voice.active && !voice.stealing)
             .count();
 
-        // Held notes and release tails occupy MIDI note slots. FIFO retires
-        // the oldest note instance with a dedicated 4 ms fade, not its ADSR.
+        // Portamento temporarily overrides the MIDI polyphony selector to one.
+        // The outgoing note gets the same dedicated 4 ms fade used by the normal
+        // polyphony limiter, while the replacement glides from its last pitch.
         if sounding_notes >= max_notes {
             if let Some(oldest) = self.voices.iter_mut()
                 .filter(|voice| voice.active && !voice.stealing)
@@ -100,7 +120,7 @@ impl HybridSynth {
             }
         }
 
-        // MIDI polyphony is capped at 64; extra storage is only for fade tails.
+        // MIDI polyphony remains capped at 64; extra slots are only fade tails.
         let slot = self.voices.iter().position(|voice| !voice.active)
             .unwrap_or_else(|| self.voices.iter().enumerate()
                 .filter(|(_, voice)| voice.stealing)
@@ -120,6 +140,12 @@ impl HybridSynth {
             self.voices[slot].amplitude_envelopes = amplitude_envelopes;
             self.voices[slot].global_amplitude_envelope = global_amplitude_envelope;
         }
+        if monophonic_portamento {
+            self.voices[slot].set_portamento(
+                glide_start.unwrap_or(note as f32), note, slide_time_ms, self.sample_rate,
+            );
+        }
+        self.last_pitch = Some(note as f32);
     }
 
     fn release_note(
@@ -216,6 +242,7 @@ impl Plugin for HybridSynth {
     }
 
     fn reset(&mut self) {
+        self.last_pitch = None;
         for voice in &mut self.voices {
             *voice = Voice::default();
         }
