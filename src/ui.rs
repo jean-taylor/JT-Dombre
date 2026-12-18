@@ -1199,34 +1199,43 @@ fn global_section(
         skin_header_font_id(ui, s(11.0)),
         ui.visuals().text_color(),
     );
-    let poly_rect = egui::Rect::from_min_max(
-        egui::pos2(header_rect.center().x + s(12.0), header_rect.top()),
-        egui::pos2(header_rect.right(), header_rect.bottom()),
+    // Match the compact 19 x 12 px footprint of the module bypass switches.
+    let poly_button_size = egui::vec2(s(19.0), s(12.0));
+    let poly_button_rect = egui::Rect::from_min_size(
+        egui::pos2(
+            header_rect.right() - poly_button_size.x,
+            header_rect.center().y - poly_button_size.y * 0.5,
+        ),
+        poly_button_size,
     );
-    ui.allocate_ui_at_rect(poly_rect, |poly_ui| {
-        poly_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |poly_ui| {
-            egui::ComboBox::from_id_salt("global-max-polyphony")
-                .width(s(38.0))
-                .selected_text(format!("MAX {}", params.max_polyphony.value().value()))
-                .show_ui(poly_ui, |menu| {
-                    for choice in [
-                        MaxPolyphony::One, MaxPolyphony::Two, MaxPolyphony::Three, MaxPolyphony::Four,
-                        MaxPolyphony::Five, MaxPolyphony::Six, MaxPolyphony::Seven, MaxPolyphony::Eight,
-                        MaxPolyphony::Nine, MaxPolyphony::Ten, MaxPolyphony::Eleven, MaxPolyphony::Twelve,
-                        MaxPolyphony::Thirteen, MaxPolyphony::Fourteen, MaxPolyphony::Fifteen, MaxPolyphony::Sixteen,
-                        MaxPolyphony::ThirtyTwo, MaxPolyphony::SixtyFour,
-                    ] {
-                        if menu.selectable_label(
-                            params.max_polyphony.value() == choice,
-                            format!("{}", choice.value()),
-                        ).clicked() {
-                            setter.begin_set_parameter(&params.max_polyphony);
-                            setter.set_parameter(&params.max_polyphony, choice);
-                            setter.end_set_parameter(&params.max_polyphony);
-                        }
+    ui.allocate_ui_at_rect(poly_button_rect, |poly_ui| {
+        let mut compact_style = (**poly_ui.style()).clone();
+        compact_style.spacing.button_padding = egui::vec2(s(2.0), s(1.0));
+        if let Some(button_font) = compact_style.text_styles.get_mut(&egui::TextStyle::Button) {
+            button_font.size = s(5.0);
+        }
+        poly_ui.set_style(compact_style);
+        egui::ComboBox::from_id_salt("global-max-polyphony")
+            .width(s(19.0))
+            .selected_text(format!("{}", params.max_polyphony.value().value()))
+            .show_ui(poly_ui, |menu| {
+                for choice in [
+                    MaxPolyphony::One, MaxPolyphony::Two, MaxPolyphony::Three, MaxPolyphony::Four,
+                    MaxPolyphony::Five, MaxPolyphony::Six, MaxPolyphony::Seven, MaxPolyphony::Eight,
+                    MaxPolyphony::Nine, MaxPolyphony::Ten, MaxPolyphony::Eleven, MaxPolyphony::Twelve,
+                    MaxPolyphony::Thirteen, MaxPolyphony::Fourteen, MaxPolyphony::Fifteen, MaxPolyphony::Sixteen,
+                    MaxPolyphony::ThirtyTwo, MaxPolyphony::SixtyFour,
+                ] {
+                    if menu.selectable_label(
+                        params.max_polyphony.value() == choice,
+                        format!("{}", choice.value()),
+                    ).clicked() {
+                        setter.begin_set_parameter(&params.max_polyphony);
+                        setter.set_parameter(&params.max_polyphony, choice);
+                        setter.end_set_parameter(&params.max_polyphony);
                     }
-                });
-        });
+                }
+            });
     });
 
     // Five equal cells with the same width, gap, and height as an OSC row.
