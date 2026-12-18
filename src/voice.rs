@@ -92,6 +92,8 @@ impl Default for AmplitudeEnvelope {
     }
 }
 impl AmplitudeEnvelope {
+    const MIN_TIME_MS: f32 = 2.0;
+
     pub(crate) fn is_idle(&self) -> bool { matches!(self.stage, AmplitudeEnvelopeStage::Idle) }
 
     pub(crate) fn note_on(&mut self) {
@@ -101,31 +103,22 @@ impl AmplitudeEnvelope {
     }
     pub(crate) fn note_off(&mut self, sample_rate: f32, release_ms: f32) {
         if !matches!(self.stage, AmplitudeEnvelopeStage::Idle | AmplitudeEnvelopeStage::Release) {
-            if release_ms <= 0.0 {
-                self.level = 0.0;
-                self.stage = AmplitudeEnvelopeStage::Idle;
-                self.release_step = 0.0;
-            } else {
-                let samples = (release_ms * 0.001 * sample_rate.max(1.0)).max(1.0);
-                self.release_step = self.level / samples;
-                self.stage = AmplitudeEnvelopeStage::Release;
-            }
+            let safe_release_ms = release_ms.max(Self::MIN_TIME_MS);
+            let samples = (safe_release_ms * 0.001 * sample_rate.max(1.0)).max(1.0);
+            self.release_step = self.level / samples;
+            self.stage = AmplitudeEnvelopeStage::Release;
         }
     }
     pub(crate) fn process(&mut self, sample_rate: f32, attack_ms: f32, decay_ms: f32, sustain: f32) -> f32 {
         let sr = sample_rate.max(1.0);
+        let attack_ms = attack_ms.max(Self::MIN_TIME_MS);
         let sustain = sustain.clamp(0.0, 1.0);
         match self.stage {
             AmplitudeEnvelopeStage::Idle => self.level = 0.0,
             AmplitudeEnvelopeStage::Attack => {
-                if attack_ms <= 0.0 {
-                    self.level = 1.0;
+                self.level = (self.level + 1.0 / (attack_ms * 0.001 * sr)).min(1.0);
+                if self.level >= 1.0 {
                     self.stage = if decay_ms <= 0.0 { AmplitudeEnvelopeStage::Sustain } else { AmplitudeEnvelopeStage::Decay };
-                } else {
-                    self.level = (self.level + 1.0 / (attack_ms * 0.001 * sr)).min(1.0);
-                    if self.level >= 1.0 {
-                        self.stage = if decay_ms <= 0.0 { AmplitudeEnvelopeStage::Sustain } else { AmplitudeEnvelopeStage::Decay };
-                    }
                 }
             }
             AmplitudeEnvelopeStage::Decay => {
