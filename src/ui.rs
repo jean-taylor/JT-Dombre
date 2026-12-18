@@ -1199,6 +1199,22 @@ fn global_section(
         skin_header_font_id(ui, s(11.0)),
         ui.visuals().text_color(),
     );
+    // One global legato switch for all amplitude envelopes.
+    let legato_enabled = params.legato.value();
+    let legato_size = egui::vec2(s(19.0), s(12.0));
+    let legato_rect = egui::Rect::from_min_size(
+        egui::pos2(header_rect.right() - s(40.0), header_rect.center().y - legato_size.y * 0.5),
+        legato_size,
+    );
+    if hardware_button_at(
+        ui, legato_rect, "LEG", s(5.0), egui::vec2(s(2.0), s(1.0)),
+        legato_enabled, false, true, ("global-legato", "global"),
+    ) {
+        setter.begin_set_parameter(&params.legato);
+        setter.set_parameter(&params.legato, !legato_enabled);
+        setter.end_set_parameter(&params.legato);
+    }
+
     // Match the compact 19 x 12 px footprint of the module bypass switches.
     let poly_button_size = egui::vec2(s(19.0), s(12.0));
     let poly_button_rect = egui::Rect::from_min_size(
