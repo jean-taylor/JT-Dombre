@@ -25,6 +25,8 @@ impl Default for FilterEnvelope {
 }
 
 impl FilterEnvelope {
+    pub(crate) fn is_idle(&self) -> bool { matches!(self.stage, FilterEnvelopeStage::Idle) }
+
     pub(crate) fn note_on(&mut self) {
         self.level = 0.0;
         self.stage = FilterEnvelopeStage::Attack;
@@ -90,6 +92,8 @@ impl Default for AmplitudeEnvelope {
     }
 }
 impl AmplitudeEnvelope {
+    pub(crate) fn is_idle(&self) -> bool { matches!(self.stage, AmplitudeEnvelopeStage::Idle) }
+
     pub(crate) fn note_on(&mut self) {
         self.level = 0.0;
         self.stage = AmplitudeEnvelopeStage::Attack;
@@ -146,7 +150,6 @@ impl AmplitudeEnvelope {
 
 pub(crate) struct Voice {
     pub(crate) active: bool,
-    pub(crate) releasing: bool,
     pub(crate) note: u8,
     pub(crate) velocity: f32,
 
@@ -172,8 +175,6 @@ pub(crate) struct Voice {
     pub(crate) sample_position: f64,
     pub(crate) sample_reverse: bool,
 
-    pub(crate) envelope: f32,
-    pub(crate) release_step: f32,
     pub(crate) age: u64,
 }
 
@@ -181,7 +182,6 @@ impl Default for Voice {
     fn default() -> Self {
         Self {
             active: false,
-            releasing: false,
             note: 0,
             velocity: 0.0,
             phases: [0.0; OSCILLATOR_COUNT],
@@ -194,8 +194,6 @@ impl Default for Voice {
             modulation_phases: [0.0; OSCILLATOR_COUNT],
             sample_position: 0.0,
             sample_reverse: false,
-            envelope: 0.0,
-            release_step: 0.0,
             age: 0,
         }
     }
@@ -212,7 +210,6 @@ impl Voice {
         reverse: bool,
     ) {
         self.active = true;
-        self.releasing = false;
         self.note = note;
         self.velocity = velocity.clamp(0.0, 1.0);
 
@@ -238,22 +235,18 @@ impl Voice {
             last_frame * offset
         };
 
-        self.envelope = 0.0;
-        self.release_step = 0.0;
         self.age = age;
     }
 
     pub(crate) fn release(
         &mut self,
         sample_rate: f32,
-        release_ms: f32,
         filter_release_ms: [f32; OSCILLATOR_COUNT],
         sampler_filter_release_ms: f32,
         amplitude_release_ms: [f32; 5],
         global_amplitude_release_ms: f32,
     ) {
-        if self.active && !self.releasing {
-            self.releasing = true;
+        if self.active {
             for (index, envelope) in self.filter_envelopes.iter_mut().enumerate() {
                 envelope.note_off(sample_rate, filter_release_ms[index]);
             }
@@ -262,11 +255,6 @@ impl Voice {
                 envelope.note_off(sample_rate, amplitude_release_ms[index]);
             }
             self.global_amplitude_envelope.note_off(sample_rate, global_amplitude_release_ms);
-
-            let release_samples =
-                (release_ms.max(1.0) * 0.001 * sample_rate).max(1.0);
-
-            self.release_step = self.envelope / release_samples;
         }
     }
 }
