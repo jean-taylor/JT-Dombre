@@ -42,10 +42,6 @@ pub enum MaxPolyphony {
     Fifteen,
     #[id = "poly_16"]
     Sixteen,
-    #[id = "poly_32"]
-    ThirtyTwo,
-    #[id = "poly_64"]
-    SixtyFour,
 }
 
 impl MaxPolyphony {
@@ -67,8 +63,6 @@ impl MaxPolyphony {
             Self::Fourteen => 14,
             Self::Fifteen => 15,
             Self::Sixteen => 16,
-            Self::ThirtyTwo => 32,
-            Self::SixtyFour => 64,
         }
     }
 }
@@ -768,33 +762,33 @@ impl Default for HybridSynthParams {
             osc1_amp_env_attack: FloatParam::new("OSC 1 Amplitude Envelope Attack", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc1_amp_env_decay: FloatParam::new("OSC 1 Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc1_amp_env_sustain: FloatParam::new("OSC 1 Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            osc1_amp_env_release: FloatParam::new("OSC 1 Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc1_amp_env_release: FloatParam::new("OSC 1 Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 1500.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc2_amp_env_enabled: BoolParam::new("OSC 2 Amplitude Envelope On", false),
             osc2_amp_env_attack: FloatParam::new("OSC 2 Amplitude Envelope Attack", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc2_amp_env_decay: FloatParam::new("OSC 2 Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc2_amp_env_sustain: FloatParam::new("OSC 2 Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            osc2_amp_env_release: FloatParam::new("OSC 2 Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc2_amp_env_release: FloatParam::new("OSC 2 Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 1500.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc3_amp_env_enabled: BoolParam::new("OSC 3 Amplitude Envelope On", false),
             osc3_amp_env_attack: FloatParam::new("OSC 3 Amplitude Envelope Attack", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc3_amp_env_decay: FloatParam::new("OSC 3 Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc3_amp_env_sustain: FloatParam::new("OSC 3 Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            osc3_amp_env_release: FloatParam::new("OSC 3 Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc3_amp_env_release: FloatParam::new("OSC 3 Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 1500.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc4_amp_env_enabled: BoolParam::new("OSC 4 Amplitude Envelope On", false),
             osc4_amp_env_attack: FloatParam::new("OSC 4 Amplitude Envelope Attack", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc4_amp_env_decay: FloatParam::new("OSC 4 Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             osc4_amp_env_sustain: FloatParam::new("OSC 4 Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            osc4_amp_env_release: FloatParam::new("OSC 4 Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            osc4_amp_env_release: FloatParam::new("OSC 4 Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 1500.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             sampler_amp_env_enabled: BoolParam::new("Sampler Amplitude Envelope On", false),
             sampler_amp_env_attack: FloatParam::new("Sampler Amplitude Envelope Attack", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             sampler_amp_env_decay: FloatParam::new("Sampler Amplitude Envelope Decay", 0.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             sampler_amp_env_sustain: FloatParam::new("Sampler Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            sampler_amp_env_release: FloatParam::new("Sampler Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            sampler_amp_env_release: FloatParam::new("Sampler Amplitude Envelope Release", 2.0, FloatRange::Linear { min: 2.0, max: 1500.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             global_amp_env_attack: FloatParam::new("Global Amplitude Envelope Attack", 2.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             global_amp_env_decay: FloatParam::new("Global Amplitude Envelope Decay", 5000.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             global_amp_env_sustain: FloatParam::new("Global Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
-            global_amp_env_release: FloatParam::new("Global Amplitude Envelope Release", 250.0, FloatRange::Linear { min: 2.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+            global_amp_env_release: FloatParam::new("Global Amplitude Envelope Release", 250.0, FloatRange::Linear { min: 2.0, max: 1500.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
 
-            max_polyphony: EnumParam::new("Maximum MIDI Polyphony", MaxPolyphony::SixtyFour),
+            max_polyphony: EnumParam::new("Maximum MIDI Polyphony", MaxPolyphony::Sixteen),
             legato: BoolParam::new("Legato", false),
             portamento_enabled: BoolParam::new("Portamento Enabled", false),
             portamento_time: FloatParam::new("Portamento Time", 0.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
