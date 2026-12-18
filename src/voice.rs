@@ -146,6 +146,10 @@ pub(crate) struct Voice {
     pub(crate) active: bool,
     pub(crate) releasing: bool,
     pub(crate) note: u8,
+    pub(crate) pitch: f32,
+    pitch_target: f32,
+    pitch_step: f32,
+    pitch_samples_remaining: u32,
     pub(crate) velocity: f32,
 
     // Independent oscillator phases.
@@ -182,6 +186,10 @@ impl Default for Voice {
             active: false,
             releasing: false,
             note: 0,
+            pitch: 0.0,
+            pitch_target: 0.0,
+            pitch_step: 0.0,
+            pitch_samples_remaining: 0,
             velocity: 0.0,
             phases: [0.0; OSCILLATOR_COUNT],
             filter_states: [SvfState::default(); OSCILLATOR_COUNT],
@@ -217,6 +225,10 @@ impl Voice {
         self.steal_fade_remaining = 0;
         self.steal_fade_total = 0;
         self.note = note;
+        self.pitch = note as f32;
+        self.pitch_target = self.pitch;
+        self.pitch_step = 0.0;
+        self.pitch_samples_remaining = 0;
         self.velocity = velocity.clamp(0.0, 1.0);
 
         self.phases = [0.0; OSCILLATOR_COUNT];
@@ -242,6 +254,33 @@ impl Voice {
         };
 
         self.age = age;
+    }
+
+    /// Set a new pitch target, gliding from the current pitch over the requested time.
+    pub(crate) fn set_portamento(&mut self, start_pitch: f32, target_note: u8, time_ms: f32, sample_rate: f32) {
+        self.pitch = start_pitch;
+        self.pitch_target = target_note as f32;
+        let samples = (time_ms.max(0.0) * 0.001 * sample_rate.max(1.0)).round() as u32;
+        self.pitch_samples_remaining = samples;
+        if samples == 0 {
+            self.pitch = self.pitch_target;
+            self.pitch_step = 0.0;
+        } else {
+            self.pitch_step = (self.pitch_target - self.pitch) / samples as f32;
+        }
+    }
+
+    /// Advance the glide once per output sample and return the current MIDI pitch.
+    pub(crate) fn advance_pitch(&mut self) -> f32 {
+        if self.pitch_samples_remaining > 0 {
+            self.pitch += self.pitch_step;
+            self.pitch_samples_remaining -= 1;
+            if self.pitch_samples_remaining == 0 {
+                self.pitch = self.pitch_target;
+                self.pitch_step = 0.0;
+            }
+        }
+        self.pitch
     }
 
     /// Start a dedicated 4 ms anti-click fade when a MIDI note is replaced.
