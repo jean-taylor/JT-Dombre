@@ -26,6 +26,7 @@ use sampler::{SampleData, SamplerTask};
 use voice::Voice;
 
 const MAX_VOICES: usize = 64;
+// Temporary slots let outgoing notes finish their 4 ms fade while replacements start.
 
 pub(crate) const OSCILLATOR_COUNT: usize = 4;
 pub(crate) const DEFAULT_ATTACK_MS: f32 = 5.0;
@@ -33,7 +34,7 @@ pub(crate) const DEFAULT_RELEASE_MS: f32 = 120.0;
 
 pub struct HybridSynth {
     params: Arc<HybridSynthParams>,
-    voices: [Voice; MAX_VOICES],
+    voices: [Voice; MAX_VOICES * 2],
     effects: Effects,
     source_eqs: [FourBandEq; 5],
     pre_fx_eq: FourBandEq,
@@ -70,24 +71,29 @@ impl HybridSynth {
         sample_length: usize,
     ) {
         self.next_age = self.next_age.wrapping_add(1);
+        let max_notes = self.params.max_polyphony.value().value();
+        let sounding_notes = self.voices.iter()
+            .filter(|voice| voice.active && !voice.stealing)
+            .count();
 
-        // Never replace a same-note release while an unused voice slot exists.
-        // Let the old voice finish its tail and start the retrigger in a fresh voice.
+        // Held notes and release tails occupy MIDI note slots. FIFO retires
+        // the oldest note instance with a dedicated 4 ms fade, not its ADSR.
+        if sounding_notes >= max_notes {
+            if let Some(oldest) = self.voices.iter_mut()
+                .filter(|voice| voice.active && !voice.stealing)
+                .min_by_key(|voice| voice.age)
+            {
+                oldest.begin_steal(self.sample_rate);
+            }
+        }
+
+        // MIDI polyphony is capped at 64; extra storage is only for fade tails.
         let slot = self.voices.iter().position(|voice| !voice.active)
-            .unwrap_or_else(|| {
-                // If the pool is full, reclaim the oldest releasing voice first.
-                // Only steal a held voice when no release tail can be reclaimed.
-                self.voices.iter().enumerate()
-                    .filter(|(_, voice)| voice.releasing)
-                    .min_by_key(|(_, voice)| voice.age)
-                    .map(|(index, _)| index)
-                    .unwrap_or_else(|| {
-                        self.voices.iter().enumerate()
-                            .min_by_key(|(_, voice)| voice.age)
-                            .map(|(index, _)| index)
-                            .unwrap_or(0)
-                    })
-            });
+            .unwrap_or_else(|| self.voices.iter().enumerate()
+                .filter(|(_, voice)| voice.stealing)
+                .min_by_key(|(_, voice)| voice.age)
+                .map(|(index, _)| index)
+                .unwrap_or(0));
 
         self.voices[slot].start(
             note,
@@ -108,7 +114,7 @@ impl HybridSynth {
         global_amplitude_release_ms: f32,
     ) {
         if let Some(voice) = self.voices.iter_mut()
-            .filter(|voice| voice.active && voice.note == note && !voice.releasing)
+            .filter(|voice| voice.active && !voice.stealing && voice.note == note && !voice.releasing)
             .min_by_key(|voice| voice.age)
         {
             voice.release(self.sample_rate, filter_release_ms, sampler_filter_release_ms,
