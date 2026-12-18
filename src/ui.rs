@@ -7,7 +7,7 @@ use arc_swap::ArcSwapOption;
 use crate::filter::{FilterMode, FILTER_MODE_COUNT};
 use crate::oscillator::{Waveform, WAVEFORM_COUNT};
 use crate::modulator::ModDestination;
-use crate::parameters::HybridSynthParams;
+use crate::parameters::{HybridSynthParams, MaxPolyphony};
 use crate::sampler::{SampleData, SamplerTask};
 use crate::ui_layout::{
     ControlSlot, GridCell, LowerBay, ModuleBlueprint, ModuleGeometry,
@@ -1199,6 +1199,35 @@ fn global_section(
         skin_header_font_id(ui, s(11.0)),
         ui.visuals().text_color(),
     );
+    let poly_rect = egui::Rect::from_min_max(
+        egui::pos2(header_rect.center().x + s(12.0), header_rect.top()),
+        egui::pos2(header_rect.right(), header_rect.bottom()),
+    );
+    ui.allocate_ui_at_rect(poly_rect, |poly_ui| {
+        poly_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |poly_ui| {
+            egui::ComboBox::from_id_salt("global-max-polyphony")
+                .width(s(38.0))
+                .selected_text(format!("MAX {}", params.max_polyphony.value().value()))
+                .show_ui(poly_ui, |menu| {
+                    for choice in [
+                        MaxPolyphony::One, MaxPolyphony::Two, MaxPolyphony::Three, MaxPolyphony::Four,
+                        MaxPolyphony::Five, MaxPolyphony::Six, MaxPolyphony::Seven, MaxPolyphony::Eight,
+                        MaxPolyphony::Nine, MaxPolyphony::Ten, MaxPolyphony::Eleven, MaxPolyphony::Twelve,
+                        MaxPolyphony::Thirteen, MaxPolyphony::Fourteen, MaxPolyphony::Fifteen, MaxPolyphony::Sixteen,
+                        MaxPolyphony::ThirtyTwo, MaxPolyphony::SixtyFour,
+                    ] {
+                        if menu.selectable_label(
+                            params.max_polyphony.value() == choice,
+                            format!("{}", choice.value()),
+                        ).clicked() {
+                            setter.begin_set_parameter(&params.max_polyphony);
+                            setter.set_parameter(&params.max_polyphony, choice);
+                            setter.end_set_parameter(&params.max_polyphony);
+                        }
+                    }
+                });
+        });
+    });
 
     // Five equal cells with the same width, gap, and height as an OSC row.
     // The final two cells remain reserved and intentionally empty.
