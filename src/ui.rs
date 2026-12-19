@@ -1039,7 +1039,12 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
                 painter.line_segment([egui::pos2(center_x - half_width, y), egui::pos2(center_x + half_width, y)],
                     egui::Stroke::new(s(if tick == 4 { 1.0 } else { 0.6 }), color));
             }
-            let normalized = ((12.0 - param.value()) / 102.0).clamp(0.0, 1.0);
+            let value = param.value().clamp(-90.0, 12.0);
+            let normalized = if value >= 0.0 {
+                (12.0 - value) / 24.0
+            } else {
+                0.5 + (-value / 180.0)
+            }.clamp(0.0, 1.0);
             let handle_center = egui::pos2(center_x, rail_top + normalized * rail_height);
             let handle_size = egui::vec2((width - s(3.0)).max(s(6.0)), s(5.5));
             let handle = egui::Rect::from_center_size(handle_center, handle_size);
@@ -1059,7 +1064,10 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
             let response = band_ui.interact(fader_hit_rect, band_ui.id().with(("eq-fader", eq.id, index)),
                 egui::Sense::click_and_drag());
             let set_from_pointer = |pointer_y: f32| {
-                12.0 - ((pointer_y - rail_top) / rail_height).clamp(0.0, 1.0) * 102.0
+                { let position = ((pointer_y - rail_top) / rail_height).clamp(0.0, 1.0);
+                if position <= 0.5 { 12.0 - position * 24.0 }
+                else { -(position - 0.5) * 180.0 }
+            }
             };
             if response.drag_started_by(egui::PointerButton::Primary) {
                 if let Some(pointer) = response.interact_pointer_pos() {
