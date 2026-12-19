@@ -247,8 +247,10 @@ impl Voice {
         let velocity_position = ((self.velocity * 127.0 - 64.0) / 63.0).clamp(-1.0, 1.0);
         self.velocity_filter_position = velocity_position;
         self.velocity_filter_amount = velocity_filter_amount.clamp(-1.0, 1.0);
+        // Full velocity modulation spans 4x faster to 4x slower.
+        // Parameter-specific safety limits are applied when the envelope runs.
         let time_scale = |amount: f32| {
-            2.0_f32.powf(-velocity_position * amount.clamp(-1.0, 1.0)).clamp(0.5, 2.0)
+            4.0_f32.powf(-velocity_position * amount.clamp(-1.0, 1.0)).clamp(0.25, 4.0)
         };
         self.velocity_amp_attack_scale = time_scale(velocity_amp_attack_amount);
         self.velocity_filter_attack_scale = time_scale(velocity_filter_attack_amount);
