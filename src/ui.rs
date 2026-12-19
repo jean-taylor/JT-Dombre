@@ -1224,7 +1224,6 @@ fn global_section(
                     MaxPolyphony::Five, MaxPolyphony::Six, MaxPolyphony::Seven, MaxPolyphony::Eight,
                     MaxPolyphony::Nine, MaxPolyphony::Ten, MaxPolyphony::Eleven, MaxPolyphony::Twelve,
                     MaxPolyphony::Thirteen, MaxPolyphony::Fourteen, MaxPolyphony::Fifteen, MaxPolyphony::Sixteen,
-                    MaxPolyphony::ThirtyTwo, MaxPolyphony::SixtyFour,
                 ] {
                     if menu.selectable_label(
                         params.max_polyphony.value() == choice,
