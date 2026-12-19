@@ -27,6 +27,17 @@ fn envelope_cutoff(maximum_hz: f32, envelope: f32) -> f32 {
     20.0 * (maximum / 20.0).powf(envelope.clamp(0.0, 1.0))
 }
 
+// Velocity can attenuate the configured cutoff by up to two octaves, but
+// never raises it above the user's cutoff setting.
+fn velocity_cutoff(base_hz: f32, velocity_position: f32, amount: f32) -> f32 {
+    let base = base_hz.clamp(20.0, 20_000.0);
+    let depth = amount.abs().clamp(0.0, 1.0);
+    let velocity = ((velocity_position + 1.0) * 0.5).clamp(0.0, 1.0);
+    let lower_cutoff_position = if amount >= 0.0 { 1.0 - velocity } else { velocity };
+    let octaves_down = 2.0 * depth * lower_cutoff_position;
+    (base * 2.0_f32.powf(-octaves_down)).clamp(20.0, base)
+}
+
 pub(crate) struct VoiceSources {
     pub(crate) oscillators: [(f32, f32); OSCILLATOR_COUNT],
     pub(crate) sampler: (f32, f32),
@@ -205,19 +216,15 @@ pub(crate) fn next_voice_sample(
         // during a held note does not restart the envelope.
         let envelope_targets_cutoff =
             filter_env_enabled[index] && filter_env_target_cutoff[index];
-        let cutoff_depth = velocity_filter_amount.abs();
-        let directional_velocity = if velocity_filter_amount >= 0.0 {
-            (voice.velocity_filter_position + 1.0) * 0.5
-        } else {
-            (1.0 - voice.velocity_filter_position) * 0.5
-        };
-        let cutoff_position = (1.0 - cutoff_depth * (1.0 - directional_velocity)).clamp(0.0, 1.0);
-        let cutoff_max = filter_cutoffs[index].clamp(20.0, 20_000.0);
-        let velocity_cutoff = 20.0 * (cutoff_max / 20.0).powf(cutoff_position);
+        let cutoff = velocity_cutoff(
+            filter_cutoffs[index],
+            voice.velocity_filter_position,
+            velocity_filter_amount,
+        );
         let cutoff = if envelope_targets_cutoff {
-            envelope_cutoff(velocity_cutoff, filter_envelope)
+            envelope_cutoff(cutoff, filter_envelope)
         } else {
-            velocity_cutoff
+            cutoff
         };
         let coefficients = if envelope_targets_cutoff || velocity_filter_amount.abs() > 0.0001 {
             SvfCoefficients::new(sample_rate, cutoff, filter_resonances[index])
@@ -326,19 +333,15 @@ pub(crate) fn next_voice_sample(
                 // Its envelope can modulate either cutoff or wet/dry amount.
                 let envelope_targets_cutoff =
                     sampler_filter_env_enabled && sampler_filter_env_target_cutoff;
-                let cutoff_depth = velocity_filter_amount.abs();
-                let directional_velocity = if velocity_filter_amount >= 0.0 {
-                    (voice.velocity_filter_position + 1.0) * 0.5
-                } else {
-                    (1.0 - voice.velocity_filter_position) * 0.5
-                };
-                let cutoff_position = (1.0 - cutoff_depth * (1.0 - directional_velocity)).clamp(0.0, 1.0);
-                let cutoff_max = sampler_filter_cutoff.clamp(20.0, 20_000.0);
-                let velocity_cutoff = 20.0 * (cutoff_max / 20.0).powf(cutoff_position);
+                let cutoff = velocity_cutoff(
+                    sampler_filter_cutoff,
+                    voice.velocity_filter_position,
+                    velocity_filter_amount,
+                );
                 let cutoff = if envelope_targets_cutoff {
-                    envelope_cutoff(velocity_cutoff, sampler_filter_envelope)
+                    envelope_cutoff(cutoff, sampler_filter_envelope)
                 } else {
-                    velocity_cutoff
+                    cutoff
                 };
                 let coefficients = if envelope_targets_cutoff || velocity_filter_amount.abs() > 0.0001 {
                     SvfCoefficients::new(sample_rate, cutoff, sampler_filter_resonance)
@@ -429,5 +432,23 @@ mod filter_envelope_mapping_tests {
     fn exponential_cutoff_midpoint_is_geometric() {
         let midpoint = envelope_cutoff(20_000.0, 0.5);
         assert!((midpoint - (20.0_f32 * 20_000.0).sqrt()).abs() < 0.1);
+    }
+
+    #[test]
+    fn velocity_cutoff_is_limited_to_two_octaves_below_base() {
+        assert!((super::velocity_cutoff(8_000.0, -1.0, 1.0) - 2_000.0).abs() < 0.1);
+        assert!((super::velocity_cutoff(8_000.0, 1.0, 1.0) - 8_000.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn negative_velocity_filter_amount_reverses_direction() {
+        assert!((super::velocity_cutoff(8_000.0, -1.0, -1.0) - 8_000.0).abs() < 0.1);
+        assert!((super::velocity_cutoff(8_000.0, 1.0, -1.0) - 2_000.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn velocity_cutoff_never_exceeds_configured_cutoff() {
+        assert!(super::velocity_cutoff(500.0, 1.0, 1.0) <= 500.0);
+        assert!(super::velocity_cutoff(500.0, -1.0, -1.0) <= 500.0);
     }
 }
