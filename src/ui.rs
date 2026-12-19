@@ -836,6 +836,80 @@ fn filter_adsr_bay(ui: &mut egui::Ui, rect: egui::Rect, adsr: FilterAdsrBay<'_>,
     }
 }
 
+
+/// Four bipolar velocity faders for the Global module's ADSR 2 bay.
+fn velocity_bay(ui: &mut egui::Ui, rect: egui::Rect, params: [&FloatParam; 4], setter: &ParamSetter) {
+    let header = egui::Rect::from_min_size(
+        rect.min + egui::vec2(s(2.0), s(2.0)),
+        egui::vec2((rect.width() - s(4.0)).max(0.0), s(12.0)),
+    );
+    ui.painter().text(
+        header.left_center(), egui::Align2::LEFT_CENTER, "VELOCITY",
+        skin_header_font_id(ui, s(5.8)), ui.visuals().text_color(),
+    );
+    let labels = ["FILTER", "AMP A", "FILTER A", "FILTER D"];
+    let content_top = rect.top() + s(15.0);
+    let content_height = (rect.bottom() - content_top - s(1.0)).max(s(10.0));
+    let band_width = (rect.width() - s(8.0)) / 4.0;
+    for (index, param) in params.iter().enumerate() {
+        let band_rect = egui::Rect::from_min_size(
+            egui::pos2(rect.left() + s(4.0) + index as f32 * band_width, content_top),
+            egui::vec2(band_width, content_height),
+        );
+        ui.allocate_ui_at_rect(band_rect, |band_ui| {
+            band_ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            let center_x = band_rect.center().x;
+            let rail_top = band_rect.top() + s(10.0);
+            let rail_bottom = band_rect.bottom() - s(10.0);
+            let rail_height = (rail_bottom - rail_top).max(s(6.0));
+            let rail = egui::Rect::from_min_max(
+                egui::pos2(center_x - s(1.0), rail_top),
+                egui::pos2(center_x + s(1.0), rail_bottom),
+            );
+            let painter = band_ui.painter();
+            let text = band_ui.visuals().text_color();
+            let edge = band_ui.visuals().widgets.noninteractive.bg_stroke.color;
+            let face = band_ui.visuals().widgets.inactive.bg_fill;
+            painter.text(egui::pos2(center_x, band_rect.top()), egui::Align2::CENTER_TOP,
+                labels[index], skin_header_font_id(band_ui, s(5.0)), text);
+            painter.rect_filled(rail, s(1.0), band_ui.visuals().faint_bg_color);
+            painter.rect_stroke(rail, s(1.0), egui::Stroke::new(s(0.6), edge), egui::StrokeKind::Inside);
+            let zero_y = egui::lerp(rail_top..=rail_bottom, 0.5);
+            painter.line_segment([egui::pos2(center_x - s(3.0), zero_y), egui::pos2(center_x + s(3.0), zero_y)],
+                egui::Stroke::new(s(0.8), text));
+            let value = param.value().clamp(-100.0, 100.0);
+            let normalized = (100.0 - value) * 0.005;
+            let handle_center = egui::pos2(center_x, rail_top + normalized * rail_height);
+            let handle = egui::Rect::from_center_size(handle_center, egui::vec2((band_width - s(3.0)).max(s(6.0)), s(5.0)));
+            painter.rect_filled(handle.translate(egui::vec2(s(1.0), s(1.0))), s(1.0), egui::Color32::from_gray(95));
+            painter.rect_filled(handle, s(1.0), face);
+            painter.rect_stroke(handle, s(1.0), egui::Stroke::new(s(0.8), edge), egui::StrokeKind::Inside);
+            painter.text(egui::pos2(center_x, band_rect.bottom() - s(4.0)), egui::Align2::CENTER_CENTER,
+                format!("{value:.0}"), skin_header_font_id(band_ui, s(5.0)), text);
+            let hit = egui::Rect::from_min_max(egui::pos2(band_rect.left(), rail_top), egui::pos2(band_rect.right(), rail_bottom));
+            let response = band_ui.interact(hit, band_ui.id().with(("velocity-fader", index)), egui::Sense::click_and_drag());
+            let from_pointer = |y: f32| {
+                (100.0 - ((y - rail_top) / rail_height).clamp(0.0, 1.0) * 200.0).clamp(-100.0, 100.0)
+            };
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    setter.begin_set_parameter(param);
+                    setter.set_parameter(param, from_pointer(pointer.y));
+                }
+            }
+            if response.dragged_by(egui::PointerButton::Primary) {
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    setter.set_parameter(param, from_pointer(pointer.y));
+                }
+            }
+            if response.drag_stopped_by(egui::PointerButton::Primary) {
+                setter.end_set_parameter(param);
+            }
+            response.on_hover_text(format!("{}: -100% to +100%; 0% disables velocity modulation", labels[index]));
+        });
+    }
+}
+
 #[derive(Clone, Copy)]
 struct AmplitudeAdsrBay<'a> {
     enabled: Option<&'a BoolParam>,
@@ -1369,6 +1443,13 @@ fn global_section(
                 release: &params.global_amp_env_release,
                 id: "global",
             }, setter);
+        } else if index == 1 {
+            velocity_bay(ui, rect, [
+                &params.velocity_filter,
+                &params.velocity_amp_attack,
+                &params.velocity_filter_attack,
+                &params.velocity_filter_decay,
+            ], setter);
         } else if index == 2 {
             four_band_eq_bay(ui, rect, EqBay {
                 enabled: &params.pre_fx_eq_enabled,
