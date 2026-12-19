@@ -81,6 +81,10 @@ pub(crate) fn next_voice_sample(
     sampler_filter_env_attack: f32,
     sampler_filter_env_decay: f32,
     sampler_filter_env_sustain: f32,
+    velocity_filter_amount: f32,
+    velocity_amp_attack_amount: f32,
+    velocity_filter_attack_amount: f32,
+    velocity_filter_decay_amount: f32,
 ) -> VoiceSources {
     if !voice.active {
         return VoiceSources { oscillators: [(0.0, 0.0); OSCILLATOR_COUNT], sampler: (0.0, 0.0) };
@@ -89,23 +93,41 @@ pub(crate) fn next_voice_sample(
     let midi_pitch = voice.advance_pitch();
     let base_frequency = 440.0_f32 * 2.0_f32.powf((midi_pitch - 69.0) / 12.0);
 
+    // Velocity is centred at MIDI velocity 64. Positive amounts make harder
+    // notes brighter/faster; negative amounts reverse that relationship.
+    let velocity_position = (voice.velocity * 2.0 - 1.0).clamp(-1.0, 1.0);
+    let time_scale = |amount: f32| {
+        2.0_f32.powf(-velocity_position * amount.clamp(-1.0, 1.0) * 2.0)
+            .clamp(0.25, 4.0)
+    };
+    let cutoff_scale = 2.0_f32.powf(
+        velocity_position * velocity_filter_amount.clamp(-1.0, 1.0) * 2.0,
+    );
+    let amplitude_attack_scale = time_scale(velocity_amp_attack_amount);
+    let filter_attack_scale = time_scale(velocity_filter_attack_amount);
+    let filter_decay_scale = time_scale(velocity_filter_decay_amount);
+
     let mut oscillators = [(0.0, 0.0); OSCILLATOR_COUNT];
     let mut sampler = (0.0, 0.0);
     let mut amplitude_gains = [1.0; 5];
     for index in 0..5 {
+        let effective_attack = (amplitude_env_attacks[index] * amplitude_attack_scale)
+            .clamp(2.0, 5000.0);
         let level = voice.amplitude_envelopes[index].process(
-            sample_rate, amplitude_env_attacks[index], amplitude_env_decays[index], amplitude_env_sustains[index],
+            sample_rate, effective_attack, amplitude_env_decays[index], amplitude_env_sustains[index],
         );
         if amplitude_env_enabled[index] { amplitude_gains[index] = level; }
     }
+    let effective_global_attack = (global_amplitude_env_attack * amplitude_attack_scale)
+        .clamp(2.0, 5000.0);
     let global_amplitude_level = voice.global_amplitude_envelope.process(
-        sample_rate, global_amplitude_env_attack, global_amplitude_env_decay, global_amplitude_env_sustain,
+        sample_rate, effective_global_attack, global_amplitude_env_decay, global_amplitude_env_sustain,
     );
     let global_amplitude_gain = global_amplitude_level;
     let sampler_filter_envelope = voice.sampler_filter_envelope.process(
         sample_rate,
-        sampler_filter_env_attack,
-        sampler_filter_env_decay,
+        (sampler_filter_env_attack * filter_attack_scale).clamp(0.0, 5000.0),
+        (sampler_filter_env_decay * filter_decay_scale).clamp(0.0, 5000.0),
         sampler_filter_env_sustain,
     );
 
@@ -118,8 +140,8 @@ pub(crate) fn next_voice_sample(
         // zero, so it remains in sync if the oscillator is brought back in.
         let filter_envelope = voice.filter_envelopes[index].process(
             sample_rate,
-            filter_env_attacks[index],
-            filter_env_decays[index],
+            (filter_env_attacks[index] * filter_attack_scale).clamp(0.0, 5000.0),
+            (filter_env_decays[index] * filter_decay_scale).clamp(0.0, 5000.0),
             filter_env_sustains[index],
         );
 
@@ -194,12 +216,13 @@ pub(crate) fn next_voice_sample(
         // during a held note does not restart the envelope.
         let envelope_targets_cutoff =
             filter_env_enabled[index] && filter_env_target_cutoff[index];
+        let velocity_cutoff = (filter_cutoffs[index] * cutoff_scale).clamp(20.0, 20_000.0);
         let cutoff = if envelope_targets_cutoff {
-            envelope_cutoff(filter_cutoffs[index], filter_envelope)
+            envelope_cutoff(velocity_cutoff, filter_envelope)
         } else {
-            filter_cutoffs[index]
+            velocity_cutoff
         };
-        let coefficients = if envelope_targets_cutoff {
+        let coefficients = if envelope_targets_cutoff || velocity_filter_amount.abs() > 0.0001 {
             SvfCoefficients::new(sample_rate, cutoff, filter_resonances[index])
         } else {
             filter_coefficients[index]
@@ -306,12 +329,13 @@ pub(crate) fn next_voice_sample(
                 // Its envelope can modulate either cutoff or wet/dry amount.
                 let envelope_targets_cutoff =
                     sampler_filter_env_enabled && sampler_filter_env_target_cutoff;
+                let velocity_cutoff = (sampler_filter_cutoff * cutoff_scale).clamp(20.0, 20_000.0);
                 let cutoff = if envelope_targets_cutoff {
-                    envelope_cutoff(sampler_filter_cutoff, sampler_filter_envelope)
+                    envelope_cutoff(velocity_cutoff, sampler_filter_envelope)
                 } else {
-                    sampler_filter_cutoff
+                    velocity_cutoff
                 };
-                let coefficients = if envelope_targets_cutoff {
+                let coefficients = if envelope_targets_cutoff || velocity_filter_amount.abs() > 0.0001 {
                     SvfCoefficients::new(sample_rate, cutoff, sampler_filter_resonance)
                 } else {
                     sampler_filter_coefficients
