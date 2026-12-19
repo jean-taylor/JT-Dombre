@@ -166,6 +166,16 @@ pub struct HybridSynthParams {
     #[id = "master_out_eq_high"]
     pub master_out_eq_high: FloatParam,
 
+    // Global velocity modulation amounts. Bipolar: negative reverses the response.
+    #[id = "velocity_filter"]
+    pub velocity_filter: FloatParam,
+    #[id = "velocity_amp_attack"]
+    pub velocity_amp_attack: FloatParam,
+    #[id = "velocity_filter_attack"]
+    pub velocity_filter_attack: FloatParam,
+    #[id = "velocity_filter_decay"]
+    pub velocity_filter_decay: FloatParam,
+
     // Global controls
     #[id = "max_polyphony"]
     pub max_polyphony: EnumParam<MaxPolyphony>,
@@ -787,6 +797,11 @@ impl Default for HybridSynthParams {
             global_amp_env_decay: FloatParam::new("Global Amplitude Envelope Decay", 5000.0, FloatRange::Linear { min: 0.0, max: 5000.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
             global_amp_env_sustain: FloatParam::new("Global Amplitude Envelope Sustain", 100.0, FloatRange::Linear { min: 0.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
             global_amp_env_release: FloatParam::new("Global Amplitude Envelope Release", 250.0, FloatRange::Linear { min: 2.0, max: 1500.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" ms"),
+
+            velocity_filter: FloatParam::new("Velocity Filter", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            velocity_amp_attack: FloatParam::new("Velocity Amp Attack", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            velocity_filter_attack: FloatParam::new("Velocity Filter Attack", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
+            velocity_filter_decay: FloatParam::new("Velocity Filter Decay", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 }).with_smoother(SmoothingStyle::Linear(10.0)).with_unit(" %"),
 
             max_polyphony: EnumParam::new("Maximum MIDI Polyphony", MaxPolyphony::Sixteen),
             legato: BoolParam::new("Legato", false),
