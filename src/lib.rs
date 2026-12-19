@@ -549,6 +549,10 @@ impl Plugin for HybridSynth {
             let sampler_filter_env_attack = self.params.sampler_filter_env_attack.smoothed.next();
             let sampler_filter_env_decay = self.params.sampler_filter_env_decay.smoothed.next();
             let sampler_filter_env_sustain = self.params.sampler_filter_env_sustain.smoothed.next() * 0.01;
+            let velocity_filter_amount = self.params.velocity_filter.smoothed.next() * 0.01;
+            let velocity_amp_attack_amount = self.params.velocity_amp_attack.smoothed.next() * 0.01;
+            let velocity_filter_attack_amount = self.params.velocity_filter_attack.smoothed.next() * 0.01;
+            let velocity_filter_decay_amount = self.params.velocity_filter_decay.smoothed.next() * 0.01;
 
             let mut source_left = [0.0; 5];
             let mut source_right = [0.0; 5];
@@ -604,6 +608,10 @@ impl Plugin for HybridSynth {
                         sampler_filter_env_attack,
                         sampler_filter_env_decay,
                         sampler_filter_env_sustain,
+                        velocity_filter_amount,
+                        velocity_amp_attack_amount,
+                        velocity_filter_attack_amount,
+                        velocity_filter_decay_amount,
                     );
 
                     for index in 0..OSCILLATOR_COUNT {
