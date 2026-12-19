@@ -81,10 +81,6 @@ pub(crate) fn next_voice_sample(
     sampler_filter_env_attack: f32,
     sampler_filter_env_decay: f32,
     sampler_filter_env_sustain: f32,
-    velocity_filter_amount: f32,
-    velocity_amp_attack_amount: f32,
-    velocity_filter_attack_amount: f32,
-    velocity_filter_decay_amount: f32,
 ) -> VoiceSources {
     if !voice.active {
         return VoiceSources { oscillators: [(0.0, 0.0); OSCILLATOR_COUNT], sampler: (0.0, 0.0) };
@@ -93,22 +89,12 @@ pub(crate) fn next_voice_sample(
     let midi_pitch = voice.advance_pitch();
     let base_frequency = 440.0_f32 * 2.0_f32.powf((midi_pitch - 69.0) / 12.0);
 
-    // Velocity is centred at MIDI velocity 64. Positive amounts make harder
-    // notes brighter/faster; negative amounts reverse that relationship.
-    let velocity_position = ((voice.velocity.clamp(0.0, 1.0) * 127.0 - 64.0) / 63.0)
-        .clamp(-1.0, 1.0);
-    // Full-scale modulation is deliberately limited to one octave for cutoff
-    // and a 2:1 time change, keeping the response expressive but predictable.
-    let time_scale = |amount: f32| {
-        2.0_f32.powf(-velocity_position * amount.clamp(-1.0, 1.0))
-            .clamp(0.5, 2.0)
-    };
-    let cutoff_scale = 2.0_f32.powf(
-        velocity_position * velocity_filter_amount.clamp(-1.0, 1.0),
-    );
-    let amplitude_attack_scale = time_scale(velocity_amp_attack_amount);
-    let filter_attack_scale = time_scale(velocity_filter_attack_amount);
-    let filter_decay_scale = time_scale(velocity_filter_decay_amount);
+    // Velocity modulation amounts and time scales are captured per note.
+    // The configured filter cutoff remains the strict upper limit for each filter.
+    let velocity_filter_amount = voice.velocity_filter_amount;
+    let amplitude_attack_scale = voice.velocity_amp_attack_scale;
+    let filter_attack_scale = voice.velocity_filter_attack_scale;
+    let filter_decay_scale = voice.velocity_filter_decay_scale;
 
     let mut oscillators = [(0.0, 0.0); OSCILLATOR_COUNT];
     let mut sampler = (0.0, 0.0);
@@ -219,7 +205,15 @@ pub(crate) fn next_voice_sample(
         // during a held note does not restart the envelope.
         let envelope_targets_cutoff =
             filter_env_enabled[index] && filter_env_target_cutoff[index];
-        let velocity_cutoff = (filter_cutoffs[index] * cutoff_scale).clamp(20.0, 20_000.0);
+        let cutoff_depth = velocity_filter_amount.abs();
+        let directional_velocity = if velocity_filter_amount >= 0.0 {
+            (voice.velocity_filter_position + 1.0) * 0.5
+        } else {
+            (1.0 - voice.velocity_filter_position) * 0.5
+        };
+        let cutoff_position = (1.0 - cutoff_depth * (1.0 - directional_velocity)).clamp(0.0, 1.0);
+        let cutoff_max = filter_cutoffs[index].clamp(20.0, 20_000.0);
+        let velocity_cutoff = 20.0 * (cutoff_max / 20.0).powf(cutoff_position);
         let cutoff = if envelope_targets_cutoff {
             envelope_cutoff(velocity_cutoff, filter_envelope)
         } else {
@@ -332,7 +326,15 @@ pub(crate) fn next_voice_sample(
                 // Its envelope can modulate either cutoff or wet/dry amount.
                 let envelope_targets_cutoff =
                     sampler_filter_env_enabled && sampler_filter_env_target_cutoff;
-                let velocity_cutoff = (sampler_filter_cutoff * cutoff_scale).clamp(20.0, 20_000.0);
+                let cutoff_depth = velocity_filter_amount.abs();
+                let directional_velocity = if velocity_filter_amount >= 0.0 {
+                    (voice.velocity_filter_position + 1.0) * 0.5
+                } else {
+                    (1.0 - voice.velocity_filter_position) * 0.5
+                };
+                let cutoff_position = (1.0 - cutoff_depth * (1.0 - directional_velocity)).clamp(0.0, 1.0);
+                let cutoff_max = sampler_filter_cutoff.clamp(20.0, 20_000.0);
+                let velocity_cutoff = 20.0 * (cutoff_max / 20.0).powf(cutoff_position);
                 let cutoff = if envelope_targets_cutoff {
                     envelope_cutoff(velocity_cutoff, sampler_filter_envelope)
                 } else {
