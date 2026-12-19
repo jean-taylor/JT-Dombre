@@ -847,7 +847,7 @@ fn velocity_bay(ui: &mut egui::Ui, rect: egui::Rect, params: [&FloatParam; 4], s
         header.left_center(), egui::Align2::LEFT_CENTER, "VELOCITY",
         skin_header_font_id(ui, s(5.8)), ui.visuals().text_color(),
     );
-    let labels = ["FILTER", "AMP A", "FILTER A", "FILTER D"];
+    let labels = ["FILTER", "AMP ATT", "FILTER A", "FILTER D"];
     let content_top = rect.top() + s(15.0);
     let content_height = (rect.bottom() - content_top - s(1.0)).max(s(10.0));
     let band_width = (rect.width() - s(8.0)) / 4.0;
