@@ -1002,8 +1002,8 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
         setter.end_set_parameter(eq.enabled);
     }
 
-    let bands = [(eq.bands[0], "100", "LS"), (eq.bands[1], "500", "LM"),
-        (eq.bands[2], "2k", "HM"), (eq.bands[3], "8k", "HS")];
+    let bands = [(eq.bands[0], "<150", "LOW"), (eq.bands[1], "150-600", "LOW-MID"),
+        (eq.bands[2], "600-3k", "HIGH-MID"), (eq.bands[3], ">3k", "HIGH")];
     let content_top = rect.top() + s(16.0);
     let content_height = (rect.bottom() - content_top - s(1.0)).max(s(12.0));
     let band_width = (rect.width() - s(8.0)) / 4.0;
