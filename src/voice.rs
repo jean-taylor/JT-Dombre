@@ -151,6 +151,11 @@ pub(crate) struct Voice {
     pitch_step: f32,
     pitch_samples_remaining: u32,
     pub(crate) velocity: f32,
+    pub(crate) velocity_filter_amount: f32,
+    pub(crate) velocity_filter_position: f32,
+    pub(crate) velocity_amp_attack_scale: f32,
+    pub(crate) velocity_filter_attack_scale: f32,
+    pub(crate) velocity_filter_decay_scale: f32,
 
     // Independent oscillator phases.
     pub(crate) phases: [f32; OSCILLATOR_COUNT],
@@ -191,6 +196,11 @@ impl Default for Voice {
             pitch_step: 0.0,
             pitch_samples_remaining: 0,
             velocity: 0.0,
+            velocity_filter_amount: 0.0,
+            velocity_filter_position: 0.0,
+            velocity_amp_attack_scale: 1.0,
+            velocity_filter_attack_scale: 1.0,
+            velocity_filter_decay_scale: 1.0,
             phases: [0.0; OSCILLATOR_COUNT],
             filter_states: [SvfState::default(); OSCILLATOR_COUNT],
             filter_envelopes: [FilterEnvelope::default(); OSCILLATOR_COUNT],
@@ -218,6 +228,10 @@ impl Voice {
         sample_length: usize,
         start_offset: f32,
         reverse: bool,
+        velocity_filter_amount: f32,
+        velocity_amp_attack_amount: f32,
+        velocity_filter_attack_amount: f32,
+        velocity_filter_decay_amount: f32,
     ) {
         self.active = true;
         self.releasing = false;
@@ -230,6 +244,15 @@ impl Voice {
         self.pitch_step = 0.0;
         self.pitch_samples_remaining = 0;
         self.velocity = velocity.clamp(0.0, 1.0);
+        let velocity_position = ((self.velocity * 127.0 - 64.0) / 63.0).clamp(-1.0, 1.0);
+        self.velocity_filter_position = velocity_position;
+        self.velocity_filter_amount = velocity_filter_amount.clamp(-1.0, 1.0);
+        let time_scale = |amount: f32| {
+            2.0_f32.powf(-velocity_position * amount.clamp(-1.0, 1.0)).clamp(0.5, 2.0)
+        };
+        self.velocity_amp_attack_scale = time_scale(velocity_amp_attack_amount);
+        self.velocity_filter_attack_scale = time_scale(velocity_filter_attack_amount);
+        self.velocity_filter_decay_scale = time_scale(velocity_filter_decay_amount);
 
         self.phases = [0.0; OSCILLATOR_COUNT];
         self.filter_states = [SvfState::default(); OSCILLATOR_COUNT];
