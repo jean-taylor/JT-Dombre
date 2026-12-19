@@ -1,116 +1,54 @@
-//! Reusable four-band stereo EQ DSP.
+//! Reusable four-band stereo crossover EQ.
 //!
-//! Fixed topology: 100 Hz low shelf, 500 Hz bell, 2 kHz bell,
-//! and 8 kHz high shelf. Band gains are limited to -12..+12 dB.
-//! Coefficients ramp over 10 ms when a gain changes, avoiding zipper noise
-//! without recalculating trigonometric filter coefficients every sample.
+//! Three Linkwitz-Riley fourth-order crossovers split the signal at 150 Hz,
+//! 600 Hz, and 3 kHz. The lower bands are phase-compensated through the later
+//! crossover all-pass paths so all four bands recombine flat at 0 dB.
+//! Each band gain ranges from exact mute (-infinity) to +12 dB.
 
-const FREQUENCIES_HZ: [f32; 4] = [100.0, 500.0, 2_000.0, 8_000.0];
-const BELL_Q: f32 = 0.707_106_77;
-const SHELF_SLOPE: f32 = 1.0;
-const COEFFICIENT_SMOOTHING_SECONDS: f32 = 0.010;
+const CROSSOVER_HZ: [f32; 3] = [150.0, 600.0, 3_000.0];
+const BUTTERWORTH_Q: f32 = 0.707_106_77;
+const GAIN_SMOOTHING_SECONDS: f32 = 0.010;
+const MUTE_DB: f32 = -90.0;
 
 #[derive(Clone, Copy)]
-struct Coefficients {
-    b0: f32, b1: f32, b2: f32, a1: f32, a2: f32,
-}
+struct Coefficients { b0: f32, b1: f32, b2: f32, a1: f32, a2: f32 }
 
 impl Coefficients {
-    fn identity() -> Self {
-        Self { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0 }
-    }
-
-    fn difference(self, other: Self) -> Self {
+    fn low_pass(sample_rate: f32, frequency: f32) -> Self {
+        let w = std::f32::consts::TAU * frequency / sample_rate;
+        let (sin, cos) = w.sin_cos();
+        let alpha = sin / (2.0 * BUTTERWORTH_Q);
+        let a0 = 1.0 + alpha;
         Self {
-            b0: self.b0 - other.b0,
-            b1: self.b1 - other.b1,
-            b2: self.b2 - other.b2,
-            a1: self.a1 - other.a1,
-            a2: self.a2 - other.a2,
+            b0: ((1.0 - cos) * 0.5) / a0,
+            b1: (1.0 - cos) / a0,
+            b2: ((1.0 - cos) * 0.5) / a0,
+            a1: (-2.0 * cos) / a0,
+            a2: (1.0 - alpha) / a0,
         }
     }
 
-    fn add(self, other: Self) -> Self {
+    fn high_pass(sample_rate: f32, frequency: f32) -> Self {
+        let w = std::f32::consts::TAU * frequency / sample_rate;
+        let (sin, cos) = w.sin_cos();
+        let alpha = sin / (2.0 * BUTTERWORTH_Q);
+        let a0 = 1.0 + alpha;
         Self {
-            b0: self.b0 + other.b0,
-            b1: self.b1 + other.b1,
-            b2: self.b2 + other.b2,
-            a1: self.a1 + other.a1,
-            a2: self.a2 + other.a2,
+            b0: ((1.0 + cos) * 0.5) / a0,
+            b1: (-(1.0 + cos)) / a0,
+            b2: ((1.0 + cos) * 0.5) / a0,
+            a1: (-2.0 * cos) / a0,
+            a2: (1.0 - alpha) / a0,
         }
-    }
-
-    fn scale(self, amount: f32) -> Self {
-        Self {
-            b0: self.b0 * amount,
-            b1: self.b1 * amount,
-            b2: self.b2 * amount,
-            a1: self.a1 * amount,
-            a2: self.a2 * amount,
-        }
-    }
-}
-
-struct CoefficientRamp {
-    current: Coefficients,
-    target: Coefficients,
-    step: Coefficients,
-    remaining: u32,
-    last_gain_db: f32,
-}
-
-impl Default for CoefficientRamp {
-    fn default() -> Self {
-        let identity = Coefficients::identity();
-        Self {
-            current: identity,
-            target: identity,
-            step: Coefficients { b0: 0.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0 },
-            remaining: 0,
-            last_gain_db: f32::NAN,
-        }
-    }
-}
-
-impl CoefficientRamp {
-    fn set_gain(&mut self, sample_rate: f32, index: usize, gain_db: f32) {
-        let gain_db = gain_db.clamp(-12.0, 12.0);
-        if (gain_db - self.last_gain_db).abs() < 0.0001 {
-            return;
-        }
-
-        self.last_gain_db = gain_db;
-        self.target = match index {
-            0 => low_shelf(sample_rate, FREQUENCIES_HZ[index], gain_db, SHELF_SLOPE),
-            1 | 2 => peaking(sample_rate, FREQUENCIES_HZ[index], gain_db, BELL_Q),
-            _ => high_shelf(sample_rate, FREQUENCIES_HZ[index], gain_db, SHELF_SLOPE),
-        };
-
-        self.remaining = (sample_rate * COEFFICIENT_SMOOTHING_SECONDS)
-            .round().max(1.0) as u32;
-        self.step = self.target.difference(self.current).scale(1.0 / self.remaining as f32);
-    }
-
-    #[inline]
-    fn next(&mut self) -> Coefficients {
-        if self.remaining > 0 {
-            self.current = self.current.add(self.step);
-            self.remaining -= 1;
-            if self.remaining == 0 {
-                self.current = self.target;
-            }
-        }
-        self.current
     }
 }
 
 #[derive(Clone, Copy, Default)]
-struct ChannelState { z1: f32, z2: f32 }
+struct BiquadState { z1: f32, z2: f32 }
 
-impl ChannelState {
+impl BiquadState {
     #[inline]
     fn process(&mut self, input: f32, c: Coefficients) -> f32 {
-        // Direct Form II Transposed; left and right memories are independent.
         let output = c.b0 * input + self.z1;
         self.z1 = c.b1 * input - c.a1 * output + self.z2;
         self.z2 = c.b2 * input - c.a2 * output;
@@ -118,21 +56,116 @@ impl ChannelState {
     }
 }
 
-#[derive(Default)]
-struct StereoBand { left: ChannelState, right: ChannelState }
+/// One LR4 crossover channel: two cascaded Butterworth sections per branch.
+struct SplitChannel {
+    lp_coeff: Coefficients,
+    hp_coeff: Coefficients,
+    lp_a: BiquadState,
+    lp_b: BiquadState,
+    hp_a: BiquadState,
+    hp_b: BiquadState,
+}
 
-impl StereoBand {
+impl SplitChannel {
+    fn new(sample_rate: f32, frequency: f32) -> Self {
+        Self {
+            lp_coeff: Coefficients::low_pass(sample_rate, frequency),
+            hp_coeff: Coefficients::high_pass(sample_rate, frequency),
+            lp_a: BiquadState::default(),
+            lp_b: BiquadState::default(),
+            hp_a: BiquadState::default(),
+            hp_b: BiquadState::default(),
+        }
+    }
+
     #[inline]
-    fn process(&mut self, left: f32, right: f32, c: Coefficients) -> (f32, f32) {
-        (self.left.process(left, c), self.right.process(right, c))
+    fn process(&mut self, input: f32) -> (f32, f32) {
+        let low = self.lp_b.process(self.lp_a.process(input, self.lp_coeff), self.lp_coeff);
+        let high = self.hp_b.process(self.hp_a.process(input, self.hp_coeff), self.hp_coeff);
+        (low, high)
+    }
+
+    #[inline]
+    fn all_pass(&mut self, input: f32) -> f32 {
+        let (low, high) = self.process(input);
+        low + high
+    }
+
+    fn reset(&mut self) {
+        self.lp_a = BiquadState::default();
+        self.lp_b = BiquadState::default();
+        self.hp_a = BiquadState::default();
+        self.hp_b = BiquadState::default();
     }
 }
 
-/// One independent stereo instance of Dombré's four-band EQ.
+struct StereoSplit { left: SplitChannel, right: SplitChannel }
+
+impl StereoSplit {
+    fn new(sample_rate: f32, frequency: f32) -> Self {
+        Self {
+            left: SplitChannel::new(sample_rate, frequency),
+            right: SplitChannel::new(sample_rate, frequency),
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, left: f32, right: f32) -> ((f32, f32), (f32, f32)) {
+        (self.left.process(left), self.right.process(right))
+    }
+
+    #[inline]
+    fn all_pass(&mut self, left: f32, right: f32) -> (f32, f32) {
+        (self.left.all_pass(left), self.right.all_pass(right))
+    }
+
+    fn reset(&mut self) {
+        self.left.reset();
+        self.right.reset();
+    }
+}
+
+#[derive(Clone, Copy)]
+struct GainRamp { current: f32, target: f32, step: f32, remaining: u32, last_db: f32 }
+
+impl Default for GainRamp {
+    fn default() -> Self {
+        Self { current: 1.0, target: 1.0, step: 0.0, remaining: 0, last_db: f32::NAN }
+    }
+}
+
+impl GainRamp {
+    fn set_target(&mut self, sample_rate: f32, gain_db: f32) {
+        let gain_db = gain_db.clamp(MUTE_DB, 12.0);
+        if (gain_db - self.last_db).abs() < 0.0001 { return; }
+        self.last_db = gain_db;
+        self.target = if gain_db <= MUTE_DB { 0.0 } else { 10.0_f32.powf(gain_db / 20.0) };
+        self.remaining = (sample_rate * GAIN_SMOOTHING_SECONDS).round().max(1.0) as u32;
+        self.step = (self.target - self.current) / self.remaining as f32;
+    }
+
+    #[inline]
+    fn next(&mut self) -> f32 {
+        if self.remaining > 0 {
+            self.current += self.step;
+            self.remaining -= 1;
+            if self.remaining == 0 { self.current = self.target; }
+        }
+        self.current
+    }
+}
+
+/// One independent stereo instance of Dombré's four-band crossover EQ.
 pub(crate) struct FourBandEq {
     sample_rate: f32,
-    bands: [StereoBand; 4],
-    ramps: [CoefficientRamp; 4],
+    split_low: StereoSplit,
+    split_low_mid: StereoSplit,
+    split_high_mid: StereoSplit,
+    // All-pass compensation keeps the parallel bands phase-aligned when summed.
+    low_through_mid: StereoSplit,
+    low_through_high: StereoSplit,
+    low_mid_through_high: StereoSplit,
+    gains: [GainRamp; 4],
 }
 
 impl Default for FourBandEq {
@@ -141,23 +174,30 @@ impl Default for FourBandEq {
 
 impl FourBandEq {
     pub(crate) fn new(sample_rate: f32) -> Self {
+        let sample_rate = sample_rate.max(1.0);
         Self {
-            sample_rate: sample_rate.max(1.0),
-            bands: std::array::from_fn(|_| StereoBand::default()),
-            ramps: std::array::from_fn(|_| CoefficientRamp::default()),
+            sample_rate,
+            split_low: StereoSplit::new(sample_rate, CROSSOVER_HZ[0]),
+            split_low_mid: StereoSplit::new(sample_rate, CROSSOVER_HZ[1]),
+            split_high_mid: StereoSplit::new(sample_rate, CROSSOVER_HZ[2]),
+            low_through_mid: StereoSplit::new(sample_rate, CROSSOVER_HZ[1]),
+            low_through_high: StereoSplit::new(sample_rate, CROSSOVER_HZ[2]),
+            low_mid_through_high: StereoSplit::new(sample_rate, CROSSOVER_HZ[2]),
+            gains: [GainRamp::default(); 4],
         }
     }
 
     pub(crate) fn prepare(&mut self, sample_rate: f32) {
-        self.sample_rate = sample_rate.max(1.0);
-        self.reset();
-        for ramp in &mut self.ramps {
-            *ramp = CoefficientRamp::default();
-        }
+        *self = Self::new(sample_rate);
     }
 
     pub(crate) fn reset(&mut self) {
-        self.bands = std::array::from_fn(|_| StereoBand::default());
+        self.split_low.reset();
+        self.split_low_mid.reset();
+        self.split_high_mid.reset();
+        self.low_through_mid.reset();
+        self.low_through_high.reset();
+        self.low_mid_through_high.reset();
     }
 
     /// Process one stereo sample. Gains are ordered low, low-mid, high-mid, high.
@@ -168,124 +208,80 @@ impl FourBandEq {
         input_right: f32,
         gains_db: [f32; 4],
     ) -> (f32, f32) {
-        let mut left = input_left;
-        let mut right = input_right;
-
-        for index in 0..4 {
-            self.ramps[index].set_gain(self.sample_rate, index, gains_db[index]);
-            let coefficients = self.ramps[index].next();
-            (left, right) = self.bands[index].process(left, right, coefficients);
+        for (ramp, gain) in self.gains.iter_mut().zip(gains_db) {
+            ramp.set_target(self.sample_rate, gain);
         }
 
+        let ((low_1_l, high_1_l), (low_1_r, high_1_r)) =
+            self.split_low.process(input_left, input_right);
+
+        let low_1_mid = self.low_through_mid.all_pass(low_1_l, low_1_r);
+        let low_1_aligned = self.low_through_high.all_pass(low_1_mid.0, low_1_mid.1);
+
+        let ((low_2_l, high_2_l), (low_2_r, high_2_r)) =
+            self.split_low_mid.process(high_1_l, high_1_r);
+        let low_2_aligned = self.low_mid_through_high.all_pass(low_2_l, low_2_r);
+
+        let ((low_3_l, high_3_l), (low_3_r, high_3_r)) =
+            self.split_high_mid.process(high_2_l, high_2_r);
+
+        let low = self.gains[0].next();
+        let low_mid = self.gains[1].next();
+        let high_mid = self.gains[2].next();
+        let high = self.gains[3].next();
+
+        let left = low_1_aligned.0 * low
+            + low_2_aligned.0 * low_mid
+            + low_3_l * high_mid
+            + high_3_l * high;
+        let right = low_1_aligned.1 * low
+            + low_2_aligned.1 * low_mid
+            + low_3_r * high_mid
+            + high_3_r * high;
         (left, right)
     }
-}
-
-#[inline]
-fn normalized(b0: f32, b1: f32, b2: f32, a0: f32, a1: f32, a2: f32) -> Coefficients {
-    let inverse_a0 = 1.0 / a0;
-    Coefficients {
-        b0: b0 * inverse_a0, b1: b1 * inverse_a0, b2: b2 * inverse_a0,
-        a1: a1 * inverse_a0, a2: a2 * inverse_a0,
-    }
-}
-
-#[inline]
-fn safe_frequency(sample_rate: f32, frequency: f32) -> f32 {
-    frequency.clamp(1.0, (sample_rate * 0.45).max(1.0))
-}
-
-fn peaking(sample_rate: f32, frequency: f32, gain_db: f32, q: f32) -> Coefficients {
-    if gain_db.abs() < 0.0001 { return Coefficients::identity(); }
-    let frequency = safe_frequency(sample_rate, frequency);
-    let omega = std::f32::consts::TAU * frequency / sample_rate;
-    let (sin, cos) = omega.sin_cos();
-    let alpha = sin / (2.0 * q.max(0.1));
-    let a = 10.0_f32.powf(gain_db / 40.0);
-    normalized(
-        1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a,
-        1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a,
-    )
-}
-
-fn low_shelf(sample_rate: f32, frequency: f32, gain_db: f32, slope: f32) -> Coefficients {
-    if gain_db.abs() < 0.0001 { return Coefficients::identity(); }
-    let frequency = safe_frequency(sample_rate, frequency);
-    let omega = std::f32::consts::TAU * frequency / sample_rate;
-    let (sin, cos) = omega.sin_cos();
-    let a = 10.0_f32.powf(gain_db / 40.0);
-    let alpha = sin * 0.5
-        * (((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0).max(0.0)).sqrt();
-    let beta = 2.0 * a.sqrt() * alpha;
-    normalized(
-        a * ((a + 1.0) - (a - 1.0) * cos + beta),
-        2.0 * a * ((a - 1.0) - (a + 1.0) * cos),
-        a * ((a + 1.0) - (a - 1.0) * cos - beta),
-        (a + 1.0) + (a - 1.0) * cos + beta,
-        -2.0 * ((a - 1.0) + (a + 1.0) * cos),
-        (a + 1.0) + (a - 1.0) * cos - beta,
-    )
-}
-
-fn high_shelf(sample_rate: f32, frequency: f32, gain_db: f32, slope: f32) -> Coefficients {
-    if gain_db.abs() < 0.0001 { return Coefficients::identity(); }
-    let frequency = safe_frequency(sample_rate, frequency);
-    let omega = std::f32::consts::TAU * frequency / sample_rate;
-    let (sin, cos) = omega.sin_cos();
-    let a = 10.0_f32.powf(gain_db / 40.0);
-    let alpha = sin * 0.5
-        * (((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0).max(0.0)).sqrt();
-    let beta = 2.0 * a.sqrt() * alpha;
-    normalized(
-        a * ((a + 1.0) + (a - 1.0) * cos + beta),
-        -2.0 * a * ((a - 1.0) + (a + 1.0) * cos),
-        a * ((a + 1.0) + (a - 1.0) * cos - beta),
-        (a + 1.0) - (a - 1.0) * cos + beta,
-        2.0 * ((a - 1.0) - (a + 1.0) * cos),
-        (a + 1.0) - (a - 1.0) * cos - beta,
-    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::FourBandEq;
 
-    #[test]
-    fn zero_gain_is_transparent() {
+    fn measured_gain(gains: [f32; 4], frequency: f32) -> f32 {
         let mut eq = FourBandEq::new(48_000.0);
-        for index in 0..256 {
-            let input = ((index as f32) * 0.17).sin() * 0.7;
-            let (left, right) = eq.process(input, -input, [0.0; 4]);
-            assert!((left - input).abs() < 1.0e-6);
-            assert!((right + input).abs() < 1.0e-6);
+        let mut input_energy = 0.0;
+        let mut output_energy = 0.0;
+        for index in 0..48_000 {
+            let input = (std::f32::consts::TAU * frequency * index as f32 / 48_000.0).sin();
+            let (left, _) = eq.process(input, 0.0, gains);
+            if index > 12_000 {
+                input_energy += input * input;
+                output_energy += left * left;
+            }
+        }
+        (output_energy / input_energy).sqrt()
+    }
+
+    #[test]
+    fn neutral_bands_recombine_with_flat_magnitude() {
+        for frequency in [60.0, 300.0, 1_500.0, 6_000.0, 12_000.0] {
+            let gain = measured_gain([0.0; 4], frequency);
+            assert!((gain - 1.0).abs() < 0.015, "{frequency} Hz: {gain}");
         }
     }
 
     #[test]
-    fn channels_have_independent_filter_state() {
-        let mut eq = FourBandEq::new(48_000.0);
-        let mut left_energy = 0.0;
-        let mut right_energy = 0.0;
-        for index in 0..512 {
-            let input = if index == 0 { 1.0 } else { 0.0 };
-            let (left, right) = eq.process(input, 0.0, [12.0, 0.0, 0.0, 0.0]);
-            left_energy += left * left;
-            right_energy += right * right;
-        }
-        assert!(left_energy > 0.0);
-        assert_eq!(right_energy, 0.0);
+    fn minimum_gain_mutes_its_frequency_band() {
+        assert!(measured_gain([-90.0, 0.0, 0.0, 0.0], 60.0) < 0.01);
+        assert!(measured_gain([0.0, -90.0, 0.0, 0.0], 300.0) < 0.02);
+        assert!(measured_gain([0.0, 0.0, -90.0, 0.0], 1_500.0) < 0.02);
+        assert!(measured_gain([0.0, 0.0, 0.0, -90.0], 6_000.0) < 0.02);
     }
 
     #[test]
-    fn gain_is_limited_to_twelve_decibels() {
-        let mut limited = FourBandEq::new(48_000.0);
-        let mut explicit = FourBandEq::new(48_000.0);
-        for index in 0..512 {
-            let input = if index == 0 { 1.0 } else { 0.0 };
-            let a = limited.process(input, input, [30.0; 4]);
-            let b = explicit.process(input, input, [12.0; 4]);
-            assert!((a.0 - b.0).abs() < 1.0e-6);
-            assert!((a.1 - b.1).abs() < 1.0e-6);
-        }
+    fn positive_gain_boosts_only_selected_band() {
+        let low_boost = measured_gain([12.0, 0.0, 0.0, 0.0], 60.0);
+        let high_unity = measured_gain([0.0; 4], 6_000.0);
+        assert!(low_boost > 3.8);
+        assert!((high_unity - 1.0).abs() < 0.015);
     }
 }
