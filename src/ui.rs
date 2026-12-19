@@ -1039,7 +1039,7 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
                 painter.line_segment([egui::pos2(center_x - half_width, y), egui::pos2(center_x + half_width, y)],
                     egui::Stroke::new(s(if tick == 4 { 1.0 } else { 0.6 }), color));
             }
-            let normalized = ((12.0 - param.value()) / 24.0).clamp(0.0, 1.0);
+            let normalized = ((12.0 - param.value()) / 102.0).clamp(0.0, 1.0);
             let handle_center = egui::pos2(center_x, rail_top + normalized * rail_height);
             let handle_size = egui::vec2((width - s(3.0)).max(s(6.0)), s(5.5));
             let handle = egui::Rect::from_center_size(handle_center, handle_size);
@@ -1051,7 +1051,7 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
                 egui::Stroke::new(s(0.6), egui::Color32::from_rgb(245, 245, 238)));
             let value_y = band_rect.bottom() - s(6.5);
             painter.text(egui::pos2(center_x, value_y - s(3.5)), egui::Align2::CENTER_CENTER,
-                format!("{:+.0}", param.value()), egui::FontId::proportional(s(5.8)), text_color);
+                if param.value() <= -89.5 { "−∞".to_string() } else { format!("{:+.0}", param.value()) }, egui::FontId::proportional(s(5.8)), text_color);
             painter.text(egui::pos2(center_x, band_rect.bottom() - s(0.5)), egui::Align2::CENTER_BOTTOM,
                 *label, egui::FontId::proportional(s(5.5)), text_color);
             let fader_hit_rect = egui::Rect::from_min_max(
@@ -1059,7 +1059,7 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
             let response = band_ui.interact(fader_hit_rect, band_ui.id().with(("eq-fader", eq.id, index)),
                 egui::Sense::click_and_drag());
             let set_from_pointer = |pointer_y: f32| {
-                12.0 - ((pointer_y - rail_top) / rail_height).clamp(0.0, 1.0) * 24.0
+                12.0 - ((pointer_y - rail_top) / rail_height).clamp(0.0, 1.0) * 102.0
             };
             if response.drag_started_by(egui::PointerButton::Primary) {
                 if let Some(pointer) = response.interact_pointer_pos() {
@@ -1073,7 +1073,7 @@ fn four_band_eq_bay(ui: &mut egui::Ui, rect: egui::Rect, eq: EqBay<'_>, setter: 
                 }
             }
             if response.drag_stopped_by(egui::PointerButton::Primary) { setter.end_set_parameter(param); }
-            response.on_hover_text(format!("{} band: -12 dB to +12 dB", label));
+            response.on_hover_text(format!("{} band: -∞ dB (muted) to +12 dB. Crossovers: 150 Hz / 600 Hz / 3 kHz.", label));
         });
     }
 }
