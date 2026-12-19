@@ -79,7 +79,7 @@ impl HybridSynth {
                 .filter(|voice| voice.active && !voice.releasing && !voice.stealing)
                 .max_by_key(|voice| voice.age)
                 .filter(|voice| voice.note != note)
-                .map(|voice| (voice.amplitude_envelopes, voice.global_amplitude_envelope))
+                .map(|voice| (voice.amplitude_envelopes, voice.global_amplitude_envelope, voice.velocity_amp_attack_scale))
         } else {
             None
         };
@@ -143,10 +143,15 @@ impl HybridSynth {
             sample_length,
             self.params.sampler_start_offset.value() * 0.01,
             self.params.sampler_reverse.value(),
+            self.params.velocity_filter.value() * 0.01,
+            self.params.velocity_amp_attack.value() * 0.01,
+            self.params.velocity_filter_attack.value() * 0.01,
+            self.params.velocity_filter_decay.value() * 0.01,
         );
-        if let Some((amplitude_envelopes, global_amplitude_envelope)) = legato_state {
+        if let Some((amplitude_envelopes, global_amplitude_envelope, amplitude_attack_scale)) = legato_state {
             self.voices[slot].amplitude_envelopes = amplitude_envelopes;
             self.voices[slot].global_amplitude_envelope = global_amplitude_envelope;
+            self.voices[slot].velocity_amp_attack_scale = amplitude_attack_scale;
         }
         if monophonic_portamento {
             self.voices[slot].set_portamento(
@@ -549,11 +554,6 @@ impl Plugin for HybridSynth {
             let sampler_filter_env_attack = self.params.sampler_filter_env_attack.smoothed.next();
             let sampler_filter_env_decay = self.params.sampler_filter_env_decay.smoothed.next();
             let sampler_filter_env_sustain = self.params.sampler_filter_env_sustain.smoothed.next() * 0.01;
-            let velocity_filter_amount = self.params.velocity_filter.smoothed.next() * 0.01;
-            let velocity_amp_attack_amount = self.params.velocity_amp_attack.smoothed.next() * 0.01;
-            let velocity_filter_attack_amount = self.params.velocity_filter_attack.smoothed.next() * 0.01;
-            let velocity_filter_decay_amount = self.params.velocity_filter_decay.smoothed.next() * 0.01;
-
             let mut source_left = [0.0; 5];
             let mut source_right = [0.0; 5];
 
@@ -608,10 +608,6 @@ impl Plugin for HybridSynth {
                         sampler_filter_env_attack,
                         sampler_filter_env_decay,
                         sampler_filter_env_sustain,
-                        velocity_filter_amount,
-                        velocity_amp_attack_amount,
-                        velocity_filter_attack_amount,
-                        velocity_filter_decay_amount,
                     );
 
                     for index in 0..OSCILLATOR_COUNT {
