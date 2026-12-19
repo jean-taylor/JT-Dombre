@@ -1,4 +1,4 @@
-name: Build Windows CLAP # A20.1 compile verification
+name: Build Windows CLAP # A29 velocity response compile verification
 
 on:
   workflow_dispatch:
