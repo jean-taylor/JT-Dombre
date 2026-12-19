@@ -95,13 +95,16 @@ pub(crate) fn next_voice_sample(
 
     // Velocity is centred at MIDI velocity 64. Positive amounts make harder
     // notes brighter/faster; negative amounts reverse that relationship.
-    let velocity_position = (voice.velocity * 2.0 - 1.0).clamp(-1.0, 1.0);
+    let velocity_position = ((voice.velocity.clamp(0.0, 1.0) * 127.0 - 64.0) / 63.0)
+        .clamp(-1.0, 1.0);
+    // Full-scale modulation is deliberately limited to one octave for cutoff
+    // and a 2:1 time change, keeping the response expressive but predictable.
     let time_scale = |amount: f32| {
-        2.0_f32.powf(-velocity_position * amount.clamp(-1.0, 1.0) * 2.0)
-            .clamp(0.25, 4.0)
+        2.0_f32.powf(-velocity_position * amount.clamp(-1.0, 1.0))
+            .clamp(0.5, 2.0)
     };
     let cutoff_scale = 2.0_f32.powf(
-        velocity_position * velocity_filter_amount.clamp(-1.0, 1.0) * 2.0,
+        velocity_position * velocity_filter_amount.clamp(-1.0, 1.0),
     );
     let amplitude_attack_scale = time_scale(velocity_amp_attack_amount);
     let filter_attack_scale = time_scale(velocity_filter_attack_amount);
