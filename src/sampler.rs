@@ -1,26 +1,33 @@
-use std::path::{Path, PathBuf};
 use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
+use symphonia::core::codecs::audio::AudioDecoderOptions;
+use symphonia::core::errors::Error as SymphoniaError;
+use symphonia::core::formats::{FormatOptions, TrackType};
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::probe::Hint;
+
 /// Maximum path length carried by a background task.
-/// This is unrelated to the size or duration of the WAV file.
+/// This is unrelated to the size or duration of the audio file.
 const MAX_PATH_UNITS: usize = 1024;
 
 /// Maximum duration accepted for one sample asset.
-pub(crate) const MAX_SAMPLE_DURATION_SECONDS: f32 = 15.0;
+pub(crate) const MAX_SAMPLE_DURATION_SECONDS: f64 = 15.0;
 
 /// A lightweight command sent to NIH-plug's background executor.
 pub enum SamplerTask {
-    LoadWav {
+    LoadSample {
         path: [u16; MAX_PATH_UNITS],
         path_len: usize,
     },
 }
 
 impl SamplerTask {
-    /// Build a background task from a selected Windows file path.
+    /// Build a background task from a selected audio file path.
     /// This runs on the GUI thread.
-    pub(crate) fn load_wav(path: &Path) -> Result<Self, String> {
+    pub(crate) fn load_sample(path: &Path) -> Result<Self, String> {
         let wide_path: Vec<u16> = path.as_os_str().encode_wide().collect();
 
         if wide_path.len() > MAX_PATH_UNITS {
@@ -30,7 +37,7 @@ impl SamplerTask {
         let mut path_buffer = [0u16; MAX_PATH_UNITS];
         path_buffer[..wide_path.len()].copy_from_slice(&wide_path);
 
-        Ok(Self::LoadWav {
+        Ok(Self::LoadSample {
             path: path_buffer,
             path_len: wide_path.len(),
         })
@@ -39,7 +46,7 @@ impl SamplerTask {
     /// Recover the file path on the background thread.
     pub(crate) fn into_path(self) -> PathBuf {
         match self {
-            Self::LoadWav { path, path_len } => {
+            Self::LoadSample { path, path_len } => {
                 let os_string = OsString::from_wide(&path[..path_len]);
                 PathBuf::from(os_string)
             }
@@ -47,11 +54,11 @@ impl SamplerTask {
     }
 }
 
-/// Decoded WAV audio stored as floating-point samples.
+/// Decoded audio stored as floating-point samples.
 ///
 /// Mono files use only `left`; stereo files use both channels.
-/// The source sample rate is retained so playback can preserve the
-/// original rate/pitch relationship instead of normalising every asset.
+/// The original sample rate is retained. Dombré does not normalise assets
+/// to the host rate or to 44.1 kHz.
 pub(crate) struct SampleData {
     pub(crate) left: Vec<f32>,
     pub(crate) right: Vec<f32>,
@@ -61,135 +68,139 @@ pub(crate) struct SampleData {
 }
 
 impl SampleData {
-    /// Load and decode a WAV file.
+    /// Detect, inspect, and decode a supported audio file.
     ///
     /// This function must run outside the audio-processing thread.
-    pub(crate) fn load_wav(path: &Path) -> Result<Self, String> {
-        let mut reader = hound::WavReader::open(path)
-            .map_err(|error| format!("Could not open WAV file: {error}"))?;
+    pub(crate) fn load_sample(path: &Path) -> Result<Self, String> {
+        let file = std::fs::File::open(path)
+            .map_err(|error| format!("Could not open sample: {error}"))?;
+        let source = MediaSourceStream::new(Box::new(file), Default::default());
 
-        let spec = reader.spec();
+        let mut hint = Hint::new();
+        if let Some(extension) = path.extension().and_then(|ext| ext.to_str()) {
+            hint.with_extension(extension);
+        }
+
+        let mut format = symphonia::default::get_probe()
+            .format(
+                &hint,
+                source,
+                &FormatOptions::default(),
+                &MetadataOptions::default(),
+            )
+            .map_err(|error| format!("Unsupported or invalid audio file: {error}"))?
+            .format;
+
+        let track = format
+            .default_track(TrackType::Audio)
+            .ok_or_else(|| "No supported audio track was found.".to_string())?;
+        let track_id = track.id;
+        let codec_params = track.codec_params.clone();
+
+        // Use reliable frame-count metadata for an early rejection. The
+        // decoded-frame counter below remains authoritative and catches
+        // absent, incomplete, or understated metadata.
+        if let (Some(frames), Some(rate)) = (codec_params.n_frames, codec_params.sample_rate) {
+            if rate > 0 && frames as f64 / rate as f64 > MAX_SAMPLE_DURATION_SECONDS {
+                return Err(format!(
+                    "Sample is longer than {:.0} seconds and cannot be loaded.",
+                    MAX_SAMPLE_DURATION_SECONDS
+                ));
+            }
+        }
+
+        let mut decoder = symphonia::default::get_codecs()
+            .make_audio_decoder(&codec_params, &AudioDecoderOptions::default())
+            .map_err(|error| format!("Unsupported audio codec: {error}"))?;
+
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Untitled WAV".to_string());
-
-        if spec.channels != 1 && spec.channels != 2 {
-            return Err(format!(
-                "Unsupported channel count: {}. Dombre currently supports mono and stereo WAV files.",
-                spec.channels
-            ));
-        }
-
-        if spec.sample_rate == 0 {
-            return Err("Invalid WAV sample rate.".to_string());
-        }
-
-        let channels = spec.channels as usize;
-        let max_frames = spec.sample_rate as u64
-            * MAX_SAMPLE_DURATION_SECONDS as u64;
-
-        // WAV metadata is the cheap first check. Some files have missing or
-        // incomplete duration information, so decoded frames are checked too.
-        let metadata_frames = reader.duration() as u64;
-        if metadata_frames > 0 && metadata_frames > max_frames {
-            return Err(format!(
-                "Sample is longer than {:.0} seconds and cannot be loaded.",
-                MAX_SAMPLE_DURATION_SECONDS
-            ));
-        }
+            .unwrap_or_else(|| "Untitled sample".to_string());
 
         let mut left = Vec::new();
         let mut right = Vec::new();
+        let mut interleaved = Vec::new();
+        let mut sample_rate: Option<u32> = None;
+        let mut channel_count: Option<usize> = None;
 
-        match spec.sample_format {
-            hound::SampleFormat::Float => {
-                if spec.bits_per_sample != 32 {
-                    return Err(format!(
-                        "Unsupported floating-point WAV bit depth: {}. Please use 32-bit float.",
-                        spec.bits_per_sample
-                    ));
+        loop {
+            let packet = match format.next_packet() {
+                Ok(packet) => packet,
+                Err(SymphoniaError::IoError(error))
+                    if error.kind() == std::io::ErrorKind::UnexpectedEof => break,
+                Err(SymphoniaError::ResetRequired) => {
+                    return Err("Chained or changing audio streams are not supported.".to_string());
                 }
+                Err(error) => return Err(format!("Audio reading error: {error}")),
+            };
 
-                for (index, sample) in reader.samples::<f32>().enumerate() {
-                    // Check the decoded frame count even when the header claims
-                    // the file is short or provides no useful duration.
-                    if (index / channels) as u64 >= max_frames {
-                        return Err(format!(
-                            "Sample is longer than {:.0} seconds and cannot be loaded.",
-                            MAX_SAMPLE_DURATION_SECONDS
-                        ));
-                    }
-
-                    let value = sample
-                        .map_err(|error| format!("WAV decoding error: {error}"))?;
-
-                    if index % channels == 0 {
-                        left.push(value);
-                    } else {
-                        right.push(value);
-                    }
-                }
+            if packet.track_id() != track_id {
+                continue;
             }
 
-            hound::SampleFormat::Int => {
-                if spec.bits_per_sample == 0 || spec.bits_per_sample > 32 {
-                    return Err(format!(
-                        "Unsupported PCM WAV bit depth: {}.",
-                        spec.bits_per_sample
-                    ));
-                }
+            let decoded = decoder
+                .decode(&packet)
+                .map_err(|error| format!("Audio decoding error: {error}"))?;
 
-                let scale = 2.0_f32.powi(spec.bits_per_sample as i32 - 1);
+            let spec = decoded.spec();
+            let rate = spec.rate;
+            let channels = spec.channels.count();
 
-                for (index, sample) in reader.samples::<i32>().enumerate() {
-                    if (index / channels) as u64 >= max_frames {
-                        return Err(format!(
-                            "Sample is longer than {:.0} seconds and cannot be loaded.",
-                            MAX_SAMPLE_DURATION_SECONDS
-                        ));
-                    }
+            if channels != 1 && channels != 2 {
+                return Err(format!(
+                    "Unsupported channel count: {channels}. Dombré currently supports mono and stereo samples."
+                ));
+            }
 
-                    let value = sample
-                        .map_err(|error| format!("WAV decoding error: {error}"))?
-                        as f32
-                        / scale;
+            if sample_rate.is_some_and(|existing| existing != rate)
+                || channel_count.is_some_and(|existing| existing != channels)
+            {
+                return Err("The audio stream changes sample rate or channel count.".to_string());
+            }
+            sample_rate = Some(rate);
+            channel_count = Some(channels);
 
-                    if index % channels == 0 {
-                        left.push(value);
-                    } else {
-                        right.push(value);
-                    }
+            interleaved.clear();
+            decoded.copy_to_vec_interleaved(&mut interleaved);
+
+            let decoded_frames = interleaved.len() / channels;
+            let current_frames = left.len();
+            let total_frames = current_frames.saturating_add(decoded_frames);
+
+            if rate == 0
+                || total_frames as f64 / rate as f64 > MAX_SAMPLE_DURATION_SECONDS
+            {
+                return Err(format!(
+                    "Sample is longer than {:.0} seconds and cannot be loaded.",
+                    MAX_SAMPLE_DURATION_SECONDS
+                ));
+            }
+
+            if channels == 1 {
+                left.extend_from_slice(&interleaved);
+            } else {
+                for frame in interleaved.chunks_exact(2) {
+                    left.push(frame[0]);
+                    right.push(frame[1]);
                 }
             }
         }
 
+        let rate = sample_rate.ok_or_else(|| "The file contains no decodable audio.".to_string())?;
         if left.is_empty() {
-            return Err("The WAV file contains no audio samples.".to_string());
+            return Err("The file contains no audio samples.".to_string());
+        }
+        if !right.is_empty() && right.len() != left.len() {
+            return Err("Invalid stereo channel data.".to_string());
         }
 
-        if channels == 2 && left.len() != right.len() {
-            return Err("Invalid stereo WAV channel data.".to_string());
-        }
-
-        // The decoded frame count is authoritative when metadata was absent,
-        // incomplete, or inaccurate. This also protects against understated
-        // duration values in the WAV header.
-        let decoded_frames = left.len() as u64;
-        if decoded_frames > max_frames {
-            return Err(format!(
-                "Sample is longer than {:.0} seconds and cannot be loaded.",
-                MAX_SAMPLE_DURATION_SECONDS
-            ));
-        }
-
-        let duration_seconds =
-            decoded_frames as f32 / spec.sample_rate as f32;
+        let duration_seconds = left.len() as f32 / rate as f32;
 
         Ok(Self {
             left,
             right,
-            sample_rate: spec.sample_rate as f32,
+            sample_rate: rate as f32,
             duration_seconds,
             name,
         })
