@@ -93,14 +93,16 @@ impl SampleData {
             .default_track(TrackType::Audio)
             .ok_or_else(|| "No supported audio track was found.".to_string())?;
         let track_id = track.id;
-        let codec_params = track.codec_params.as_ref()
+        let frame_count = track.num_frames;
+        let audio_codec_params = track.codec_params.as_ref()
+            .and_then(|params| params.audio())
             .ok_or_else(|| "Missing audio codec parameters.".to_string())?
             .clone();
 
         // Use reliable frame-count metadata for an early rejection. The
         // decoded-frame counter below remains authoritative and catches
         // absent, incomplete, or understated metadata.
-        if let (Some(frames), Some(rate)) = (codec_params.n_frames, codec_params.sample_rate) {
+        if let (Some(frames), Some(rate)) = (frame_count, audio_codec_params.sample_rate) {
             if rate > 0 && frames as f64 / rate as f64 > MAX_SAMPLE_DURATION_SECONDS {
                 return Err(format!(
                     "Sample is longer than {:.0} seconds and cannot be loaded.",
@@ -111,7 +113,7 @@ impl SampleData {
 
         let mut decoder = symphonia::default::get_codecs()
             .make_audio_decoder(
-                codec_params.audio().ok_or_else(|| "The selected track is not an audio codec.".to_string())?,
+                &audio_codec_params,
                 &AudioDecoderOptions::default(),
             )
             .map_err(|error| format!("Unsupported audio codec: {error}"))?;
