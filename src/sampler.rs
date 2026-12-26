@@ -95,7 +95,9 @@ impl SampleData {
             .default_track(TrackType::Audio)
             .ok_or_else(|| "No supported audio track was found.".to_string())?;
         let track_id = track.id;
-        let codec_params = track.codec_params.clone();
+        let codec_params = track.codec_params.as_ref()
+            .ok_or_else(|| "Missing audio codec parameters.".to_string())?
+            .clone();
 
         // Use reliable frame-count metadata for an early rejection. The
         // decoded-frame counter below remains authoritative and catches
@@ -110,7 +112,10 @@ impl SampleData {
         }
 
         let mut decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(&codec_params, &AudioDecoderOptions::default())
+            .make_audio_decoder(
+                codec_params.audio().ok_or_else(|| "The selected track is not an audio codec.".to_string())?,
+                &AudioDecoderOptions::default(),
+            )
             .map_err(|error| format!("Unsupported audio codec: {error}"))?;
 
         let name = path
