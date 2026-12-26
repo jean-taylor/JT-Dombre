@@ -2545,10 +2545,10 @@ fn sampler_module(
 
                         std::thread::spawn(move || {
                             if let Some(path) = rfd::FileDialog::new()
-                                .add_filter("WAV audio", &["wav"])
+                                .add_filter("Supported audio", &["wav", "mp3", "ogg", "m4a", "mp4"])
                                 .pick_file()
                             {
-                                match SamplerTask::load_wav(&path) {
+                                match SamplerTask::load_sample(&path) {
                                     Ok(task) => executor.execute_background(task),
                                     Err(error) => eprintln!("Dombre: {error}"),
                                 }
