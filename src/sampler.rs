@@ -4,10 +4,9 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error as SymphoniaError;
-use symphonia::core::formats::{FormatOptions, TrackType};
+use symphonia::core::formats::{probe::Hint, FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 
 /// Maximum path length carried by a background task.
 /// This is unrelated to the size or duration of the audio file.
@@ -82,14 +81,13 @@ impl SampleData {
         }
 
         let mut format = symphonia::default::get_probe()
-            .format(
+            .probe(
                 &hint,
                 source,
-                &FormatOptions::default(),
-                &MetadataOptions::default(),
+                FormatOptions::default(),
+                MetadataOptions::default(),
             )
-            .map_err(|error| format!("Unsupported or invalid audio file: {error}"))?
-            .format;
+            .map_err(|error| format!("Unsupported or invalid audio file: {error}"))?;
 
         let track = format
             .default_track(TrackType::Audio)
@@ -131,16 +129,15 @@ impl SampleData {
 
         loop {
             let packet = match format.next_packet() {
-                Ok(packet) => packet,
-                Err(SymphoniaError::IoError(error))
-                    if error.kind() == std::io::ErrorKind::UnexpectedEof => break,
+                Ok(Some(packet)) => packet,
+                Ok(None) => break,
                 Err(SymphoniaError::ResetRequired) => {
                     return Err("Chained or changing audio streams are not supported.".to_string());
                 }
                 Err(error) => return Err(format!("Audio reading error: {error}")),
             };
 
-            if packet.track_id() != track_id {
+            if packet.track_id != track_id {
                 continue;
             }
 
@@ -149,8 +146,8 @@ impl SampleData {
                 .map_err(|error| format!("Audio decoding error: {error}"))?;
 
             let spec = decoded.spec();
-            let rate = spec.rate;
-            let channels = spec.channels.count();
+            let rate = spec.rate();
+            let channels = spec.channels().count();
 
             if channels != 1 && channels != 2 {
                 return Err(format!(
