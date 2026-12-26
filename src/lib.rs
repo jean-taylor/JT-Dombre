@@ -209,7 +209,7 @@ impl Plugin for HybridSynth {
         Box::new(move |task| {
             let path = task.into_path();
 
-            match SampleData::load_wav(&path) {
+            match SampleData::load_sample(&path) {
                 Ok(decoded_sample) => {
                     // Publish the completed sample.
                     // The audio engine and GUI can now access it.
@@ -217,7 +217,7 @@ impl Plugin for HybridSynth {
                 }
 
                 Err(error) => {
-                    eprintln!("Dombre WAV loading error: {error}");
+                    eprintln!("Dombre sample loading error: {error}");
                 }
             }
         })
