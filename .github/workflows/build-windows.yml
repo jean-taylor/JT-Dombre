@@ -1,4 +1,4 @@
-name: Build Windows CLAP # A30 sampler/explorer architecture verification
+name: Build Windows CLAP # A36 sampler loop crossfade and ping-pong verification
 
 on:
   workflow_dispatch:
