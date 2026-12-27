@@ -22,7 +22,7 @@ use eq::FourBandEq;
 use fx::Effects;
 use filter::SvfCoefficients;
 use parameters::HybridSynthParams;
-use sampler::{SampleInstrument, SamplerTask};
+use sampler::{SampleInstrument, SamplerMonitor, SamplerTask};
 use voice::Voice;
 
 const MAX_VOICES: usize = 64;
@@ -42,6 +42,7 @@ pub struct HybridSynth {
 
     // Lock-free shared sample storage.
     sample: Arc<ArcSwapOption<SampleInstrument>>,
+    sampler_monitor: Arc<SamplerMonitor>,
 
     sample_rate: f32,
     next_age: u64,
@@ -58,6 +59,7 @@ impl Default for HybridSynth {
             pre_fx_eq: FourBandEq::new(44_100.0),
             master_out_eq: FourBandEq::new(44_100.0),
             sample: Arc::new(ArcSwapOption::empty()),
+            sampler_monitor: Arc::new(SamplerMonitor::default()),
             sample_rate: 44_100.0,
             next_age: 0,
             last_pitch: None,
@@ -233,6 +235,7 @@ impl Plugin for HybridSynth {
             self.params.clone(),
             async_executor,
             self.sample.clone(),
+            self.sampler_monitor.clone(),
         )
     }
 
@@ -284,6 +287,7 @@ impl Plugin for HybridSynth {
         // Keep one sample reference for this processing block.
         let sample_guard = self.sample.load();
         let instrument = sample_guard.as_deref();
+        self.sampler_monitor.begin_block();
 
         for (sample_index, channel_samples) in buffer.iter_samples().enumerate() {
             while let Some(event) = next_event {
@@ -562,6 +566,14 @@ impl Plugin for HybridSynth {
             for voice in &mut self.voices {
                 if voice.active {
                     let voice_sample = instrument.map(|instrument| instrument.sample_for_note(voice.note));
+                    if let Some((sample_data, _)) = voice_sample {
+                        if sample_data.len() > 0 && voice.sample_position >= 0.0
+                            && voice.sample_position < sample_data.len() as f64
+                        {
+                            let normalized = (voice.sample_position / sample_data.len().saturating_sub(1).max(1) as f64) as f32;
+                            self.sampler_monitor.publish_voice(voice.note, normalized);
+                        }
+                    }
                     let sources = audio::next_voice_sample(
                         voice,
                         self.sample_rate,
