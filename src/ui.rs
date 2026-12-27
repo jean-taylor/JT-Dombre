@@ -8,7 +8,7 @@ use crate::filter::{FilterMode, FILTER_MODE_COUNT};
 use crate::oscillator::{Waveform, WAVEFORM_COUNT};
 use crate::modulator::ModDestination;
 use crate::parameters::{HybridSynthParams, MaxPolyphony};
-use crate::sampler::{SampleInstrument, SamplerTask};
+use crate::sampler::{SampleInstrument, SamplerMonitor, SamplerTask};
 use crate::ui_layout::{
     ControlSlot, GridCell, LowerBay, ModuleBlueprint, ModuleGeometry,
     MODULE_GRID_HEIGHT, MODULE_HEADER_HEIGHT, MODULE_HEIGHT, MODULE_WIDTH,
@@ -63,6 +63,7 @@ pub fn create_editor(
     params: Arc<HybridSynthParams>,
     async_executor: AsyncExecutor<crate::HybridSynth>,
     sample: Arc<ArcSwapOption<SampleInstrument>>,
+    sampler_monitor: Arc<SamplerMonitor>,
 ) -> Option<Box<dyn Editor>> {
     let skins = crate::ui_theme::load_external_skins();
 
@@ -299,7 +300,7 @@ pub fn create_editor(
                             themed_scope(ui, skin_entry.palette_for("Sampler"), |ui| {
                                 sampler_module(
                                     ui, sampler_rect, params.as_ref(), setter, state,
-                                    &async_executor, &sample, &skin_entry.palette_for("Sampler"),
+                                    &async_executor, &sample, &sampler_monitor, &skin_entry.palette_for("Sampler"),
                                 );
                             });
 
@@ -2486,6 +2487,7 @@ fn sampler_module(
     state: &mut EditorState,
     async_executor: &AsyncExecutor<crate::HybridSynth>,
     sample: &Arc<ArcSwapOption<crate::sampler::SampleInstrument>>,
+    sampler_monitor: &Arc<crate::sampler::SamplerMonitor>,
     skin: &crate::ui_theme::SkinPalette,
 ) {
     // The sampler now has the same outer footprint as an oscillator module.
@@ -2828,11 +2830,9 @@ fn sampler_module(
                         egui::pos2(right.max(left + s(1.0)), zone_rect.bottom()),
                     );
                     let selected = index == state.selected_sampler_zone;
-                    painter.rect_filled(
-                        rect,
-                        s(1.0),
-                        if selected { skin.screen_highlight } else { skin.screen_bezel },
-                    );
+                    let active = (low..=high).any(|note| sampler_monitor.is_note_active(note));
+                    let zone_fill = if selected { skin.screen_highlight } else if active { skin.screen_ink } else { skin.screen_bezel };
+                    painter.rect_filled(rect, s(1.0), zone_fill);
                     painter.rect_stroke(
                         rect,
                         s(1.0),
@@ -2844,7 +2844,7 @@ fn sampler_module(
                         egui::Align2::CENTER_CENTER,
                         midi_note_label(zone.root_note),
                         egui::FontId::monospace(s(6.0)),
-                        if selected { skin.screen } else { skin.screen_ink },
+                        if selected || active { skin.screen } else { skin.screen_ink },
                     );
                     let response = ui.interact(
                         rect,
@@ -2900,6 +2900,20 @@ fn sampler_module(
                         painter.line_segment(
                             [egui::pos2(x, y1), egui::pos2(x, y2)],
                             egui::Stroke::new(s(0.8), skin.screen_ink),
+                        );
+                    }
+                }
+                // Draw a cursor for each active MIDI note mapped to this zone.
+                let selected_root = zone.root_note;
+                for note in 0..=127u8 {
+                    if sampler_monitor.is_note_active(note)
+                        && instrument.sample_for_note(note).1 == selected_root
+                    {
+                        let position = sampler_monitor.position(note);
+                        let x = wave_rect.left() + position * wave_rect.width();
+                        painter.line_segment(
+                            [egui::pos2(x, wave_rect.top()), egui::pos2(x, wave_rect.bottom())],
+                            egui::Stroke::new(s(1.2), skin.screen_highlight),
                         );
                     }
                 }
