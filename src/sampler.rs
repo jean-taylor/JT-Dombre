@@ -69,6 +69,216 @@ pub(crate) struct SampleData {
     pub(crate) name: String,
 }
 
+/// One decoded sample and the MIDI note at which it was recorded.
+pub(crate) struct SampleZone {
+    pub(crate) root_note: u8,
+    pub(crate) sample: SampleData,
+}
+
+/// An immutable sampler instrument assembled from matching files in one folder.
+/// The note map is precomputed so audio processing only performs an array lookup.
+pub(crate) struct SampleInstrument {
+    pub(crate) name: String,
+    zones: Vec<SampleZone>,
+    note_map: [usize; 128],
+}
+
+impl SampleInstrument {
+    /// Load the selected file and all supported sibling files belonging to the
+    /// same instrument name. The folder scan and decoding happen off the audio thread.
+    pub(crate) fn load_from_file(selected_path: &Path) -> Result<Self, String> {
+        if !is_supported_audio_file(selected_path) {
+            return Err("Unsupported sample format.".to_string());
+        }
+
+        let selected_stem = selected_path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .ok_or_else(|| "The selected sample has an invalid filename.".to_string())?;
+        let selected_name = parse_sample_filename(selected_stem);
+        let instrument_key = selected_name.instrument_name.to_lowercase();
+        let instrument_name = selected_name.instrument_name.clone();
+        let parent = selected_path.parent()
+            .ok_or_else(|| "The selected sample has no parent folder.".to_string())?;
+
+        let entries = std::fs::read_dir(parent)
+            .map_err(|error| format!("Could not scan the sample folder: {error}"))?;
+        let mut candidates = Vec::new();
+
+        for entry in entries {
+            let entry = entry.map_err(|error| format!("Could not read a folder entry: {error}"))?;
+            let path = entry.path();
+            if !is_supported_audio_file(&path) {
+                continue;
+            }
+
+            let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) else {
+                continue;
+            };
+            let parsed = parse_sample_filename(stem);
+            if parsed.instrument_name.to_lowercase() == instrument_key {
+                candidates.push((parsed.root_note, path));
+            }
+        }
+
+        // Include the selected path if the directory iterator did not return it
+        // (for example, due to a filesystem alias or unusual path representation).
+        if !candidates.iter().any(|(_, path)| path == selected_path) {
+            candidates.push((selected_name.root_note, selected_path.to_path_buf()));
+        }
+
+        candidates.sort_by(|a, b| {
+            a.0.cmp(&b.0).then_with(|| {
+                a.1.file_name().unwrap_or_default().to_string_lossy().to_lowercase()
+                    .cmp(&b.1.file_name().unwrap_or_default().to_string_lossy().to_lowercase())
+            })
+        });
+
+        let mut seen_roots = std::collections::HashMap::<u8, String>::new();
+        let mut zones = Vec::with_capacity(candidates.len());
+        for (root_note, path) in candidates {
+            let filename = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            if let Some(previous) = seen_roots.insert(root_note, filename.clone()) {
+                return Err(format!(
+                    "Duplicate root note {} in '{}' and '{}'. Rename or remove one of these files.",
+                    midi_note_name(root_note), previous, filename
+                ));
+            }
+
+            let sample = SampleData::load_sample(&path)
+                .map_err(|error| format!("Could not load '{}': {error}", filename))?;
+            zones.push(SampleZone { root_note, sample });
+        }
+
+        Self::from_zones(instrument_name, zones)
+    }
+
+    fn from_zones(name: String, mut zones: Vec<SampleZone>) -> Result<Self, String> {
+        if zones.is_empty() {
+            return Err("The instrument contains no supported samples.".to_string());
+        }
+        zones.sort_by_key(|zone| zone.root_note);
+        for pair in zones.windows(2) {
+            if pair[0].root_note == pair[1].root_note {
+                return Err(format!(
+                    "Duplicate root note {} in this instrument.",
+                    midi_note_name(pair[0].root_note)
+                ));
+            }
+        }
+
+        let roots: Vec<u8> = zones.iter().map(|zone| zone.root_note).collect();
+        let note_map = build_note_map(&roots)?;
+        Ok(Self { name, zones, note_map })
+    }
+
+    /// Return the selected sample and its root note for a MIDI key.
+    pub(crate) fn sample_for_note(&self, note: u8) -> (&SampleData, u8) {
+        let zone = &self.zones[self.note_map[note.min(127) as usize]];
+        (&zone.sample, zone.root_note)
+    }
+
+    pub(crate) fn sample_count(&self) -> usize {
+        self.zones.len()
+    }
+}
+
+struct ParsedSampleName {
+    instrument_name: String,
+    root_note: u8,
+}
+
+/// Parse a final underscore-delimited note suffix (for example Piano_C#3).
+/// Names without a valid suffix remain one-shot samples rooted at C4/MIDI 60.
+fn parse_sample_filename(stem: &str) -> ParsedSampleName {
+    if let Some((instrument, suffix)) = stem.rsplit_once('_') {
+        if !instrument.is_empty() {
+            if let Some(root_note) = parse_note_name(suffix) {
+                return ParsedSampleName {
+                    instrument_name: instrument.to_string(),
+                    root_note,
+                };
+            }
+        }
+    }
+
+    ParsedSampleName {
+        instrument_name: stem.to_string(),
+        root_note: 60,
+    }
+}
+
+fn parse_note_name(value: &str) -> Option<u8> {
+    let upper = value.to_ascii_uppercase();
+    let bytes = upper.as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+
+    let (semitone, octave_start) = match bytes[0] {
+        b'C' => (0_i32, 1),
+        b'D' => (2, 1),
+        b'E' => (4, 1),
+        b'F' => (5, 1),
+        b'G' => (7, 1),
+        b'A' => (9, 1),
+        b'B' => (11, 1),
+        _ => return None,
+    };
+    let (semitone, octave_start) = if bytes.len() > 1 {
+        match bytes[1] {
+            b'#' => (semitone + 1, 2),
+            b'B' => (semitone - 1, 2),
+            _ => (semitone, octave_start),
+        }
+    } else {
+        (semitone, octave_start)
+    };
+    let octave: i32 = upper.get(octave_start..)?.parse().ok()?;
+    let midi = (octave + 1) * 12 + semitone;
+    (0..=127).contains(&midi).then_some(midi as u8)
+}
+
+fn is_supported_audio_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| matches!(
+            extension.to_ascii_lowercase().as_str(),
+            "wav" | "mp3" | "ogg" | "flac"
+        ))
+        .unwrap_or(false)
+}
+
+fn midi_note_name(note: u8) -> String {
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
+    let octave = note as i32 / 12 - 1;
+    format!("{}{}", NAMES[note as usize % 12], octave)
+}
+
+fn build_note_map(roots: &[u8]) -> Result<[usize; 128], String> {
+    if roots.is_empty() {
+        return Err("The instrument contains no root notes.".to_string());
+    }
+    let mut sorted = roots.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    if sorted.len() != roots.len() {
+        return Err("The instrument contains duplicate root notes.".to_string());
+    }
+
+    let mut map = [0usize; 128];
+    for note in 0..128u8 {
+        let selected = roots.iter().enumerate()
+            .min_by_key(|(_, root)| (note.abs_diff(**root), **root))
+            .map(|(index, _)| index)
+            .ok_or_else(|| "The instrument contains no root notes.".to_string())?;
+        map[note as usize] = selected;
+    }
+    Ok(map)
+}
+
 impl SampleData {
     /// Detect, inspect, and decode a supported audio file.
     ///
@@ -286,5 +496,58 @@ mod normalization_tests {
     fn rejects_non_finite_audio() {
         assert!(peak_normalization_gain(&[0.25, f32::NAN], &[]).is_err());
         assert!(peak_normalization_gain(&[f32::INFINITY], &[]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod multisample_mapping_tests {
+    use super::{build_note_map, parse_note_name, parse_sample_filename};
+
+    #[test]
+    fn parses_natural_sharp_flat_and_negative_octave_notes() {
+        assert_eq!(parse_note_name("C4"), Some(60));
+        assert_eq!(parse_note_name("c#4"), Some(61));
+        assert_eq!(parse_note_name("Db4"), Some(61));
+        assert_eq!(parse_note_name("Bb3"), Some(58));
+        assert_eq!(parse_note_name("C-1"), Some(0));
+        assert_eq!(parse_note_name("G9"), Some(127));
+        assert_eq!(parse_note_name("H4"), None);
+        assert_eq!(parse_note_name("C10"), None);
+    }
+
+    #[test]
+    fn filename_without_note_uses_c4() {
+        let parsed = parse_sample_filename("808");
+        assert_eq!(parsed.instrument_name, "808");
+        assert_eq!(parsed.root_note, 60);
+    }
+
+    #[test]
+    fn note_suffix_is_removed_from_instrument_name() {
+        let parsed = parse_sample_filename("GrandPiano_c#3");
+        assert_eq!(parsed.instrument_name, "GrandPiano");
+        assert_eq!(parsed.root_note, 49);
+    }
+
+    #[test]
+    fn maps_each_key_to_nearest_root_and_extends_beyond_edges() {
+        let map = build_note_map(&[48, 55, 60]).unwrap();
+        assert_eq!(map[0], 0);
+        assert_eq!(map[51], 0);
+        assert_eq!(map[52], 1);
+        assert_eq!(map[57], 1);
+        assert_eq!(map[58], 2);
+        assert_eq!(map[127], 2);
+    }
+
+    #[test]
+    fn exact_distance_ties_choose_the_lower_root() {
+        let map = build_note_map(&[48, 52]).unwrap();
+        assert_eq!(map[50], 0);
+    }
+
+    #[test]
+    fn rejects_duplicate_roots() {
+        assert!(build_note_map(&[60, 60]).is_err());
     }
 }
