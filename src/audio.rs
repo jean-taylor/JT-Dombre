@@ -564,34 +564,67 @@ mod filter_envelope_mapping_tests {
 
 #[cfg(test)]
 mod sampler_loop_tests {
-    use super::wrap_sampler_position;
+    use super::{advance_sampler_loop, sampler_loop_bounds, sampler_loop_crossfade};
 
     #[test]
-    fn forward_playback_wraps_from_loop_end_to_start() {
-        let position = wrap_sampler_position(81.0, 101, false, true, 20.0, 80.0);
-        assert!((position - 21.0).abs() < 1.0e-9);
+    fn loop_bounds_sort_markers_and_use_sample_relative_positions() {
+        assert_eq!(sampler_loop_bounds(101, 80.0, 20.0), (20.0, 80.0));
     }
 
     #[test]
-    fn reverse_playback_wraps_from_loop_start_to_end() {
-        let position = wrap_sampler_position(19.0, 101, true, true, 20.0, 80.0);
-        assert!((position - 79.0).abs() < 1.0e-9);
+    fn forward_loop_crossfade_blends_toward_loop_start() {
+        let (alternate, blend) = sampler_loop_crossfade(75.0, false, 20.0, 80.0, 10.0).unwrap();
+        assert!((alternate - 25.0).abs() < 1.0e-9);
+        assert!((blend - 0.5).abs() < 1.0e-6);
     }
 
     #[test]
-    fn reversed_marker_order_is_normalized() {
-        let position = wrap_sampler_position(81.0, 101, false, true, 80.0, 20.0);
-        assert!((position - 21.0).abs() < 1.0e-9);
+    fn reverse_loop_crossfade_blends_toward_loop_end() {
+        let (alternate, blend) = sampler_loop_crossfade(25.0, true, 20.0, 80.0, 10.0).unwrap();
+        assert!((alternate - 75.0).abs() < 1.0e-9);
+        assert!((blend - 0.5).abs() < 1.0e-6);
     }
 
     #[test]
-    fn disabled_loop_does_not_change_position() {
-        assert_eq!(wrap_sampler_position(105.0, 101, false, false, 20.0, 80.0), 105.0);
+    fn forward_loop_wraps_after_crossfade_window() {
+        let mut reverse = false;
+        let next = advance_sampler_loop(79.0, 2.0, &mut reverse, 101, true, 20.0, 80.0, false, 10.0);
+        assert!((next - 31.0).abs() < 1.0e-9);
+        assert!(!reverse);
     }
 
     #[test]
-    fn loop_spanning_the_full_sample_wraps_at_the_end() {
-        let position = wrap_sampler_position(101.0, 101, false, true, 0.0, 100.0);
-        assert!((position - 1.0).abs() < 1.0e-9);
+    fn reverse_loop_wraps_after_crossfade_window() {
+        let mut reverse = true;
+        let next = advance_sampler_loop(21.0, 2.0, &mut reverse, 101, true, 20.0, 80.0, false, 10.0);
+        assert!((next - 69.0).abs() < 1.0e-9);
+        assert!(reverse);
+    }
+
+    #[test]
+    fn ping_pong_reflects_at_end_and_start() {
+        let mut reverse = false;
+        let at_end = advance_sampler_loop(79.0, 2.0, &mut reverse, 101, true, 20.0, 80.0, true, 10.0);
+        assert!((at_end - 79.0).abs() < 1.0e-9);
+        assert!(reverse);
+        let at_start = advance_sampler_loop(21.0, 2.0, &mut reverse, 101, true, 20.0, 80.0, true, 10.0);
+        assert!((at_start - 21.0).abs() < 1.0e-9);
+        assert!(!reverse);
+    }
+
+    #[test]
+    fn ping_pong_allows_intro_before_loop_start() {
+        let mut reverse = false;
+        let next = advance_sampler_loop(10.0, 2.0, &mut reverse, 101, true, 20.0, 80.0, true, 5.0);
+        assert_eq!(next, 12.0);
+        assert!(!reverse);
+    }
+
+    #[test]
+    fn disabled_loop_keeps_linear_playback_direction() {
+        let mut forward = false;
+        assert_eq!(advance_sampler_loop(50.0, 2.0, &mut forward, 101, false, 20.0, 80.0, false, 5.0), 52.0);
+        let mut reverse = true;
+        assert_eq!(advance_sampler_loop(50.0, 2.0, &mut reverse, 101, false, 20.0, 80.0, true, 5.0), 48.0);
     }
 }
