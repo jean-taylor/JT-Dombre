@@ -22,7 +22,7 @@ use eq::FourBandEq;
 use fx::Effects;
 use filter::SvfCoefficients;
 use parameters::HybridSynthParams;
-use sampler::{SampleData, SamplerTask};
+use sampler::{SampleInstrument, SamplerTask};
 use voice::Voice;
 
 const MAX_VOICES: usize = 64;
@@ -41,7 +41,7 @@ pub struct HybridSynth {
     master_out_eq: FourBandEq,
 
     // Lock-free shared sample storage.
-    sample: Arc<ArcSwapOption<SampleData>>,
+    sample: Arc<ArcSwapOption<SampleInstrument>>,
 
     sample_rate: f32,
     next_age: u64,
@@ -209,7 +209,7 @@ impl Plugin for HybridSynth {
         Box::new(move |task| {
             let path = task.into_path();
 
-            match SampleData::load_sample(&path) {
+            match SampleInstrument::load_from_file(&path) {
                 Ok(decoded_sample) => {
                     // Publish the completed sample.
                     // The audio engine and GUI can now access it.
@@ -283,7 +283,7 @@ impl Plugin for HybridSynth {
 
         // Keep one sample reference for this processing block.
         let sample_guard = self.sample.load();
-        let sample = sample_guard.as_deref();
+        let instrument = sample_guard.as_deref();
 
         for (sample_index, channel_samples) in buffer.iter_samples().enumerate() {
             while let Some(event) = next_event {
@@ -293,7 +293,9 @@ impl Plugin for HybridSynth {
 
                 match event {
                     NoteEvent::NoteOn { note, velocity, .. } => {
-                        let sample_length = sample.map(SampleData::len).unwrap_or(0);
+                        let sample_length = instrument
+                            .map(|instrument| instrument.sample_for_note(note).0.len())
+                            .unwrap_or(0);
                         self.start_voice(note, velocity, sample_length);
                     }
 
@@ -559,6 +561,7 @@ impl Plugin for HybridSynth {
 
             for voice in &mut self.voices {
                 if voice.active {
+                    let voice_sample = instrument.map(|instrument| instrument.sample_for_note(voice.note));
                     let sources = audio::next_voice_sample(
                         voice,
                         self.sample_rate,
@@ -592,7 +595,7 @@ impl Plugin for HybridSynth {
                         mod_rates,
                         mod_amounts,
                         mod_destinations,
-                        sample,
+                        voice_sample,
                         sampler_level,
                         sampler_phase_invert,
                         sampler_transpose,
