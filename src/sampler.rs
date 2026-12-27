@@ -290,7 +290,7 @@ impl SampleData {
 
         let mut hint = Hint::new();
         if let Some(extension) = path.extension().and_then(|ext| ext.to_str()) {
-            hint.with_extension(extension);
+            hint.with_extension(&extension.to_ascii_lowercase());
         }
 
         let mut format = symphonia::default::get_probe()
