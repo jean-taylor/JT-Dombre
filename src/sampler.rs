@@ -63,6 +63,9 @@ pub(crate) struct SampleData {
     pub(crate) right: Vec<f32>,
     pub(crate) sample_rate: f32,
     pub(crate) duration_seconds: f32,
+    /// One stereo-linked gain factor that brings the loudest decoded peak to 0 dBFS.
+    /// Exact silence keeps unity gain. The source file is never modified.
+    pub(crate) normalization_gain: f32,
     pub(crate) name: String,
 }
 
@@ -200,12 +203,14 @@ impl SampleData {
         }
 
         let duration_seconds = left.len() as f32 / rate as f32;
+        let normalization_gain = peak_normalization_gain(&left, &right)?;
 
         Ok(Self {
             left,
             right,
             sample_rate: rate as f32,
             duration_seconds,
+            normalization_gain,
             name,
         })
     }
@@ -220,5 +225,66 @@ impl SampleData {
 
     pub(crate) fn is_stereo(&self) -> bool {
         !self.right.is_empty()
+    }
+}
+
+
+/// Calculate one peak-normalization gain for the complete sample asset.
+/// Both stereo channels share the same gain, preserving their balance.
+/// The decoded buffers and original file remain untouched.
+fn peak_normalization_gain(left: &[f32], right: &[f32]) -> Result<f32, String> {
+    let mut peak = 0.0_f64;
+
+    for &value in left.iter().chain(right.iter()) {
+        if !value.is_finite() {
+            return Err("The sample contains invalid non-finite audio data.".to_string());
+        }
+        peak = peak.max((value as f64).abs());
+    }
+
+    // Digital silence has no meaningful peak to normalize, so leave it alone.
+    if peak == 0.0 {
+        return Ok(1.0);
+    }
+
+    // Use f64 for the reciprocal so even extremely quiet floating-point files
+    // cannot overflow during the gain calculation. Keep the stored gain finite.
+    Ok((1.0_f64 / peak).min(f32::MAX as f64) as f32)
+}
+
+#[cfg(test)]
+mod normalization_tests {
+    use super::peak_normalization_gain;
+
+    #[test]
+    fn normalizes_peak_to_full_scale() {
+        let gain = peak_normalization_gain(&[0.25, -0.5, 0.125], &[]).unwrap();
+        assert!((gain - 2.0).abs() < 0.000_001);
+    }
+
+    #[test]
+    fn stereo_channels_share_one_gain() {
+        let gain = peak_normalization_gain(&[0.25, -0.5], &[0.125, -0.25]).unwrap();
+        assert!((gain - 2.0).abs() < 0.000_001);
+        assert!((0.25 * gain - 0.5).abs() < 0.000_001);
+        assert!((-0.5 * gain + 1.0).abs() < 0.000_001);
+        assert!((0.125 * gain - 0.25).abs() < 0.000_001);
+    }
+
+    #[test]
+    fn attenuates_samples_that_already_exceed_full_scale() {
+        let gain = peak_normalization_gain(&[1.5, -0.75], &[]).unwrap();
+        assert!((gain - (1.0 / 1.5)).abs() < 0.000_001);
+    }
+
+    #[test]
+    fn digital_silence_keeps_unity_gain() {
+        assert_eq!(peak_normalization_gain(&[0.0, -0.0], &[0.0]).unwrap(), 1.0);
+    }
+
+    #[test]
+    fn rejects_non_finite_audio() {
+        assert!(peak_normalization_gain(&[0.25, f32::NAN], &[]).is_err());
+        assert!(peak_normalization_gain(&[f32::INFINITY], &[]).is_err());
     }
 }
