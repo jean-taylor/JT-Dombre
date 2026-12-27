@@ -146,6 +146,8 @@ pub(crate) struct Voice {
     pub(crate) active: bool,
     pub(crate) releasing: bool,
     pub(crate) note: u8,
+    // Sampler-specific interpreted MIDI key, captured when the note starts.
+    pub(crate) sampler_note: u8,
     pub(crate) pitch: f32,
     pitch_target: f32,
     pitch_step: f32,
@@ -191,6 +193,7 @@ impl Default for Voice {
             active: false,
             releasing: false,
             note: 0,
+            sampler_note: 0,
             pitch: 0.0,
             pitch_target: 0.0,
             pitch_step: 0.0,
@@ -223,6 +226,7 @@ impl Voice {
     pub(crate) fn start(
         &mut self,
         note: u8,
+        sampler_note: u8,
         velocity: f32,
         age: u64,
         sample_length: usize,
@@ -239,6 +243,7 @@ impl Voice {
         self.steal_fade_remaining = 0;
         self.steal_fade_total = 0;
         self.note = note;
+        self.sampler_note = sampler_note;
         self.pitch = note as f32;
         self.pitch_target = self.pitch;
         self.pitch_step = 0.0;
