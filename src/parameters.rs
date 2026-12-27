@@ -214,6 +214,8 @@ pub struct HybridSynthParams {
     pub sampler_loop_start: FloatParam,
     #[id = "sampler_loop_end"]
     pub sampler_loop_end: FloatParam,
+    #[id = "sampler_loop_ping_pong"]
+    pub sampler_loop_ping_pong: BoolParam,
 
     // Sampler's independent state-variable filter and filter envelope.
     #[id = "sampler_filter_enabled"]
@@ -711,6 +713,7 @@ impl Default for HybridSynthParams {
                 "Sampler Loop End", 100.0,
                 FloatRange::Linear { min: 0.0, max: 100.0 },
             ).with_unit(" %"),
+            sampler_loop_ping_pong: BoolParam::new("Sampler Ping Pong", false),
 
             sampler_filter_enabled: BoolParam::new("Sampler Filter On", false),
             sampler_filter_mode: EnumParam::new("Sampler Filter Type", FilterMode::LowPass),
