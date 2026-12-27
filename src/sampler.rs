@@ -332,6 +332,13 @@ fn midi_note_name(note: u8) -> String {
     format!("{}{}", NAMES[note as usize % 12], octave)
 }
 
+/// Apply the sampler's per-module transpose and octave controls to an incoming MIDI note.
+/// The result is a MIDI key used for zone selection, not a playback-rate offset.
+pub(crate) fn transpose_midi_note(note: u8, transpose_semitones: f32, octave: f32) -> u8 {
+    let shift = (transpose_semitones + octave * 12.0).round() as i32;
+    (note as i32 + shift).clamp(0, 127) as u8
+}
+
 fn build_note_map(roots: &[u8]) -> Result<[usize; 128], String> {
     if roots.is_empty() {
         return Err("The instrument contains no root notes.".to_string());
@@ -576,7 +583,7 @@ mod normalization_tests {
 
 #[cfg(test)]
 mod multisample_mapping_tests {
-    use super::{build_note_map, parse_note_name, parse_sample_filename};
+    use super::{build_note_map, parse_note_name, parse_sample_filename, transpose_midi_note};
 
     #[test]
     fn parses_natural_sharp_flat_and_negative_octave_notes() {
@@ -636,6 +643,19 @@ mod multisample_mapping_tests {
         let parsed = parse_sample_filename("6-Stg-Steel-Gtr-Alt");
         assert_eq!(parsed.instrument_name, "6-Stg-Steel-Gtr-Alt");
         assert_eq!(parsed.root_note, 60);
+    }
+
+    #[test]
+    fn sampler_transposition_changes_the_midi_key_before_zone_selection() {
+        assert_eq!(transpose_midi_note(60, 0.0, -1.0), 48);
+        assert_eq!(transpose_midi_note(60, 2.0, 0.0), 62);
+        assert_eq!(transpose_midi_note(60, -2.0, 1.0), 70);
+    }
+
+    #[test]
+    fn sampler_transposition_clamps_to_the_midi_range() {
+        assert_eq!(transpose_midi_note(2, 0.0, -4.0), 0);
+        assert_eq!(transpose_midi_note(126, 12.0, 4.0), 127);
     }
 
     #[test]
