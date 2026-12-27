@@ -39,6 +39,7 @@ struct EditorState {
     knob_start_pointer: [egui::Pos2; 128],
     knob_active: [bool; 128],
     skin_index: usize,
+    selected_sampler_zone: usize,
 }
 
 impl Default for EditorState {
@@ -53,6 +54,7 @@ impl Default for EditorState {
             knob_start_pointer: [egui::Pos2::ZERO; 128],
             knob_active: [false; 128],
             skin_index: 0,
+            selected_sampler_zone: 0,
         }
     }
 }
@@ -2469,6 +2471,13 @@ fn sampler_switch(ui: &mut egui::Ui, rect: egui::Rect, label: &str, enabled: boo
     response.clicked()
 }
 
+fn midi_note_label(note: u8) -> String {
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
+    format!("{}{}", NAMES[note as usize % 12], note as i32 / 12 - 1)
+}
+
 fn sampler_module(
     ui: &mut egui::Ui,
     bounds: egui::Rect,
@@ -2507,9 +2516,11 @@ fn sampler_module(
         egui::vec2((inner.width() - s(4.0)).max(0.0), s(18.0)),
     );
 
-    // Keep the existing file picker and remove action available until the
-    // dedicated Explorer view takes over those responsibilities.
-    let sample_loaded = sample.load().is_some();
+    // Keep one immutable instrument snapshot for this GUI frame. The audio
+    // thread owns its own block snapshot; the editor only reads sample data.
+    let instrument_guard = sample.load();
+    let instrument = instrument_guard.as_deref();
+    let sample_loaded = instrument.is_some();
     ui.allocate_ui_at_rect(header_rect, |header_ui| {
         header_ui.horizontal(|header_ui| {
             header_ui.label(
@@ -2749,12 +2760,9 @@ fn sampler_module(
         }
     }
 
-    // Fixed-size waveform placeholder. It now sits above the two control rows.
-    // A recessed, hardware-style screen. Its colors are explicit skin
-    // properties so each palette can give the display its own character.
+    // Recessed sampler screen: multisample keyboard zones above the selected
+    // source waveform. Selecting a zone changes only the display, never playback.
     let painter = ui.painter();
-    // Keep the bezel flush with the module: a cast shadow below/right
-    // made the display read as a raised panel instead of a recessed screen.
     painter.rect_filled(waveform_rect, s(3.0), skin.screen_bezel);
     painter.rect_stroke(
         waveform_rect,
@@ -2762,7 +2770,6 @@ fn sampler_module(
         egui::Stroke::new(s(1.0), skin.knob_edge),
         egui::StrokeKind::Inside,
     );
-
     let screen_rect = waveform_rect.shrink(s(4.0));
     painter.rect_filled(screen_rect, s(1.5), skin.screen);
     painter.rect_stroke(
@@ -2771,8 +2778,6 @@ fn sampler_module(
         egui::Stroke::new(s(0.8), skin.screen_ink),
         egui::StrokeKind::Inside,
     );
-    // Recessed-screen bevel: dark top/left inner edges, light bottom/right
-    // edges. This reverses the lighting cue that made the screen look raised.
     painter.line_segment(
         [screen_rect.left_top(), screen_rect.right_top()],
         egui::Stroke::new(s(1.0), skin.screen_ink),
@@ -2789,13 +2794,133 @@ fn sampler_module(
         [screen_rect.right_top(), screen_rect.right_bottom()],
         egui::Stroke::new(s(1.0), skin.screen_highlight),
     );
-    painter.text(
-        screen_rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "WAVEFORM DISPLAY",
-        egui::FontId::monospace(s(9.0)),
-        skin.screen_ink,
-    );
+
+    if let Some(instrument) = instrument {
+        let zone_count = instrument.sample_count();
+        if zone_count > 0 {
+            state.selected_sampler_zone = state.selected_sampler_zone.min(zone_count - 1);
+            let name_rect = egui::Rect::from_min_size(
+                screen_rect.min + egui::vec2(s(5.0), s(2.0)),
+                egui::vec2(screen_rect.width() - s(10.0), s(12.0)),
+            );
+            painter.text(
+                name_rect.left_center(),
+                egui::Align2::LEFT_CENTER,
+                format!("{}  ·  {} SAMPLES", instrument.name, zone_count),
+                egui::FontId::monospace(s(7.0)),
+                skin.screen_ink,
+            );
+
+            let zone_top = name_rect.bottom() + s(2.0);
+            let zone_height = s(13.0);
+            let zone_rect = egui::Rect::from_min_size(
+                egui::pos2(screen_rect.left() + s(5.0), zone_top),
+                egui::vec2(screen_rect.width() - s(10.0), zone_height),
+            );
+            for index in 0..zone_count {
+                if let (Some(zone), Some((low, high))) =
+                    (instrument.zone(index), instrument.zone_range(index))
+                {
+                    let left = zone_rect.left() + zone_rect.width() * low as f32 / 128.0;
+                    let right = zone_rect.left() + zone_rect.width() * (high as f32 + 1.0) / 128.0;
+                    let rect = egui::Rect::from_min_max(
+                        egui::pos2(left, zone_rect.top()),
+                        egui::pos2(right.max(left + s(1.0)), zone_rect.bottom()),
+                    );
+                    let selected = index == state.selected_sampler_zone;
+                    painter.rect_filled(
+                        rect,
+                        s(1.0),
+                        if selected { skin.screen_highlight } else { skin.screen_bezel },
+                    );
+                    painter.rect_stroke(
+                        rect,
+                        s(1.0),
+                        egui::Stroke::new(s(0.5), skin.screen_ink),
+                        egui::StrokeKind::Inside,
+                    );
+                    painter.text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        midi_note_label(zone.root_note),
+                        egui::FontId::monospace(s(6.0)),
+                        if selected { skin.screen } else { skin.screen_ink },
+                    );
+                    let response = ui.interact(
+                        rect,
+                        ui.make_persistent_id(("sampler-zone", index)),
+                        egui::Sense::click(),
+                    );
+                    if response.clicked() {
+                        state.selected_sampler_zone = index;
+                    }
+                }
+            }
+
+            if let Some(zone) = instrument.zone(state.selected_sampler_zone) {
+                let info_top = zone_rect.bottom() + s(2.0);
+                let info_rect = egui::Rect::from_min_size(
+                    egui::pos2(screen_rect.left() + s(5.0), info_top),
+                    egui::vec2(screen_rect.width() - s(10.0), s(10.0)),
+                );
+                painter.text(
+                    info_rect.left_center(),
+                    egui::Align2::LEFT_CENTER,
+                    format!("{}  ·  ROOT {}", zone.sample.name, midi_note_label(zone.root_note)),
+                    egui::FontId::monospace(s(6.5)),
+                    skin.screen_ink,
+                );
+
+                let wave_top = info_rect.bottom() + s(1.0);
+                let wave_rect = egui::Rect::from_min_max(
+                    egui::pos2(screen_rect.left() + s(5.0), wave_top),
+                    egui::pos2(screen_rect.right() - s(5.0), screen_rect.bottom() - s(5.0)),
+                );
+                painter.line_segment(
+                    [egui::pos2(wave_rect.left(), wave_rect.center().y),
+                     egui::pos2(wave_rect.right(), wave_rect.center().y)],
+                    egui::Stroke::new(s(0.4), skin.screen_ink),
+                );
+                let width = wave_rect.width().max(1.0) as usize;
+                let data = &zone.sample.left;
+                if !data.is_empty() && wave_rect.height() > 2.0 {
+                    let stride = (data.len() / width).max(1);
+                    for column in 0..width {
+                        let start = column.saturating_mul(stride).min(data.len());
+                        if start >= data.len() { break; }
+                        let end = (start + stride).min(data.len());
+                        let (mut minimum, mut maximum) = (1.0_f32, -1.0_f32);
+                        for value in &data[start..end] {
+                            minimum = minimum.min(*value);
+                            maximum = maximum.max(*value);
+                        }
+                        let x = wave_rect.left() + column as f32;
+                        let y1 = wave_rect.center().y - maximum * wave_rect.height() * 0.46;
+                        let y2 = wave_rect.center().y - minimum * wave_rect.height() * 0.46;
+                        painter.line_segment(
+                            [egui::pos2(x, y1), egui::pos2(x, y2)],
+                            egui::Stroke::new(s(0.8), skin.screen_ink),
+                        );
+                    }
+                }
+                painter.text(
+                    wave_rect.right_bottom(),
+                    egui::Align2::RIGHT_BOTTOM,
+                    format!("{:.2}s  ·  {:.1}kHz", zone.sample.duration_seconds, zone.sample.sample_rate / 1000.0),
+                    egui::FontId::monospace(s(5.5)),
+                    skin.screen_ink,
+                );
+            }
+        }
+    } else {
+        painter.text(
+            screen_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "NO SAMPLE LOADED",
+            egui::FontId::monospace(s(9.0)),
+            skin.screen_ink,
+        );
+    }
 
     // Lower bays keep the same height and proportions as the oscillator,
     // Global and compact effect modules.
