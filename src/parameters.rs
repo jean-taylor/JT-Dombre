@@ -207,6 +207,14 @@ pub struct HybridSynthParams {
     #[id = "sampler_octave"]
     pub sampler_octave: FloatParam,
 
+    // Shared normalized loop points for every sample in the loaded instrument.
+    #[id = "sampler_loop_enabled"]
+    pub sampler_loop_enabled: BoolParam,
+    #[id = "sampler_loop_start"]
+    pub sampler_loop_start: FloatParam,
+    #[id = "sampler_loop_end"]
+    pub sampler_loop_end: FloatParam,
+
     // Sampler's independent state-variable filter and filter envelope.
     #[id = "sampler_filter_enabled"]
     pub sampler_filter_enabled: BoolParam,
@@ -693,6 +701,16 @@ impl Default for HybridSynthParams {
             )
             .with_step_size(1.0)
             .with_unit(" oct"),
+
+            sampler_loop_enabled: BoolParam::new("Sampler Loop On", false),
+            sampler_loop_start: FloatParam::new(
+                "Sampler Loop Start", 0.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            ).with_unit(" %"),
+            sampler_loop_end: FloatParam::new(
+                "Sampler Loop End", 100.0,
+                FloatRange::Linear { min: 0.0, max: 100.0 },
+            ).with_unit(" %"),
 
             sampler_filter_enabled: BoolParam::new("Sampler Filter On", false),
             sampler_filter_mode: EnumParam::new("Sampler Filter Type", FilterMode::LowPass),
