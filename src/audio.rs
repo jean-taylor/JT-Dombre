@@ -116,15 +116,16 @@ fn advance_sampler_loop(
         }
     } else {
         let fade = fade_frames.min(span * 0.5);
+        let loop_period = (span - fade).max(1.0);
         if *reverse {
             let next = position - increment;
             if next < start {
-                end - fade + (next - start)
+                end - fade - (start - next).rem_euclid(loop_period)
             } else { next }
         } else {
             let next = position + increment;
             if next > end {
-                start + fade + (next - end)
+                start + fade + (next - end).rem_euclid(loop_period)
             } else { next }
         }
     }
