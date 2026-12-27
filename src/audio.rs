@@ -38,6 +38,49 @@ fn velocity_cutoff(base_hz: f32, velocity_position: f32, amount: f32) -> f32 {
     (base * 2.0_f32.powf(-octaves_down)).clamp(20.0, base)
 }
 
+
+/// Keep a voice inside its normalized loop region after it reaches the loop boundary.
+/// Forward playback wraps from end to start; reverse playback wraps from start to end.
+fn wrap_sampler_position(
+    position: f64,
+    sample_length: usize,
+    reverse: bool,
+    enabled: bool,
+    loop_start: f32,
+    loop_end: f32,
+) -> f64 {
+    if !enabled || sample_length < 2 {
+        return position;
+    }
+
+    let (start, end) = if loop_start <= loop_end {
+        (loop_start, loop_end)
+    } else {
+        (loop_end, loop_start)
+    };
+    let last_frame = (sample_length - 1) as f64;
+    let start_frame = start.clamp(0.0, 100.0) as f64 * 0.01 * last_frame;
+    let end_frame = end.clamp(0.0, 100.0) as f64 * 0.01 * last_frame;
+    let span = end_frame - start_frame;
+
+    // A loop shorter than one frame cannot be interpolated safely.
+    if span < 1.0 {
+        return position;
+    }
+
+    if reverse {
+        if position < start_frame {
+            end_frame - (start_frame - position).rem_euclid(span)
+        } else {
+            position
+        }
+    } else if position > end_frame {
+        start_frame + (position - end_frame).rem_euclid(span)
+    } else {
+        position
+    }
+}
+
 pub(crate) struct VoiceSources {
     pub(crate) oscillators: [(f32, f32); OSCILLATOR_COUNT],
     pub(crate) sampler: (f32, f32),
@@ -78,6 +121,9 @@ pub(crate) fn next_voice_sample(
     mod_destinations: [ModDestination; OSCILLATOR_COUNT],
     sample: Option<(&SampleData, u8)>,
     sampler_level: f32,
+    sampler_loop_enabled: bool,
+    sampler_loop_start: f32,
+    sampler_loop_end: f32,
     sampler_phase_invert: bool,
     sampler_filter_enabled: bool,
     sampler_filter_mode: FilterMode,
@@ -285,6 +331,17 @@ pub(crate) fn next_voice_sample(
     if let Some((sample, sample_root_note)) = sample {
         let sample_length = sample.len();
 
+        if sample_length > 0 {
+            voice.sample_position = wrap_sampler_position(
+                voice.sample_position,
+                sample_length,
+                voice.sample_reverse,
+                sampler_loop_enabled,
+                sampler_loop_start,
+                sampler_loop_end,
+            );
+        }
+
         if sample_length > 0
             && voice.sample_position >= 0.0
             && voice.sample_position < sample_length as f64
@@ -446,5 +503,39 @@ mod filter_envelope_mapping_tests {
     fn velocity_cutoff_never_exceeds_configured_cutoff() {
         assert!(super::velocity_cutoff(500.0, 1.0, 1.0) <= 500.0);
         assert!(super::velocity_cutoff(500.0, -1.0, -1.0) <= 500.0);
+    }
+}
+
+#[cfg(test)]
+mod sampler_loop_tests {
+    use super::wrap_sampler_position;
+
+    #[test]
+    fn forward_playback_wraps_from_loop_end_to_start() {
+        let position = wrap_sampler_position(81.0, 101, false, true, 20.0, 80.0);
+        assert!((position - 21.0).abs() < 1.0e-9);
+    }
+
+    #[test]
+    fn reverse_playback_wraps_from_loop_start_to_end() {
+        let position = wrap_sampler_position(19.0, 101, true, true, 20.0, 80.0);
+        assert!((position - 79.0).abs() < 1.0e-9);
+    }
+
+    #[test]
+    fn reversed_marker_order_is_normalized() {
+        let position = wrap_sampler_position(81.0, 101, false, true, 80.0, 20.0);
+        assert!((position - 21.0).abs() < 1.0e-9);
+    }
+
+    #[test]
+    fn disabled_loop_does_not_change_position() {
+        assert_eq!(wrap_sampler_position(105.0, 101, false, false, 20.0, 80.0), 105.0);
+    }
+
+    #[test]
+    fn loop_spanning_the_full_sample_wraps_at_the_end() {
+        let position = wrap_sampler_position(101.0, 101, false, true, 0.0, 100.0);
+        assert!((position - 1.0).abs() < 1.0e-9);
     }
 }
