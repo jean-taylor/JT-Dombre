@@ -39,46 +39,113 @@ fn velocity_cutoff(base_hz: f32, velocity_position: f32, amount: f32) -> f32 {
 }
 
 
-/// Keep a voice inside its normalized loop region after it reaches the loop boundary.
-/// Forward playback wraps from end to start; reverse playback wraps from start to end.
-fn wrap_sampler_position(
+/// Convert the shared normalized loop points into source-frame positions.
+fn sampler_loop_bounds(sample_length: usize, loop_start: f32, loop_end: f32) -> (f64, f64) {
+    let (start, end) = if loop_start <= loop_end { (loop_start, loop_end) } else { (loop_end, loop_start) };
+    let last = sample_length.saturating_sub(1) as f64;
+    (start.clamp(0.0, 100.0) as f64 * 0.01 * last,
+     end.clamp(0.0, 100.0) as f64 * 0.01 * last)
+}
+
+/// Returns an alternate read head and linear blend amount for a wrap crossfade.
+/// The 5 ms fade is calculated in source frames by the caller.
+fn sampler_loop_crossfade(
     position: f64,
-    sample_length: usize,
     reverse: bool,
+    start: f64,
+    end: f64,
+    fade_frames: f64,
+) -> Option<(f64, f32)> {
+    let fade = fade_frames.min((end - start) * 0.5);
+    if fade < 1.0 { return None; }
+    if !reverse && position >= end - fade && position <= end {
+        let progress = ((position - (end - fade)) / fade).clamp(0.0, 1.0);
+        let alternate = start + (position - (end - fade));
+        Some((alternate, progress as f32))
+    } else if reverse && position <= start + fade && position >= start {
+        let progress = (((start + fade) - position) / fade).clamp(0.0, 1.0);
+        let alternate = end - ((start + fade) - position);
+        Some((alternate, progress as f32))
+    } else {
+        None
+    }
+}
+
+/// Advance one voice through the loop. Forward mode wraps with a fade-length
+/// offset so the alternate crossfade head continues seamlessly after the seam.
+/// Ping-pong mode reflects the travel phase at each boundary without a jump.
+fn advance_sampler_loop(
+    position: f64,
+    increment: f64,
+    reverse: &mut bool,
+    sample_length: usize,
     enabled: bool,
     loop_start: f32,
     loop_end: f32,
+    ping_pong: bool,
+    fade_frames: f64,
 ) -> f64 {
-    if !enabled || sample_length < 2 {
-        return position;
-    }
+    if sample_length < 2 { return position + if *reverse { -increment } else { increment }; }
+    if !enabled { return position + if *reverse { -increment } else { increment }; }
+    let (start, end) = sampler_loop_bounds(sample_length, loop_start, loop_end);
+    let span = end - start;
+    if span < 1.0 { return position + if *reverse { -increment } else { increment }; }
 
-    let (start, end) = if loop_start <= loop_end {
-        (loop_start, loop_end)
-    } else {
-        (loop_end, loop_start)
-    };
-    let last_frame = (sample_length - 1) as f64;
-    let start_frame = start.clamp(0.0, 100.0) as f64 * 0.01 * last_frame;
-    let end_frame = end.clamp(0.0, 100.0) as f64 * 0.01 * last_frame;
-    let span = end_frame - start_frame;
-
-    // A loop shorter than one frame cannot be interpolated safely.
-    if span < 1.0 {
-        return position;
-    }
-
-    if reverse {
-        if position < start_frame {
-            end_frame - (start_frame - position).rem_euclid(span)
+    if ping_pong {
+        // Before reaching the loop region, allow the sample's intro/tail to play.
+        if !*reverse && position < start {
+            let next = position + increment;
+            if next < start { return next; }
+            let phase = (next - start).max(0.0);
+            let period = 2.0 * span;
+            let phase = phase.rem_euclid(period);
+            if phase <= span { *reverse = false; start + phase }
+            else { *reverse = true; end - (phase - span) }
+        } else if *reverse && position > end {
+            let next = position - increment;
+            if next > end { return next; }
+            let phase = (span + (end - next).max(0.0)).rem_euclid(2.0 * span);
+            if phase <= span { *reverse = false; start + phase }
+            else { *reverse = true; end - (phase - span) }
         } else {
-            position
+            let distance = (position - start).clamp(0.0, span);
+            let phase = if *reverse { 2.0 * span - distance } else { distance };
+            let phase = (phase + increment).rem_euclid(2.0 * span);
+            if phase <= span { *reverse = false; start + phase }
+            else { *reverse = true; end - (phase - span) }
         }
-    } else if position > end_frame {
-        start_frame + (position - end_frame).rem_euclid(span)
     } else {
-        position
+        let fade = fade_frames.min(span * 0.5);
+        if *reverse {
+            let next = position - increment;
+            if next < start {
+                end - fade + (next - start)
+            } else { next }
+        } else {
+            let next = position + increment;
+            if next > end {
+                start + fade + (next - end)
+            } else { next }
+        }
     }
+}
+
+/// Read one mono/stereo sample with the same linked normalization gain.
+fn read_sampler_frame(sample: &SampleData, position: f64) -> (f32, f32) {
+    let index = position.floor().max(0.0) as usize;
+    let fraction = (position - index as f64) as f32;
+    let index = index.min(sample.len().saturating_sub(1));
+    let next_index = (index + 1).min(sample.len().saturating_sub(1));
+    let gain = sample.normalization_gain;
+    let left_a = sample.left[index] * gain;
+    let left_b = sample.left[next_index] * gain;
+    let left = left_a + (left_b - left_a) * fraction;
+    let right = if sample.is_stereo() {
+        let right_a = sample.right[index] * gain;
+        let right_b = sample.right[next_index] * gain;
+        right_a + (right_b - right_a) * fraction
+    } else { left };
+    (left, right)
 }
 
 pub(crate) struct VoiceSources {
@@ -124,6 +191,7 @@ pub(crate) fn next_voice_sample(
     sampler_loop_enabled: bool,
     sampler_loop_start: f32,
     sampler_loop_end: f32,
+    sampler_loop_ping_pong: bool,
     sampler_phase_invert: bool,
     sampler_filter_enabled: bool,
     sampler_filter_mode: FilterMode,
@@ -331,56 +399,37 @@ pub(crate) fn next_voice_sample(
     if let Some((sample, sample_root_note)) = sample {
         let sample_length = sample.len();
 
-        if sample_length > 0 {
-            voice.sample_position = wrap_sampler_position(
-                voice.sample_position,
-                sample_length,
-                voice.sample_reverse,
-                sampler_loop_enabled,
-                sampler_loop_start,
-                sampler_loop_end,
-            );
-        }
+        let (loop_start_frame, loop_end_frame) = sampler_loop_bounds(
+            sample_length, sampler_loop_start, sampler_loop_end,
+        );
+        let playback_increment = if sample_length > 0 {
+            let semitones = voice.sampler_note as f64 - sample_root_note as f64;
+            (sample.sample_rate as f64 / sample_rate.max(1.0) as f64)
+                * 2.0_f64.powf(semitones / 12.0)
+        } else { 1.0 };
+        let fade_frames = (playback_increment * sample_rate.max(1.0) as f64 * 0.005)
+            .min((loop_end_frame - loop_start_frame).max(0.0) * 0.5);
 
         if sample_length > 0
             && voice.sample_position >= 0.0
             && voice.sample_position < sample_length as f64
         {
-            // The sampler note has already been transposed before zone selection.
-            // Only the distance from that selected sample's root changes playback pitch.
-            let total_semitones = voice.sampler_note as f64 - sample_root_note as f64;
-
-            let semitone_ratio =
-                2.0_f64.powf(total_semitones / 12.0);
-
-            // Convert the WAV sample rate to the host sample rate,
-            // then apply the MIDI pitch ratio.
-            let playback_increment =
-                (sample.sample_rate as f64 / sample_rate.max(1.0) as f64)
-                    * semitone_ratio;
-
             // A muted sampler still advances its playback cursor so that
             // restoring its level does not restart the note at an old position.
             if sampler_level > 0.0 {
                 let position = voice.sample_position;
-                let index = position.floor() as usize;
-                let fraction = (position - index as f64) as f32;
-                let next_index = (index + 1).min(sample_length - 1);
-
-                // Linear interpolation works in either playback direction.
-                let normalization_gain = sample.normalization_gain;
-                let left_a = sample.left[index] * normalization_gain;
-                let left_b = sample.left[next_index] * normalization_gain;
-                let mut sample_left = left_a + (left_b - left_a) * fraction;
-
-                let mut sample_right = if sample.is_stereo() {
-                    let right_a = sample.right[index] * normalization_gain;
-                    let right_b = sample.right[next_index] * normalization_gain;
-                    right_a + (right_b - right_a) * fraction
-                } else {
-                    // Mono audio is duplicated after applying the same normalization gain.
-                    sample_left
-                };
+                let (mut sample_left, mut sample_right) = read_sampler_frame(sample, position);
+                // Crossfade only the sampler's loop seam. This is a linked stereo
+                // blend and does not touch the synth voice envelopes or other sources.
+                if sampler_loop_enabled && !sampler_loop_ping_pong {
+                    if let Some((alternate_position, blend)) = sampler_loop_crossfade(
+                        position, voice.sample_reverse, loop_start_frame, loop_end_frame, fade_frames,
+                    ) {
+                        let (alternate_left, alternate_right) = read_sampler_frame(sample, alternate_position);
+                        sample_left += (alternate_left - sample_left) * blend;
+                        sample_right += (alternate_right - sample_right) * blend;
+                    }
+                }
 
                 // The sampler filter is independent of the four oscillator filters.
                 // Its envelope can modulate either cutoff or wet/dry amount.
@@ -436,12 +485,19 @@ pub(crate) fn next_voice_sample(
                 voice.sampler_filter_states[1].reset();
             }
 
-            // Each voice advances independently through the WAV.
-            if voice.sample_reverse {
-                voice.sample_position -= playback_increment;
-            } else {
-                voice.sample_position += playback_increment;
-            }
+            // Each voice advances independently through the WAV and keeps its
+            // own ping-pong direction when that mode is selected.
+            voice.sample_position = advance_sampler_loop(
+                voice.sample_position,
+                playback_increment,
+                &mut voice.sample_reverse,
+                sample_length,
+                sampler_loop_enabled,
+                sampler_loop_start,
+                sampler_loop_end,
+                sampler_loop_ping_pong,
+                fade_frames,
+            );
         }
     }
 
