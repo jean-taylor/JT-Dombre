@@ -8,7 +8,7 @@ use crate::filter::{FilterMode, FILTER_MODE_COUNT};
 use crate::oscillator::{Waveform, WAVEFORM_COUNT};
 use crate::modulator::ModDestination;
 use crate::parameters::{HybridSynthParams, MaxPolyphony};
-use crate::sampler::{SampleData, SamplerTask};
+use crate::sampler::{SampleInstrument, SamplerTask};
 use crate::ui_layout::{
     ControlSlot, GridCell, LowerBay, ModuleBlueprint, ModuleGeometry,
     MODULE_GRID_HEIGHT, MODULE_HEADER_HEIGHT, MODULE_HEIGHT, MODULE_WIDTH,
@@ -60,7 +60,7 @@ impl Default for EditorState {
 pub fn create_editor(
     params: Arc<HybridSynthParams>,
     async_executor: AsyncExecutor<crate::HybridSynth>,
-    sample: Arc<ArcSwapOption<SampleData>>,
+    sample: Arc<ArcSwapOption<SampleInstrument>>,
 ) -> Option<Box<dyn Editor>> {
     let skins = crate::ui_theme::load_external_skins();
 
@@ -2476,7 +2476,7 @@ fn sampler_module(
     setter: &ParamSetter,
     state: &mut EditorState,
     async_executor: &AsyncExecutor<crate::HybridSynth>,
-    sample: &Arc<ArcSwapOption<crate::sampler::SampleData>>,
+    sample: &Arc<ArcSwapOption<crate::sampler::SampleInstrument>>,
     skin: &crate::ui_theme::SkinPalette,
 ) {
     // The sampler now has the same outer footprint as an oscillator module.
