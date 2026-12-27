@@ -40,6 +40,7 @@ struct EditorState {
     knob_active: [bool; 128],
     skin_index: usize,
     selected_sampler_zone: usize,
+    pending_sampler_loop_start: Option<f32>,
 }
 
 impl Default for EditorState {
@@ -55,6 +56,7 @@ impl Default for EditorState {
             knob_active: [false; 128],
             skin_index: 0,
             selected_sampler_zone: 0,
+            pending_sampler_loop_start: None,
         }
     }
 }
@@ -2903,6 +2905,32 @@ fn sampler_module(
                         );
                     }
                 }
+                // Shared loop markers are normalized to each sample's own length.
+                let loop_enabled = params.sampler_loop_enabled.value();
+                let loop_start = params.sampler_loop_start.value().clamp(0.0, 100.0);
+                let loop_end = params.sampler_loop_end.value().clamp(0.0, 100.0);
+                if loop_enabled {
+                    let start_x = wave_rect.left() + wave_rect.width() * loop_start * 0.01;
+                    let end_x = wave_rect.left() + wave_rect.width() * loop_end * 0.01;
+                    let region = egui::Rect::from_min_max(
+                        egui::pos2(start_x.min(end_x), wave_rect.top()),
+                        egui::pos2(start_x.max(end_x), wave_rect.bottom()),
+                    );
+                    painter.rect_filled(region, 0.0, skin.screen_highlight.linear_multiply(0.12));
+                    for x in [start_x, end_x] {
+                        painter.line_segment(
+                            [egui::pos2(x, wave_rect.top()), egui::pos2(x, wave_rect.bottom())],
+                            egui::Stroke::new(s(1.1), skin.screen_highlight),
+                        );
+                    }
+                } else if let Some(pending_start) = state.pending_sampler_loop_start {
+                    let x = wave_rect.left() + wave_rect.width() * pending_start * 0.01;
+                    painter.line_segment(
+                        [egui::pos2(x, wave_rect.top()), egui::pos2(x, wave_rect.bottom())],
+                        egui::Stroke::new(s(1.2), skin.screen_highlight),
+                    );
+                }
+
                 // Draw a cursor for each active MIDI note mapped to this zone.
                 let selected_root = zone.root_note;
                 for note in 0..=127u8 {
@@ -2917,6 +2945,20 @@ fn sampler_module(
                         );
                     }
                 }
+                let loop_status = if loop_enabled {
+                    "LOOP ON · CLICK TO RESET"
+                } else if state.pending_sampler_loop_start.is_some() {
+                    "CLICK TO SET LOOP END"
+                } else {
+                    "CLICK TO SET LOOP START"
+                };
+                painter.text(
+                    wave_rect.left_bottom(),
+                    egui::Align2::LEFT_BOTTOM,
+                    loop_status,
+                    egui::FontId::monospace(s(5.0)),
+                    skin.screen_ink,
+                );
                 painter.text(
                     wave_rect.right_bottom(),
                     egui::Align2::RIGHT_BOTTOM,
@@ -2924,6 +2966,58 @@ fn sampler_module(
                     egui::FontId::monospace(s(5.5)),
                     skin.screen_ink,
                 );
+
+                let loop_click = ui.interact(
+                    wave_rect,
+                    ui.make_persistent_id("sampler-loop-waveform"),
+                    egui::Sense::click(),
+                );
+                if loop_click.clicked() {
+                    if let Some(pointer) = loop_click.interact_pointer_pos() {
+                        let position = ((pointer.x - wave_rect.left()) / wave_rect.width().max(1.0))
+                            .clamp(0.0, 1.0) * 100.0;
+
+                        if params.sampler_loop_enabled.value() {
+                            // Third click clears the loop and restores full-sample defaults.
+                            state.pending_sampler_loop_start = None;
+                            setter.begin_set_parameter(&params.sampler_loop_enabled);
+                            setter.set_parameter(&params.sampler_loop_enabled, false);
+                            setter.end_set_parameter(&params.sampler_loop_enabled);
+                            setter.begin_set_parameter(&params.sampler_loop_start);
+                            setter.set_parameter(&params.sampler_loop_start, 0.0);
+                            setter.end_set_parameter(&params.sampler_loop_start);
+                            setter.begin_set_parameter(&params.sampler_loop_end);
+                            setter.set_parameter(&params.sampler_loop_end, 100.0);
+                            setter.end_set_parameter(&params.sampler_loop_end);
+                        } else if let Some(first_click) = state.pending_sampler_loop_start.take() {
+                            // Second click completes the loop. Sort the two positions so
+                            // start is always before end, regardless of click order.
+                            let mut start = first_click.min(position);
+                            let mut end = first_click.max(position);
+                            const MIN_LOOP_GAP_PERCENT: f32 = 0.01;
+                            if end - start < MIN_LOOP_GAP_PERCENT {
+                                if start + MIN_LOOP_GAP_PERCENT <= 100.0 {
+                                    end = start + MIN_LOOP_GAP_PERCENT;
+                                } else {
+                                    start = (end - MIN_LOOP_GAP_PERCENT).max(0.0);
+                                }
+                            }
+                            setter.begin_set_parameter(&params.sampler_loop_start);
+                            setter.set_parameter(&params.sampler_loop_start, start);
+                            setter.end_set_parameter(&params.sampler_loop_start);
+                            setter.begin_set_parameter(&params.sampler_loop_end);
+                            setter.set_parameter(&params.sampler_loop_end, end);
+                            setter.end_set_parameter(&params.sampler_loop_end);
+                            setter.begin_set_parameter(&params.sampler_loop_enabled);
+                            setter.set_parameter(&params.sampler_loop_enabled, true);
+                            setter.end_set_parameter(&params.sampler_loop_enabled);
+                        } else {
+                            // First click stores the pending start marker only.
+                            state.pending_sampler_loop_start = Some(position);
+                        }
+                    }
+                }
+                loop_click.on_hover_text("Click: set loop start, click again: set loop end, click a third time: reset.");
             }
         }
     } else {
