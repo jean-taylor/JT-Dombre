@@ -316,16 +316,17 @@ pub(crate) fn next_voice_sample(
                 let next_index = (index + 1).min(sample_length - 1);
 
                 // Linear interpolation works in either playback direction.
-                let left_a = sample.left[index];
-                let left_b = sample.left[next_index];
+                let normalization_gain = sample.normalization_gain;
+                let left_a = sample.left[index] * normalization_gain;
+                let left_b = sample.left[next_index] * normalization_gain;
                 let mut sample_left = left_a + (left_b - left_a) * fraction;
 
                 let mut sample_right = if sample.is_stereo() {
-                    let right_a = sample.right[index];
-                    let right_b = sample.right[next_index];
+                    let right_a = sample.right[index] * normalization_gain;
+                    let right_b = sample.right[next_index] * normalization_gain;
                     right_a + (right_b - right_a) * fraction
                 } else {
-                    // Mono WAV: duplicate the signal to both channels.
+                    // Mono audio is duplicated after applying the same normalization gain.
                     sample_left
                 };
 
