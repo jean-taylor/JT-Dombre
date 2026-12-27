@@ -188,17 +188,30 @@ struct ParsedSampleName {
     root_note: u8,
 }
 
-/// Parse a final underscore-delimited note suffix (for example Piano_C#3).
-/// Names without a valid suffix remain one-shot samples rooted at C4/MIDI 60.
+/// Parse a final note suffix preceded by a hyphen, underscore, or space
+/// (for example 6-Stg-Steel-Gtr-A1, Piano_C#3, or Grand Piano Bb3).
+/// Separators inside the instrument name are preserved. Names without a valid
+/// suffix remain one-shot samples rooted at C4/MIDI 60.
 fn parse_sample_filename(stem: &str) -> ParsedSampleName {
-    if let Some((instrument, suffix)) = stem.rsplit_once('_') {
-        if !instrument.is_empty() {
-            if let Some(root_note) = parse_note_name(suffix) {
-                return ParsedSampleName {
-                    instrument_name: instrument.to_string(),
-                    root_note,
-                };
-            }
+    // Search from right to left. Trying earlier separators as well matters for
+    // negative-octave names such as Piano-C-1: the final hyphen is part of C-1,
+    // while the preceding hyphen separates the instrument name.
+    for (index, character) in stem.char_indices().rev() {
+        if character != '-' && character != '_' && character != ' ' {
+            continue;
+        }
+
+        let instrument = &stem[..index];
+        let suffix = &stem[index + character.len_utf8()..];
+        if instrument.is_empty() {
+            continue;
+        }
+
+        if let Some(root_note) = parse_note_name(suffix) {
+            return ParsedSampleName {
+                instrument_name: instrument.to_string(),
+                root_note,
+            };
         }
     }
 
@@ -527,6 +540,40 @@ mod multisample_mapping_tests {
         let parsed = parse_sample_filename("GrandPiano_c#3");
         assert_eq!(parsed.instrument_name, "GrandPiano");
         assert_eq!(parsed.root_note, 49);
+    }
+
+    #[test]
+    fn accepts_hyphen_underscore_and_space_suffix_separators() {
+        for filename in [
+            "6-Stg-Steel-Gtr-A1",
+            "6-Stg-Steel-Gtr_A1",
+            "6-Stg-Steel-Gtr A1",
+        ] {
+            let parsed = parse_sample_filename(filename);
+            assert_eq!(parsed.instrument_name, "6-Stg-Steel-Gtr");
+            assert_eq!(parsed.root_note, 33);
+        }
+    }
+
+    #[test]
+    fn preserves_hyphens_inside_instrument_name() {
+        let parsed = parse_sample_filename("6-Stg-Steel-Gtr-A3");
+        assert_eq!(parsed.instrument_name, "6-Stg-Steel-Gtr");
+        assert_eq!(parsed.root_note, 57);
+    }
+
+    #[test]
+    fn supports_negative_octave_with_hyphen_separator() {
+        let parsed = parse_sample_filename("Piano-C-1");
+        assert_eq!(parsed.instrument_name, "Piano");
+        assert_eq!(parsed.root_note, 0);
+    }
+
+    #[test]
+    fn invalid_suffix_keeps_entire_stem_as_one_shot_name() {
+        let parsed = parse_sample_filename("6-Stg-Steel-Gtr-Alt");
+        assert_eq!(parsed.instrument_name, "6-Stg-Steel-Gtr-Alt");
+        assert_eq!(parsed.root_note, 60);
     }
 
     #[test]
