@@ -554,6 +554,9 @@ impl Plugin for HybridSynth {
             // Advance sampler level smoothing once per output sample,
             // not once per active voice.
             let sampler_level = self.params.sampler_level.smoothed.next();
+            let sampler_loop_enabled = self.params.sampler_loop_enabled.value();
+            let sampler_loop_start = self.params.sampler_loop_start.value();
+            let sampler_loop_end = self.params.sampler_loop_end.value();
             let sampler_phase_invert = self.params.sampler_phase_invert.value();
             let sampler_filter_enabled = self.params.sampler_filter_enabled.value();
             let sampler_filter_mode = self.params.sampler_filter_mode.value();
@@ -617,6 +620,9 @@ impl Plugin for HybridSynth {
                         mod_destinations,
                         voice_sample,
                         sampler_level,
+                        sampler_loop_enabled,
+                        sampler_loop_start,
+                        sampler_loop_end,
                         sampler_phase_invert,
                         sampler_filter_enabled,
                         sampler_filter_mode,
