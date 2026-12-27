@@ -2545,7 +2545,7 @@ fn sampler_module(
 
                         std::thread::spawn(move || {
                             if let Some(path) = rfd::FileDialog::new()
-                                .add_filter("Supported audio", &["wav", "mp3", "ogg", "m4a"])
+                                .add_filter("Supported audio", &["wav", "mp3", "ogg", "flac"])
                                 .pick_file()
                             {
                                 match SamplerTask::load_sample(&path) {
