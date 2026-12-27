@@ -2760,6 +2760,22 @@ fn sampler_module(
                         "WET / DRY", 0.0, 100.0, 100.0, " %", "0  50  100", 1.0);
                 });
             }
+            4 => {
+                if sampler_switch_value(
+                    ui,
+                    rect.shrink(s(1.0)),
+                    "LOOP MODE",
+                    if params.sampler_loop_ping_pong.value() { "PING-PONG" } else { "FORWARD" },
+                    params.sampler_loop_ping_pong.value(),
+                    false,
+                    "sampler-loop-mode",
+                ) {
+                    let enabled = !params.sampler_loop_ping_pong.value();
+                    setter.begin_set_parameter(&params.sampler_loop_ping_pong);
+                    setter.set_parameter(&params.sampler_loop_ping_pong, enabled);
+                    setter.end_set_parameter(&params.sampler_loop_ping_pong);
+                }
+            }
             _ => {}
         }
     }
