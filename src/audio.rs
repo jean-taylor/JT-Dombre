@@ -79,8 +79,6 @@ pub(crate) fn next_voice_sample(
     sample: Option<(&SampleData, u8)>,
     sampler_level: f32,
     sampler_phase_invert: bool,
-    sampler_transpose: f32,
-    sampler_octave: f32,
     sampler_filter_enabled: bool,
     sampler_filter_mode: FilterMode,
     sampler_filter_coefficients: SvfCoefficients,
@@ -291,12 +289,9 @@ pub(crate) fn next_voice_sample(
             && voice.sample_position >= 0.0
             && voice.sample_position < sample_length as f64
         {
-            // C4 (MIDI note 60) remains the fixed reference pitch.
-            // Transpose shifts by semitones; octave shifts by 12 semitones.
-            let total_semitones =
-                voice.note as f64 - sample_root_note as f64
-                + sampler_transpose as f64
-                + sampler_octave as f64 * 12.0;
+            // The sampler note has already been transposed before zone selection.
+            // Only the distance from that selected sample's root changes playback pitch.
+            let total_semitones = voice.sampler_note as f64 - sample_root_note as f64;
 
             let semitone_ratio =
                 2.0_f64.powf(total_semitones / 12.0);
