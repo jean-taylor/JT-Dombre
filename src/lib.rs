@@ -22,7 +22,7 @@ use eq::FourBandEq;
 use fx::Effects;
 use filter::SvfCoefficients;
 use parameters::HybridSynthParams;
-use sampler::{SampleInstrument, SamplerMonitor, SamplerTask};
+use sampler::{transpose_midi_note, SampleInstrument, SamplerMonitor, SamplerTask};
 use voice::Voice;
 
 const MAX_VOICES: usize = 64;
@@ -71,6 +71,7 @@ impl HybridSynth {
     fn start_voice(
         &mut self,
         note: u8,
+        sampler_note: u8,
         velocity: f32,
         sample_length: usize,
     ) {
@@ -140,6 +141,7 @@ impl HybridSynth {
 
         self.voices[slot].start(
             note,
+            sampler_note,
             velocity,
             self.next_age,
             sample_length,
@@ -297,10 +299,18 @@ impl Plugin for HybridSynth {
 
                 match event {
                     NoteEvent::NoteOn { note, velocity, .. } => {
+                        // Sampler transpose/octave alter the interpreted MIDI key
+                        // before multisample zone selection. The original MIDI key
+                        // remains on the voice for Note Off and oscillator behaviour.
+                        let sampler_note = transpose_midi_note(
+                            note,
+                            self.params.sampler_transpose.value(),
+                            self.params.sampler_octave.value(),
+                        );
                         let sample_length = instrument
-                            .map(|instrument| instrument.sample_for_note(note).0.len())
+                            .map(|instrument| instrument.sample_for_note(sampler_note).0.len())
                             .unwrap_or(0);
-                        self.start_voice(note, velocity, sample_length);
+                        self.start_voice(note, sampler_note, velocity, sample_length);
                     }
 
                     NoteEvent::NoteOff { note, .. } => {
@@ -545,8 +555,6 @@ impl Plugin for HybridSynth {
             // not once per active voice.
             let sampler_level = self.params.sampler_level.smoothed.next();
             let sampler_phase_invert = self.params.sampler_phase_invert.value();
-            let sampler_transpose = self.params.sampler_transpose.value();
-            let sampler_octave = self.params.sampler_octave.value();
             let sampler_filter_enabled = self.params.sampler_filter_enabled.value();
             let sampler_filter_mode = self.params.sampler_filter_mode.value();
             let sampler_filter_cutoff = self.params.sampler_filter_cutoff.smoothed.next();
@@ -565,13 +573,13 @@ impl Plugin for HybridSynth {
 
             for voice in &mut self.voices {
                 if voice.active {
-                    let voice_sample = instrument.map(|instrument| instrument.sample_for_note(voice.note));
+                    let voice_sample = instrument.map(|instrument| instrument.sample_for_note(voice.sampler_note));
                     if let Some((sample_data, _)) = voice_sample {
                         if sample_data.len() > 0 && voice.sample_position >= 0.0
                             && voice.sample_position < sample_data.len() as f64
                         {
                             let normalized = (voice.sample_position / sample_data.len().saturating_sub(1).max(1) as f64) as f32;
-                            self.sampler_monitor.publish_voice(voice.note, normalized);
+                            self.sampler_monitor.publish_voice(voice.sampler_note, normalized);
                         }
                     }
                     let sources = audio::next_voice_sample(
@@ -610,8 +618,6 @@ impl Plugin for HybridSynth {
                         voice_sample,
                         sampler_level,
                         sampler_phase_invert,
-                        sampler_transpose,
-                        sampler_octave,
                         sampler_filter_enabled,
                         sampler_filter_mode,
                         sampler_filter_coefficients,
