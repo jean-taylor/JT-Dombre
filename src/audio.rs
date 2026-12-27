@@ -76,7 +76,7 @@ pub(crate) fn next_voice_sample(
     mod_rates: [f32; OSCILLATOR_COUNT],
     mod_amounts: [f32; OSCILLATOR_COUNT],
     mod_destinations: [ModDestination; OSCILLATOR_COUNT],
-    sample: Option<&SampleData>,
+    sample: Option<(&SampleData, u8)>,
     sampler_level: f32,
     sampler_phase_invert: bool,
     sampler_transpose: f32,
@@ -284,7 +284,7 @@ pub(crate) fn next_voice_sample(
     // WAV SAMPLER
     // --------------------------------------------------
 
-    if let Some(sample) = sample {
+    if let Some((sample, sample_root_note)) = sample {
         let sample_length = sample.len();
 
         if sample_length > 0
@@ -294,7 +294,7 @@ pub(crate) fn next_voice_sample(
             // C4 (MIDI note 60) remains the fixed reference pitch.
             // Transpose shifts by semitones; octave shifts by 12 semitones.
             let total_semitones =
-                voice.note as f64 - 60.0
+                voice.note as f64 - sample_root_note as f64
                 + sampler_transpose as f64
                 + sampler_octave as f64 * 12.0;
 
