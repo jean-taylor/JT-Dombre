@@ -13,8 +13,8 @@ nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-featur
 nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
 arc-swap = "1.7"
 
-# Multi-format sample decoding (WAV, MP3, OGG/Vorbis, AAC in M4A)
-symphonia = { version = "0.6.1", default-features = false, features = ["wav", "pcm", "ogg", "vorbis", "mp3", "isomp4", "aac"] }
+# Multi-format sample decoding (WAV, MP3, OGG/Vorbis, FLAC)
+symphonia = { version = "0.6.1", default-features = false, features = ["wav", "pcm", "ogg", "vorbis", "mp3", "flac"] }
 
 # Native file picker
 rfd = "0.15.4"
