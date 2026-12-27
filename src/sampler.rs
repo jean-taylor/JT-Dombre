@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
 use symphonia::core::codecs::audio::AudioDecoderOptions;
@@ -7,6 +8,46 @@ use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::{probe::Hint, FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
+
+
+/// Lock-free sampler activity telemetry shared with the editor.
+/// The audio thread publishes one snapshot per processing block.
+pub(crate) struct SamplerMonitor {
+    active_notes: [AtomicU64; 2],
+    positions: [AtomicU32; 128],
+}
+
+impl Default for SamplerMonitor {
+    fn default() -> Self {
+        Self {
+            active_notes: std::array::from_fn(|_| AtomicU64::new(0)),
+            positions: std::array::from_fn(|_| AtomicU32::new(0)),
+        }
+    }
+}
+
+impl SamplerMonitor {
+    pub(crate) fn begin_block(&self) {
+        self.active_notes[0].store(0, Ordering::Relaxed);
+        self.active_notes[1].store(0, Ordering::Relaxed);
+    }
+
+    pub(crate) fn publish_voice(&self, note: u8, normalized_position: f32) {
+        let note = note.min(127) as usize;
+        self.positions[note].store(normalized_position.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.active_notes[note / 64].fetch_or(1_u64 << (note % 64), Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_note_active(&self, note: u8) -> bool {
+        let note = note.min(127) as usize;
+        self.active_notes[note / 64].load(Ordering::Relaxed) & (1_u64 << (note % 64)) != 0
+    }
+
+    pub(crate) fn position(&self, note: u8) -> f32 {
+        let note = note.min(127) as usize;
+        f32::from_bits(self.positions[note].load(Ordering::Relaxed)).clamp(0.0, 1.0)
+    }
+}
 
 /// Maximum path length carried by a background task.
 /// This is unrelated to the size or duration of the audio file.
