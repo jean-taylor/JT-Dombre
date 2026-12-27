@@ -181,6 +181,27 @@ impl SampleInstrument {
     pub(crate) fn sample_count(&self) -> usize {
         self.zones.len()
     }
+
+    /// Access a zone for the sampler's read-only visual overview.
+    pub(crate) fn zone(&self, index: usize) -> Option<&SampleZone> {
+        self.zones.get(index)
+    }
+
+    /// Return the inclusive MIDI key range assigned to a zone.
+    pub(crate) fn zone_range(&self, index: usize) -> Option<(u8, u8)> {
+        let zone = self.zones.get(index)?;
+        let lower = if index == 0 {
+            0
+        } else {
+            ((self.zones[index - 1].root_note as u16 + zone.root_note as u16) / 2 + 1) as u8
+        };
+        let upper = if index + 1 == self.zones.len() {
+            127
+        } else {
+            ((zone.root_note as u16 + self.zones[index + 1].root_note as u16) / 2) as u8
+        };
+        Some((lower, upper))
+    }
 }
 
 struct ParsedSampleName {
