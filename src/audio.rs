@@ -71,9 +71,34 @@ fn sampler_loop_crossfade(
     }
 }
 
+/// Crossfade the read head across a ping-pong turning point. The alternate
+/// head follows the reflected path during the final 5 ms before the turn.
+fn sampler_ping_pong_crossfade(
+    position: f64,
+    reverse: bool,
+    start: f64,
+    end: f64,
+    fade_frames: f64,
+) -> Option<(f64, f32)> {
+    let fade = fade_frames.min((end - start) * 0.5);
+    if fade < 1.0 { return None; }
+
+    if !reverse && position >= end - fade && position <= end {
+        let progress = ((position - (end - fade)) / fade).clamp(0.0, 1.0);
+        let alternate = end - (position - (end - fade));
+        Some((alternate, progress as f32))
+    } else if reverse && position <= start + fade && position >= start {
+        let progress = ((start + fade - position) / fade).clamp(0.0, 1.0);
+        let alternate = start + (start + fade - position);
+        Some((alternate, progress as f32))
+    } else {
+        None
+    }
+}
+
 /// Advance one voice through the loop. Forward mode wraps with a fade-length
 /// offset so the alternate crossfade head continues seamlessly after the seam.
-/// Ping-pong mode reflects the travel phase at each boundary without a jump.
+/// Ping-pong mode uses the same overlap principle at both turning points.
 fn advance_sampler_loop(
     position: f64,
     increment: f64,
@@ -92,27 +117,38 @@ fn advance_sampler_loop(
     if span < 1.0 { return position + if *reverse { -increment } else { increment }; }
 
     if ping_pong {
-        // Before reaching the loop region, allow the sample's intro/tail to play.
+        let fade = fade_frames.min(span * 0.5);
+
+        // Preserve the sample's intro or tail before entering the loop region.
         if !*reverse && position < start {
             let next = position + increment;
             if next < start { return next; }
-            let phase = (next - start).max(0.0);
-            let period = 2.0 * span;
-            let phase = phase.rem_euclid(period);
-            if phase <= span { *reverse = false; start + phase }
-            else { *reverse = true; end - (phase - span) }
-        } else if *reverse && position > end {
+            return next;
+        }
+        if *reverse && position > end {
             let next = position - increment;
             if next > end { return next; }
-            let phase = (span + (end - next).max(0.0)).rem_euclid(2.0 * span);
-            if phase <= span { *reverse = false; start + phase }
-            else { *reverse = true; end - (phase - span) }
+            return next;
+        }
+
+        // The upper-turn crossfade ends on the reflected read head at end-fade.
+        if !*reverse {
+            let next = position + increment;
+            if next > end {
+                let overshoot = next - end;
+                *reverse = true;
+                return (end - fade - overshoot).max(start);
+            }
+            next
         } else {
-            let distance = (position - start).clamp(0.0, span);
-            let phase = if *reverse { 2.0 * span - distance } else { distance };
-            let phase = (phase + increment).rem_euclid(2.0 * span);
-            if phase <= span { *reverse = false; start + phase }
-            else { *reverse = true; end - (phase - span) }
+            // The lower-turn crossfade ends on the reflected read head at start+fade.
+            let next = position - increment;
+            if next < start {
+                let overshoot = start - next;
+                *reverse = false;
+                return (start + fade + overshoot).min(end);
+            }
+            next
         }
     } else {
         let fade = fade_frames.min(span * 0.5);
@@ -422,10 +458,17 @@ pub(crate) fn next_voice_sample(
                 let (mut sample_left, mut sample_right) = read_sampler_frame(sample, position);
                 // Crossfade only the sampler's loop seam. This is a linked stereo
                 // blend and does not touch the synth voice envelopes or other sources.
-                if sampler_loop_enabled && !sampler_loop_ping_pong {
-                    if let Some((alternate_position, blend)) = sampler_loop_crossfade(
-                        position, voice.sample_reverse, loop_start_frame, loop_end_frame, fade_frames,
-                    ) {
+                if sampler_loop_enabled {
+                    let crossfade = if sampler_loop_ping_pong {
+                        sampler_ping_pong_crossfade(
+                            position, voice.sample_reverse, loop_start_frame, loop_end_frame, fade_frames,
+                        )
+                    } else {
+                        sampler_loop_crossfade(
+                            position, voice.sample_reverse, loop_start_frame, loop_end_frame, fade_frames,
+                        )
+                    };
+                    if let Some((alternate_position, blend)) = crossfade {
                         let (alternate_left, alternate_right) = read_sampler_frame(sample, alternate_position);
                         sample_left += (alternate_left - sample_left) * blend;
                         sample_right += (alternate_right - sample_right) * blend;
@@ -565,7 +608,7 @@ mod filter_envelope_mapping_tests {
 
 #[cfg(test)]
 mod sampler_loop_tests {
-    use super::{advance_sampler_loop, sampler_loop_bounds, sampler_loop_crossfade};
+    use super::{advance_sampler_loop, sampler_loop_bounds, sampler_loop_crossfade, sampler_ping_pong_crossfade};
 
     #[test]
     fn loop_bounds_sort_markers_and_use_sample_relative_positions() {
@@ -603,13 +646,27 @@ mod sampler_loop_tests {
     }
 
     #[test]
-    fn ping_pong_reflects_at_end_and_start() {
+    fn ping_pong_crossfades_into_reflected_head_at_both_turns() {
+        let (upper_alternate, upper_blend) =
+            sampler_ping_pong_crossfade(75.0, false, 20.0, 80.0, 10.0).unwrap();
+        assert!((upper_alternate - 75.0).abs() < 1.0e-9);
+        assert!((upper_blend - 0.5).abs() < 1.0e-6);
+
+        let (lower_alternate, lower_blend) =
+            sampler_ping_pong_crossfade(25.0, true, 20.0, 80.0, 10.0).unwrap();
+        assert!((lower_alternate - 25.0).abs() < 1.0e-9);
+        assert!((lower_blend - 0.5).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn ping_pong_continues_from_crossfade_head_after_each_turn() {
         let mut reverse = false;
         let at_end = advance_sampler_loop(79.0, 2.0, &mut reverse, 101, true, 20.0, 80.0, true, 10.0);
-        assert!((at_end - 79.0).abs() < 1.0e-9);
+        assert!((at_end - 69.0).abs() < 1.0e-9);
         assert!(reverse);
+
         let at_start = advance_sampler_loop(21.0, 2.0, &mut reverse, 101, true, 20.0, 80.0, true, 10.0);
-        assert!((at_start - 21.0).abs() < 1.0e-9);
+        assert!((at_start - 31.0).abs() < 1.0e-9);
         assert!(!reverse);
     }
 
