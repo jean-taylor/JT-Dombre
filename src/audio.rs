@@ -79,17 +79,20 @@ fn sampler_ping_pong_crossfade(
     start: f64,
     end: f64,
     fade_frames: f64,
+    increment: f64,
 ) -> Option<(f64, f32)> {
     let fade = fade_frames.min((end - start) * 0.5);
     if fade < 1.0 { return None; }
 
+    // Include one playback step so the final rendered frame reaches the
+    // alternate head exactly where the post-turn playback resumes.
     if !reverse && position >= end - fade && position <= end {
-        let progress = ((position - (end - fade)) / fade).clamp(0.0, 1.0);
-        let alternate = end - (position - (end - fade));
+        let progress = ((position - (end - fade) + increment) / fade).clamp(0.0, 1.0);
+        let alternate = end - (position - (end - fade) + increment);
         Some((alternate, progress as f32))
     } else if reverse && position <= start + fade && position >= start {
-        let progress = ((start + fade - position) / fade).clamp(0.0, 1.0);
-        let alternate = start + (start + fade - position);
+        let progress = ((start + fade - position + increment) / fade).clamp(0.0, 1.0);
+        let alternate = start + (start + fade - position + increment);
         Some((alternate, progress as f32))
     } else {
         None
@@ -461,7 +464,7 @@ pub(crate) fn next_voice_sample(
                 if sampler_loop_enabled {
                     let crossfade = if sampler_loop_ping_pong {
                         sampler_ping_pong_crossfade(
-                            position, voice.sample_reverse, loop_start_frame, loop_end_frame, fade_frames,
+                            position, voice.sample_reverse, loop_start_frame, loop_end_frame, fade_frames, playback_increment,
                         )
                     } else {
                         sampler_loop_crossfade(
@@ -648,14 +651,14 @@ mod sampler_loop_tests {
     #[test]
     fn ping_pong_crossfades_into_reflected_head_at_both_turns() {
         let (upper_alternate, upper_blend) =
-            sampler_ping_pong_crossfade(75.0, false, 20.0, 80.0, 10.0).unwrap();
-        assert!((upper_alternate - 75.0).abs() < 1.0e-9);
-        assert!((upper_blend - 0.5).abs() < 1.0e-6);
+            sampler_ping_pong_crossfade(75.0, false, 20.0, 80.0, 10.0, 2.0).unwrap();
+        assert!((upper_alternate - 73.0).abs() < 1.0e-9);
+        assert!((upper_blend - 0.7).abs() < 1.0e-6);
 
         let (lower_alternate, lower_blend) =
-            sampler_ping_pong_crossfade(25.0, true, 20.0, 80.0, 10.0).unwrap();
-        assert!((lower_alternate - 25.0).abs() < 1.0e-9);
-        assert!((lower_blend - 0.5).abs() < 1.0e-6);
+            sampler_ping_pong_crossfade(25.0, true, 20.0, 80.0, 10.0, 2.0).unwrap();
+        assert!((lower_alternate - 27.0).abs() < 1.0e-9);
+        assert!((lower_blend - 0.7).abs() < 1.0e-6);
     }
 
     #[test]
