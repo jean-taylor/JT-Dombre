@@ -2995,6 +2995,34 @@ fn sampler_module(
                     );
                 }
 
+                // The START knob marks the point where sampler playback begins.
+                // Keep this marker independent from the editable loop boundaries.
+                let playback_start = params.sampler_start_offset.value().clamp(0.0, 100.0);
+                let playback_start_x =
+                    wave_rect.left() + wave_rect.width() * playback_start * 0.01;
+                painter.line_segment(
+                    [
+                        egui::pos2(playback_start_x, wave_rect.top() + s(1.0)),
+                        egui::pos2(playback_start_x, wave_rect.bottom() - s(1.0)),
+                    ],
+                    egui::Stroke::new(s(1.5), skin.screen_ink),
+                );
+                let start_cap = egui::Rect::from_center_size(
+                    egui::pos2(playback_start_x, wave_rect.top() + s(3.0)),
+                    egui::vec2(s(9.0), s(5.0)),
+                );
+                painter.rect_filled(start_cap, s(1.0), skin.screen_ink);
+                painter.text(
+                    egui::pos2(
+                        (playback_start_x + s(3.0)).min(wave_rect.right() - s(2.0)),
+                        wave_rect.top() + s(1.0),
+                    ),
+                    egui::Align2::LEFT_TOP,
+                    "START",
+                    egui::FontId::monospace(s(5.0)),
+                    skin.screen_ink,
+                );
+
                 // Draw a cursor for each active MIDI note mapped to this zone.
                 let selected_root = zone.root_note;
                 for note in 0..=127u8 {
