@@ -2482,6 +2482,19 @@ fn sampler_switch(ui: &mut egui::Ui, rect: egui::Rect, label: &str, enabled: boo
     response.clicked()
 }
 
+fn contrasting_text_color(background: egui::Color32) -> egui::Color32 {
+    // Use a neutral foreground when a skin's screen colours are too similar.
+    // This keeps tiny labels readable across both light and dark palettes.
+    let luminance = 0.299 * background.r() as f32
+        + 0.587 * background.g() as f32
+        + 0.114 * background.b() as f32;
+    if luminance >= 145.0 {
+        egui::Color32::BLACK
+    } else {
+        egui::Color32::WHITE
+    }
+}
+
 fn midi_note_label(note: u8) -> String {
     const NAMES: [&str; 12] = [
         "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
@@ -2897,7 +2910,7 @@ fn sampler_module(
                         egui::Align2::CENTER_CENTER,
                         midi_note_label(zone.root_note),
                         egui::FontId::monospace(s(6.0)),
-                        if selected || active { skin.screen } else { skin.screen_ink },
+                        contrasting_text_color(zone_fill),
                     );
                     let response = ui.interact(
                         rect,
@@ -3196,7 +3209,11 @@ fn sampler_module(
                     egui::Align2::CENTER_CENTER,
                     "RESET",
                     egui::FontId::monospace(s(5.5)),
-                    skin.screen_ink,
+                    contrasting_text_color(if reset_response.is_pointer_button_down_on() {
+                        skin.screen_highlight
+                    } else {
+                        skin.screen_bezel
+                    }),
                 );
                 if reset_response.clicked() {
                     state.pending_sampler_loop_start = None;
