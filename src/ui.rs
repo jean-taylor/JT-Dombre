@@ -2969,14 +2969,22 @@ fn sampler_module(
                     );
                     painter.rect_filled(region, 0.0, skin.screen_highlight.linear_multiply(0.12));
                     for x in [start_x, end_x] {
+                        // Thick boundary rails plus a small central grip make
+                        // each edge visually obvious without changing the loop.
                         painter.line_segment(
                             [egui::pos2(x, wave_rect.top()), egui::pos2(x, wave_rect.bottom())],
-                            egui::Stroke::new(s(1.2), skin.screen_highlight),
+                            egui::Stroke::new(s(3.5), skin.screen_highlight),
                         );
-                        // Small caps make the boundaries easier to identify and grab.
-                        painter.line_segment(
-                            [egui::pos2(x, wave_rect.top()), egui::pos2(x, wave_rect.top() + s(5.0))],
-                            egui::Stroke::new(s(2.0), skin.screen_highlight),
+                        let grip = egui::Rect::from_center_size(
+                            egui::pos2(x, wave_rect.center().y),
+                            egui::vec2(s(11.0), s(17.0)),
+                        );
+                        painter.rect_filled(grip, s(2.5), skin.screen_highlight);
+                        painter.rect_stroke(
+                            grip,
+                            s(2.5),
+                            egui::Stroke::new(s(0.8), skin.screen_ink),
+                            egui::StrokeKind::Inside,
                         );
                     }
                 } else if let Some(pending_start) = state.pending_sampler_loop_start {
@@ -3039,7 +3047,8 @@ fn sampler_module(
                         let end_x = wave_rect.left() + wave_rect.width() * loop_end * 0.01;
                         let start_distance = (pointer.x - start_x).abs();
                         let end_distance = (pointer.x - end_x).abs();
-                        let handle_radius = s(8.0);
+                        // Generous hit area around each visible grip.
+                        let handle_radius = s(13.0);
                         let in_region = pointer.x >= start_x.min(end_x)
                             && pointer.x <= start_x.max(end_x);
                         state.sampler_loop_drag_mode = if start_distance <= handle_radius
