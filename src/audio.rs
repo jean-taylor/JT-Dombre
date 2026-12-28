@@ -674,6 +674,19 @@ mod sampler_loop_tests {
     }
 
     #[test]
+    fn ping_pong_crossfade_finishes_at_the_next_playback_position() {
+        let (upper_alternate, upper_blend) =
+            sampler_ping_pong_crossfade(79.0, false, 20.0, 80.0, 10.0, 2.0).unwrap();
+        assert!((upper_alternate - 69.0).abs() < 1.0e-9);
+        assert!((upper_blend - 1.0).abs() < 1.0e-6);
+
+        let (lower_alternate, lower_blend) =
+            sampler_ping_pong_crossfade(21.0, true, 20.0, 80.0, 10.0, 2.0).unwrap();
+        assert!((lower_alternate - 31.0).abs() < 1.0e-9);
+        assert!((lower_blend - 1.0).abs() < 1.0e-6);
+    }
+
+    #[test]
     fn ping_pong_allows_intro_before_loop_start() {
         let mut reverse = false;
         let next = advance_sampler_loop(10.0, 2.0, &mut reverse, 101, true, 20.0, 80.0, true, 5.0);
