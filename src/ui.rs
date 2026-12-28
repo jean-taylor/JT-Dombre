@@ -41,6 +41,10 @@ struct EditorState {
     skin_index: usize,
     selected_sampler_zone: usize,
     pending_sampler_loop_start: Option<f32>,
+    sampler_loop_drag_mode: u8,
+    sampler_loop_drag_pointer_start: f32,
+    sampler_loop_drag_start: f32,
+    sampler_loop_drag_end: f32,
 }
 
 impl Default for EditorState {
@@ -57,6 +61,10 @@ impl Default for EditorState {
             skin_index: 0,
             selected_sampler_zone: 0,
             pending_sampler_loop_start: None,
+            sampler_loop_drag_mode: 0,
+            sampler_loop_drag_pointer_start: 0.0,
+            sampler_loop_drag_start: 0.0,
+            sampler_loop_drag_end: 100.0,
         }
     }
 }
@@ -2761,10 +2769,37 @@ fn sampler_module(
                 });
             }
             4 => {
+                let gap = s(0.5);
+                let half_height = (rect.height() - gap) * 0.5;
+                let loop_rect = egui::Rect::from_min_size(
+                    rect.min,
+                    egui::vec2(rect.width(), half_height),
+                );
+                let mode_rect = egui::Rect::from_min_size(
+                    egui::pos2(rect.left(), loop_rect.bottom() + gap),
+                    egui::vec2(rect.width(), half_height),
+                );
                 if sampler_switch_value(
                     ui,
-                    rect.shrink(s(1.0)),
-                    "LOOP MODE",
+                    loop_rect,
+                    "LOOP",
+                    if params.sampler_loop_enabled.value() { "ON" } else { "OFF" },
+                    params.sampler_loop_enabled.value(),
+                    false,
+                    "sampler-loop-enable",
+                ) {
+                    let enabled = !params.sampler_loop_enabled.value();
+                    setter.begin_set_parameter(&params.sampler_loop_enabled);
+                    setter.set_parameter(&params.sampler_loop_enabled, enabled);
+                    setter.end_set_parameter(&params.sampler_loop_enabled);
+                    if enabled {
+                        state.pending_sampler_loop_start = None;
+                    }
+                }
+                if sampler_switch_value(
+                    ui,
+                    mode_rect,
+                    "MODE",
                     if params.sampler_loop_ping_pong.value() { "PING-PONG" } else { "FORWARD" },
                     params.sampler_loop_ping_pong.value(),
                     false,
@@ -2936,7 +2971,12 @@ fn sampler_module(
                     for x in [start_x, end_x] {
                         painter.line_segment(
                             [egui::pos2(x, wave_rect.top()), egui::pos2(x, wave_rect.bottom())],
-                            egui::Stroke::new(s(1.1), skin.screen_highlight),
+                            egui::Stroke::new(s(1.2), skin.screen_highlight),
+                        );
+                        // Small caps make the boundaries easier to identify and grab.
+                        painter.line_segment(
+                            [egui::pos2(x, wave_rect.top()), egui::pos2(x, wave_rect.top() + s(5.0))],
+                            egui::Stroke::new(s(2.0), skin.screen_highlight),
                         );
                     }
                 } else if let Some(pending_start) = state.pending_sampler_loop_start {
@@ -2961,12 +3001,13 @@ fn sampler_module(
                         );
                     }
                 }
+
                 let loop_status = if loop_enabled {
-                    "LOOP ON · CLICK TO RESET"
+                    "DRAG REGION TO MOVE · DRAG EDGES TO EDIT"
                 } else if state.pending_sampler_loop_start.is_some() {
                     "CLICK TO SET LOOP END"
                 } else {
-                    "CLICK TO SET LOOP START"
+                    "CLICK TWICE TO CREATE LOOP"
                 };
                 painter.text(
                     wave_rect.left_bottom(),
@@ -2983,31 +3024,91 @@ fn sampler_module(
                     skin.screen_ink,
                 );
 
-                let loop_click = ui.interact(
+                // The waveform itself handles creation and drag gestures. With an
+                // active loop, the nearest boundary wins; dragging inside the
+                // shaded region translates both markers without changing its size.
+                let loop_response = ui.interact(
                     wave_rect,
                     ui.make_persistent_id("sampler-loop-waveform"),
-                    egui::Sense::click(),
+                    egui::Sense::click_and_drag(),
                 );
-                if loop_click.clicked() {
-                    if let Some(pointer) = loop_click.interact_pointer_pos() {
+
+                if loop_response.drag_started_by(egui::PointerButton::Primary) && loop_enabled {
+                    if let Some(pointer) = loop_response.interact_pointer_pos() {
+                        let start_x = wave_rect.left() + wave_rect.width() * loop_start * 0.01;
+                        let end_x = wave_rect.left() + wave_rect.width() * loop_end * 0.01;
+                        let start_distance = (pointer.x - start_x).abs();
+                        let end_distance = (pointer.x - end_x).abs();
+                        let handle_radius = s(8.0);
+                        let in_region = pointer.x >= start_x.min(end_x)
+                            && pointer.x <= start_x.max(end_x);
+                        state.sampler_loop_drag_mode = if start_distance <= handle_radius
+                            && start_distance <= end_distance
+                        {
+                            1 // start boundary
+                        } else if end_distance <= handle_radius {
+                            2 // end boundary
+                        } else if in_region {
+                            3 // move the complete region
+                        } else {
+                            0
+                        };
+                        if state.sampler_loop_drag_mode != 0 {
+                            state.sampler_loop_drag_pointer_start = pointer.x;
+                            state.sampler_loop_drag_start = loop_start;
+                            state.sampler_loop_drag_end = loop_end;
+                            setter.begin_set_parameter(&params.sampler_loop_start);
+                            setter.begin_set_parameter(&params.sampler_loop_end);
+                        }
+                    }
+                }
+
+                if loop_response.dragged_by(egui::PointerButton::Primary)
+                    && state.sampler_loop_drag_mode != 0
+                {
+                    if let Some(pointer) = loop_response.interact_pointer_pos() {
+                        let delta = (pointer.x - state.sampler_loop_drag_pointer_start)
+                            / wave_rect.width().max(1.0) * 100.0;
+                        const MIN_LOOP_GAP_PERCENT: f32 = 0.01;
+                        match state.sampler_loop_drag_mode {
+                            1 => {
+                                let new_start = (state.sampler_loop_drag_start + delta)
+                                    .clamp(0.0, state.sampler_loop_drag_end - MIN_LOOP_GAP_PERCENT);
+                                setter.set_parameter(&params.sampler_loop_start, new_start);
+                            }
+                            2 => {
+                                let new_end = (state.sampler_loop_drag_end + delta)
+                                    .clamp(state.sampler_loop_drag_start + MIN_LOOP_GAP_PERCENT, 100.0);
+                                setter.set_parameter(&params.sampler_loop_end, new_end);
+                            }
+                            3 => {
+                                let length = state.sampler_loop_drag_end - state.sampler_loop_drag_start;
+                                let new_start = (state.sampler_loop_drag_start + delta)
+                                    .clamp(0.0, 100.0 - length);
+                                let new_end = new_start + length;
+                                setter.set_parameter(&params.sampler_loop_start, new_start);
+                                setter.set_parameter(&params.sampler_loop_end, new_end);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+
+                if loop_response.drag_stopped_by(egui::PointerButton::Primary)
+                    && state.sampler_loop_drag_mode != 0
+                {
+                    setter.end_set_parameter(&params.sampler_loop_start);
+                    setter.end_set_parameter(&params.sampler_loop_end);
+                    state.sampler_loop_drag_mode = 0;
+                }
+
+                if loop_response.clicked() && !loop_enabled {
+                    if let Some(pointer) = loop_response.interact_pointer_pos() {
                         let position = ((pointer.x - wave_rect.left()) / wave_rect.width().max(1.0))
                             .clamp(0.0, 1.0) * 100.0;
 
-                        if params.sampler_loop_enabled.value() {
-                            // Third click clears the loop and restores full-sample defaults.
-                            state.pending_sampler_loop_start = None;
-                            setter.begin_set_parameter(&params.sampler_loop_enabled);
-                            setter.set_parameter(&params.sampler_loop_enabled, false);
-                            setter.end_set_parameter(&params.sampler_loop_enabled);
-                            setter.begin_set_parameter(&params.sampler_loop_start);
-                            setter.set_parameter(&params.sampler_loop_start, 0.0);
-                            setter.end_set_parameter(&params.sampler_loop_start);
-                            setter.begin_set_parameter(&params.sampler_loop_end);
-                            setter.set_parameter(&params.sampler_loop_end, 100.0);
-                            setter.end_set_parameter(&params.sampler_loop_end);
-                        } else if let Some(first_click) = state.pending_sampler_loop_start.take() {
-                            // Second click completes the loop. Sort the two positions so
-                            // start is always before end, regardless of click order.
+                        if let Some(first_click) = state.pending_sampler_loop_start.take() {
+                            // The two creation clicks are sorted, so either order works.
                             let mut start = first_click.min(position);
                             let mut end = first_click.max(position);
                             const MIN_LOOP_GAP_PERCENT: f32 = 0.01;
@@ -3028,12 +3129,55 @@ fn sampler_module(
                             setter.set_parameter(&params.sampler_loop_enabled, true);
                             setter.end_set_parameter(&params.sampler_loop_enabled);
                         } else {
-                            // First click stores the pending start marker only.
                             state.pending_sampler_loop_start = Some(position);
                         }
                     }
                 }
-                loop_click.on_hover_text("Click: set loop start, click again: set loop end, click a third time: reset.");
+
+                // Reset is an explicit action, separate from loop creation and
+                // editing. It restores the full-sample range and disables looping.
+                let reset_rect = egui::Rect::from_min_size(
+                    egui::pos2(wave_rect.right() - s(34.0), wave_rect.top() + s(1.0)),
+                    egui::vec2(s(32.0), s(9.0)),
+                );
+                let reset_response = ui.interact(
+                    reset_rect,
+                    ui.make_persistent_id("sampler-loop-reset"),
+                    egui::Sense::click(),
+                );
+                painter.rect_filled(
+                    reset_rect,
+                    s(1.5),
+                    if reset_response.is_pointer_button_down_on() {
+                        skin.screen_highlight
+                    } else {
+                        skin.screen_bezel
+                    },
+                );
+                painter.text(
+                    reset_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "RESET",
+                    egui::FontId::monospace(s(5.5)),
+                    skin.screen_ink,
+                );
+                if reset_response.clicked() {
+                    state.pending_sampler_loop_start = None;
+                    state.sampler_loop_drag_mode = 0;
+                    setter.begin_set_parameter(&params.sampler_loop_enabled);
+                    setter.set_parameter(&params.sampler_loop_enabled, false);
+                    setter.end_set_parameter(&params.sampler_loop_enabled);
+                    setter.begin_set_parameter(&params.sampler_loop_start);
+                    setter.set_parameter(&params.sampler_loop_start, 0.0);
+                    setter.end_set_parameter(&params.sampler_loop_start);
+                    setter.begin_set_parameter(&params.sampler_loop_end);
+                    setter.set_parameter(&params.sampler_loop_end, 100.0);
+                    setter.end_set_parameter(&params.sampler_loop_end);
+                }
+                reset_response.on_hover_text("Reset loop points and disable looping.");
+                loop_response.on_hover_text(
+                    "Create: click twice. Edit: drag either boundary, or drag inside the shaded region to move it.",
+                );
             }
         }
     } else {
