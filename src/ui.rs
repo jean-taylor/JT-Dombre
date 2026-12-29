@@ -2897,12 +2897,26 @@ fn sampler_module(
                     );
                     let selected = index == state.selected_sampler_zone;
                     let active = (low..=high).any(|note| sampler_monitor.is_note_active(note));
-                    let zone_fill = if selected { skin.screen_highlight } else if active { skin.screen_ink } else { skin.screen_bezel };
+                    // Active zones use a high-contrast fill against the screen,
+                    // rather than a skin accent that may blend into the background.
+                    let active_zone_color = contrasting_text_color(skin.screen);
+                    let zone_fill = if selected {
+                        skin.screen_highlight
+                    } else if active {
+                        active_zone_color
+                    } else {
+                        skin.screen_bezel
+                    };
                     painter.rect_filled(rect, s(1.0), zone_fill);
+                    let zone_outline = if active {
+                        contrasting_text_color(zone_fill)
+                    } else {
+                        skin.screen_ink
+                    };
                     painter.rect_stroke(
                         rect,
                         s(1.0),
-                        egui::Stroke::new(s(0.5), skin.screen_ink),
+                        egui::Stroke::new(if active { s(1.2) } else { s(0.5) }, zone_outline),
                         egui::StrokeKind::Inside,
                     );
                     painter.text(
